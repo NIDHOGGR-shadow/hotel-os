@@ -2,6 +2,8 @@ import {config,resolveStaff} from './staff-reconciliation.js';
 import {supabaseAdminHeaders} from './supabase-admin.js';
 import {readProviderJson,isNonProduction,paymentMode,validPaidAt} from './payment-integrity.js';
 import {fulfillmentVerified,insertRedemption} from './food-settlement.js';
+import {auditPayment} from './payment-audit.js';
+import {readTerminalAction,claimTerminalAction} from './payment-terminal-action.js';
 const FINANCE_ROLES=new Set(['owner','manager','accountant']);
 const FOOD_ROLES=new Set([...FINANCE_ROLES,'restaurant']);
 const ROOM_ROLES=new Set([...FINANCE_ROLES,'front_desk']);
@@ -37,9 +39,20 @@ export async function handleReceiptVerification(req,res,env=process.env,request=
   const result=await readProviderJson(response);
   verified=result?.status===true&&fulfillmentVerified(row,charge,ref,property,result.data,env);
  }
+ const terminalCtx={base:db.url,headers:supabaseAdminHeaders(db),property,env,request};
+ if(verified){
+  const terminal=await readTerminalAction(terminalCtx,ref);
+  if(terminal?.action==='payment.refund.dispatch_claimed')verified=false;
+  else{
+   const audit=await auditPayment({...terminalCtx,reference:ref});
+   verified=audit?.state==='verified_current'&&audit.unadjustedPaymentMinor===row.amount_minor;
+  }
+ }
  if(req.method==='POST'){
-  if(!verified)return reply(res,409,{error:'Payment is not verified'});
+  if(!verified)return reply(res,409,{error:'Payment or adjustment history is not verified'});
   if(redeemedAt)return reply(res,409,{error:'Receipt was already redeemed',redeemedAt});
+  const terminal=await claimTerminalAction(terminalCtx,{reference:ref,actor:staff.userId,kind:'fulfillment'});
+  if(terminal.event.action!=='payment.fulfillment.claimed')return reply(res,409,{error:'Refund action already claimed. Do not fulfill.'});
   redeemedAt=await insertRedemption(db.url,supabaseAdminHeaders(db),property,ref,staff.userId,request);
   if(!redeemedAt)return reply(res,409,{error:'Receipt was already redeemed or the previous attempt is still being reconciled'});
  }

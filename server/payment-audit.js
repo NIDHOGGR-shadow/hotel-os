@@ -109,6 +109,7 @@ export async function auditPayment({base,headers,property,reference,env,request=
   const charge=verifiedCharge({...tx,status:'success'},reference,key);
   if(!charge||charge.currency!=='NGN'||charge.amount_minor!==local.amount_minor)return finish('review','provider_amount_or_identity_mismatch');
   if(ledger&&!sameCharge(ledger,charge))return finish('review','ledger_provider_identity_conflict');
+  result.providerTransactionId=charge.paystack_transaction_id;
   result.ledgerState=ledger?'matched':'missing';
   if(!ledger)result.issues.push('unrecorded_provider_payment');
   if(!localPaid)result.issues.push('local_settlement_pending');

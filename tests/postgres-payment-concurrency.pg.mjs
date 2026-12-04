@@ -96,3 +96,14 @@ test('B08 and B09 PostgreSQL conditional paid update and unique redemption each 
  assert.equal(redemptions.filter(x=>x===reference).length,1);
  assert.equal(await run("select count(*) from public.hotel_receipt_redemptions where reference='"+reference+"'"),'1');
 });
+
+test('B09/B10 real PostgreSQL shared terminal action ID permits only one competing refund or fulfillment claim',async()=>{
+ const x=await seed(),actor=randomUUID(),id=randomUUID(),reference=ref();
+ await run("insert into auth.users(id) values ('"+actor+"')");
+ const tasks=Array.from({length:20},(_,i)=>asService("insert into public.audit_events(id,property_id,actor_user_id,action,entity_type,details) values ('"+id+"','"+x.p+"','"+actor+"','"+(i%2?'payment.refund.dispatch_claimed':'payment.fulfillment.claimed')+"','payment',jsonb_build_object('reference','"+reference+"')) on conflict(id) do nothing returning action;"));
+ const results=await Promise.all(tasks);
+ assert.equal(results.filter(Boolean).length,1);
+ assert.equal(await run("select count(*) from public.audit_events where id='"+id+"'"),'1');
+ assert.equal(await run("select has_table_privilege('authenticated','public.audit_events','INSERT')"),'f');
+ assert.equal(await run("select has_table_privilege('anon','public.audit_events','INSERT')"),'f');
+});

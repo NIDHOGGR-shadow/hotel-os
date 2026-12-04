@@ -1,5 +1,6 @@
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {auditPayment,validAuditReference} from './payment-audit.js';
+import {executeRefund,readRefundStatus,refundExecutionEnabled} from './payment-refund.js';
 import {transactionId,validPaidAt} from './payment-integrity.js';
 
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -164,9 +165,24 @@ export async function handlePaymentAudit(req,res,env=process.env,request=fetch){
  const db=config(env);
  if(!db)return reply(res,503,{error:'Finance reports are not configured.'});
  try{
-  if(!await resolveStaff(req,db,request))return reply(res,403,{error:'Staff finance access required.'});
+  const staff=await resolveStaff(req,db,request);
+  if(!staff)return reply(res,403,{error:'Staff finance access required.'});
   const audit=await auditPayment({base:db.url,headers:supabaseAdminHeaders(db),property:db.property,reference,env,request});
   if(!audit)return reply(res,404,{error:'Payment reference not found for this property'});
-  return reply(res,200,{...audit,observedAt:new Date().toISOString()});
+  return reply(res,200,{...audit,refundExecutionAvailable:staff.role==='owner'&&refundExecutionEnabled(env),observedAt:new Date().toISOString()});
  }catch{return reply(res,503,{error:'Unable to audit payment. Do not treat the payment as currently verified.'});}
+}
+
+export async function handlePaymentRefund(req,res,env=process.env,request=fetch){
+ if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return reply(res,405,{error:'Method not allowed'});}
+ const db=config(env);
+ if(!db)return reply(res,503,{error:'Finance reports are not configured.'});
+ try{
+  const staff=await resolveStaff(req,db,request,req.method==='POST'?new Set(['owner']):ALLOWED_ROLES);
+  if(!staff)return reply(res,403,{error:'Authorized finance access required'});
+  const ctx={base:db.url,headers:supabaseAdminHeaders(db),property:db.property,env,request};
+  if(req.method==='POST'&&(!req.body||typeof req.body!=='object'||Array.isArray(req.body)||Buffer.byteLength(JSON.stringify(req.body),'utf8')>4096))return reply(res,422,{error:'Invalid refund request'});
+  const result=req.method==='GET'?await readRefundStatus(ctx,req.query?.reference,staff):await executeRefund(ctx,req.body,staff);
+  return reply(res,result.status,result.body);
+ }catch{return reply(res,503,{error:'Refund state is unavailable. Check the existing refund request before attempting any further action.'});}
 }

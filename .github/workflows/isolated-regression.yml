@@ -78,7 +78,7 @@ jobs:
       - name: Emulate Supabase service-role ledger grants in CI only
         env:
           HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: docker exec "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -c "grant select on public.paystack_verified_charges to service_role"
+        run: docker exec "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -c "grant select on public.paystack_verified_charges to service_role; grant select,insert on public.audit_events to service_role"
       - name: Verify SQL constraints and real concurrent transactions
         env:
           HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
