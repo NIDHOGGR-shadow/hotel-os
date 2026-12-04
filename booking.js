@@ -21,6 +21,24 @@ let checkoutReady=false;
 let readinessChecked=false;
 let requestNumber=0;
 let checkoutInFlight=false;
+let activeAttemptId=null;
+const attemptStorageKey='hotel-os.room-checkout-attempt.v1';
+const attemptPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function checkoutAttemptId(){
+ if(activeAttemptId)return activeAttemptId;
+ try{const saved=sessionStorage.getItem(attemptStorageKey);if(attemptPattern.test(saved||''))activeAttemptId=saved;}catch{}
+ if(!activeAttemptId)activeAttemptId=crypto.randomUUID();
+ try{sessionStorage.setItem(attemptStorageKey,activeAttemptId);}catch{}
+ return activeAttemptId;
+}
+function showCheckoutRecovery(reference){
+ if(!/^hotel-[a-f0-9-]{36}$/.test(reference||''))return;
+ const link=document.createElement('a');link.href='/payment-callback.html?reference='+encodeURIComponent(reference);link.textContent='Check previous payment';
+ const message=document.createElement('p');message.textContent='Only start a separate booking after checking the previous payment. This does not cancel an earlier reservation or payment.';
+ const button=document.createElement('button');button.type='button';button.className='button';button.textContent='Start a separate booking';
+ button.addEventListener('click',()=>{if(checkoutInFlight)return;activeAttemptId=null;try{sessionStorage.removeItem(attemptStorageKey);}catch{}note(payStatus,'Separate booking selected. Review the stay and submit checkout again.');});
+ payStatus.append(link,message,button);
+}
 
 function note(target,message,error=false){
  target.replaceChildren();
@@ -173,10 +191,12 @@ payForm.addEventListener('submit',async(event)=>{
  payButton.disabled=true;
  payForm.setAttribute('aria-busy','true');
  note(payStatus,'Preparing secure checkout…');
+ let recoveryReference=null;
  try{
   const payload={
    checkIn:selectedQuery.checkIn,checkOut:selectedQuery.checkOut,guests:selectedQuery.guests,
    roomTypeId:selected.id,
+   checkoutAttemptId:checkoutAttemptId(),quotedRateMinor:selected.nightlyRateMinor,
    guestName:document.getElementById('guestName').value.trim(),
    guestEmail:document.getElementById('guestEmail').value.trim(),
    guestPhone:document.getElementById('guestPhone').value.trim()
@@ -188,7 +208,7 @@ payForm.addEventListener('submit',async(event)=>{
    body:JSON.stringify(payload)
   });
   const data=await response.json();
-  if(!response.ok)throw Error(data.error||'Secure checkout is unavailable.');
+  if(!response.ok){if(data?.recoveryRequired===true)recoveryReference=data.reference;throw Error(data.error||'Secure checkout is unavailable.');}
   if(!/^https:\/\/checkout\.paystack\.com\/[A-Za-z0-9]+\/?$/.test(data.authorizationUrl||''))
    throw Error('Unexpected payment provider response.');
   location.assign(data.authorizationUrl);
@@ -197,6 +217,7 @@ payForm.addEventListener('submit',async(event)=>{
   controls.forEach((control,index)=>{control.disabled=prior[index]});
   payForm.setAttribute('aria-busy','false');
   note(payStatus,(error.message||'We could not confirm checkout initiation.')+' Check any existing payment or receipt before retrying.',true);
+  if(recoveryReference)showCheckoutRecovery(recoveryReference);
   payButton.disabled=!checkoutReady;
  }
 });

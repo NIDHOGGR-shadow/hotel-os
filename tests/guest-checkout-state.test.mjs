@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {randomUUID} from 'node:crypto';
 const source=readFileSync(new URL('../booking.js',import.meta.url),'utf8');
 const room={id:'00000000-0000-4000-8000-000000000001',name:'King room',capacity:2,availableRooms:1,nightlyRateMinor:100000};
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
@@ -34,7 +35,8 @@ function harness(execute){
   if(url==='/api/paystack-checkout'&&opts.method==='POST')return checkout.promise;
   throw Error('Unexpected request: '+url);
  };
- execute({document,window:{},location,fetch,URLSearchParams});
+ const storage=new Map();
+ execute({document,window:{},location,fetch,URLSearchParams,crypto:{randomUUID},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
  const fire=(node,k)=>Promise.all((node.listeners[k]??[]).map(fn=>fn({preventDefault(){}})));
  const ready=async()=>{for(let i=0;i<10;i++)await Promise.resolve()};
  const search=async()=>{const pending=fire(form,'submit');availability.resolve({ok:true,json:async()=>({rooms:[room]})});await pending;await ready()};
@@ -75,4 +77,18 @@ test('Unconfirmed checkout restores controls and warns before retry',async()=>{
  assert.equal(h.arrival.disabled,false);assert.equal(h.payButton.disabled,false);
  assert.equal(h.payForm.attrs['aria-busy'],'false');assert.equal(h.location.redirect,null);
  assert.match(h.ids.paymentStatus.children[0].textContent,/Check any existing payment or receipt before retrying/);
+});
+
+test('B03 retry preserves the client attempt ID and displayed quote',async()=>{
+ const h=create();await h.ready();await h.search();await h.select();
+ const first=h.fire(h.payForm,'submit');h.checkout.reject(Error('Connection lost'));await first;
+ await h.fire(h.payForm,'submit');
+ const [a,b]=h.posts().map(p=>JSON.parse(p.opts.body));assert.match(a.checkoutAttemptId,/^[a-f0-9-]{36}$/);assert.equal(a.checkoutAttemptId,b.checkoutAttemptId);assert.equal(a.quotedRateMinor,room.nightlyRateMinor);assert.equal(b.quotedRateMinor,a.quotedRateMinor);
+});
+test('B04 existing payment recovery presents a local status link without redirecting to a new charge',async()=>{
+ const h=create();await h.ready();await h.search();await h.select();
+ const pending=h.fire(h.payForm,'submit'),reference='hotel-00000000-0000-4000-8000-000000000005';
+ h.checkout.resolve({ok:false,json:async()=>({error:'Check prior payment',reference,recoveryRequired:true})});await pending;
+ assert.equal(h.location.redirect,null);assert.equal(h.ids.paymentStatus.children[1].href,'/payment-callback.html?reference='+reference);
+ assert.equal(h.ids.paymentStatus.children[3].textContent,'Start a separate booking');
 });

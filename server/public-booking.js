@@ -1,5 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
+import {checkoutAttempt,allocateCheckoutAttempt,recoveryResponse} from './checkout-attempt.js';
+import {isNonProduction} from './payment-integrity.js';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -19,8 +21,9 @@ async function rpc(db,name,params,request){
  method:'POST',headers:headers(db),body:JSON.stringify(params),signal:AbortSignal.timeout(12000)});
  if(!response.ok){
   const body=await response.json().catch(()=>({}));
-  const e=new Error(body?.message==='No available room for these dates'?'This room is no longer available for the selected dates.':"The hotel booking records are temporarily unavailable.");
-  e.code=body?.message==='No available room for these dates'?409:503;throw e;
+  const unavailable=body?.message==='No available room for these dates',changed=body?.message==='Room price changed';
+  const e=new Error(unavailable?'This room is no longer available for the selected dates.':changed?'Room price changed. Check availability again.':"The hotel booking records are temporarily unavailable.");
+  e.code=unavailable||changed?409:503;throw e;
  }
  return response.json();
 }
@@ -131,6 +134,7 @@ function checkoutReadiness(env){
  const db=baseConfig(env),key=paystackKey(env),callback=hotelPaymentCallback(env);
  if(!db||!key||!callback||env.HOTEL_PAYMENTS_ENABLED!=='true')
   return {ready:false,reason:'not_configured'};
+ if(isNonProduction(env)&&key.startsWith('sk_live_'))return {ready:false,reason:'live_key_outside_production'};
  // Never accept test money as payment for real inventory on production.
  if(env.VERCEL_ENV==='production'&&!key.startsWith('sk_live_'))
   return {ready:false,reason:'requires_live_key'};
@@ -160,17 +164,26 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
  const input=checkoutData(body,now);
  const attribution=checkoutAttribution(body);
  if(!input)return reply(res,422,{error:'Please check your stay dates, room and contact details.'});
- const ref='hotel-'+randomUUID();
+ const attempt=checkoutAttempt(body,db.property,(parsedDate(input.checkOut)-parsedDate(input.checkIn))/ISO_DAY);
+ if(!attempt)return reply(res,422,{error:'Invalid checkout attempt or room quote.'});
+ const ref=attempt.legacy?'hotel-'+randomUUID():attempt.reference;
  let allocated;
  try{
-  const rows=await rpc(db,'hotel_create_checkout',{
+  const params={
    p_property:db.property,p_room_type:input.roomTypeId,p_check_in:input.checkIn,
    p_check_out:input.checkOut,p_guests:input.guests,p_name:input.guestName,
    p_email:input.guestEmail,p_phone:input.guestPhone,p_reference:ref
-  },request);
+  };
+  let rows;
+  if(attempt.legacy)rows=await rpc(db,'hotel_create_checkout',params,request);
+  else{
+   const reservation=await allocateCheckoutAttempt(db,attempt,params,request,rpc);
+   if(reservation.status!==200)return reply(res,reservation.status,reservation.body);
+   rows=reservation.rows;
+  }
   allocated=Array.isArray(rows)&&rows.length===1?rows[0]:null;
   const amount=checkoutAmount(allocated?.amount_minor);
-  if(!allocated||allocated.reference!==ref||amount===null||allocated.currency!=='NGN')
+  if(!allocated||allocated.reference!==ref||amount===null||allocated.currency!=='NGN'||(!attempt.legacy&&amount!==attempt.amountMinor))
    throw new Error('Invalid authoritative room quote');
   const charge=await request('https://api.paystack.co/transaction/initialize',{
    method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},
@@ -206,6 +219,7 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
  }catch(error){
   // Holds expire automatically after 60 minutes. Never attempt to release a hold after an
   // ambiguous network failure: Paystack might still complete the payment.
+  if(!attempt.legacy)return reply(res,503,recoveryResponse(ref));
   return reply(res,error.code===409?409:503,{error:error.code===409?error.message:'Unable to start secure checkout. No new checkout link has been issued.'});
  }
 }
