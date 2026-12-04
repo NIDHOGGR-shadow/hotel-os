@@ -26,7 +26,8 @@ function mockFetch(calls,stored=true) {
    if(String(url).includes('/transaction/verify/'))return Response.json({
      status:true,data:{id:112233,status:'success',reference:'hotel-123',amount:20000,currency:'NGN',domain:'test',paid_at:'2026-11-11T09:00:00Z'}
    });
-   return new Response('',{status:stored?201:503});
+   if(options.method==='POST')return new Response(null,{status:stored?201:503});
+   return Response.json([{reference:'hotel-123',paystack_transaction_id:'112233',amount_minor:20000,currency:'NGN',environment:'test',paid_at:'2026-11-11T09:00:00Z'}]);
  };
 }
 test('Modern signature requires valid timestamp, signature, and secret',()=>{
@@ -42,7 +43,7 @@ test('Legacy HMAC is supported and unsigned requests rejected',()=>{
 test('A signed success is independently verified and stored once by reference',async()=>{
  const calls=[],res=response();
  await handlePaystackWebhook(request({'paystack-signature':modern()}),res,env,mockFetch(calls),now);
- assert.equal(res.result().code,200);assert.equal(calls.length,2);
+ assert.equal(res.result().code,200);assert.equal(calls.length,3);
  assert.match(calls[0].url,/paystack.co\/transaction\/verify\/hotel-123/);
  assert.match(calls[1].url,/on_conflict=reference/);
  assert.equal(calls[1].options.headers.Prefer,'resolution=ignore-duplicates,return=minimal');

@@ -134,14 +134,14 @@ test('Signed demo webhook can record an exact test payment and send only a sandb
         id:1111,reference:ref,status:'success',domain:'test',amount:100000,currency:'NGN',
         customer:{email:'guest@example.com'},metadata:{hotel_os_demo:true},paid_at:'2030-11-23T09:00:00Z'
       }});
-      if(String(url).includes('paystack_verified_charges'))return new Response(null,{status:201});
+      if(String(url).includes('paystack_verified_charges'))return opts.method==='POST'?new Response(null,{status:201}):Response.json([{reference:ref,paystack_transaction_id:'1111',amount_minor:100000,currency:'NGN',environment:'test'}]);
       if(String(url).includes('api.resend.com/emails'))return Response.json({id:'e-123'});
       throw Error('Unexpected URL '+url);
     },now);
  assert.equal(response.get().code,200);
  assert.equal(response.get().body.emailStatus,'accepted');
  assert.equal(response.get().body.bookingStatus,'not_a_hotel_checkout');
- assert.equal(calls.length,3);
+ assert.equal(calls.length,4);
 });
 test('Sandbox experience is visibly labelled and never claims a real booking',()=>{
  const page=readFileSync(new URL('../test-purchase.html',import.meta.url),'utf8');

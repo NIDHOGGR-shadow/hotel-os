@@ -67,13 +67,13 @@ test('Production webhook may record test charge for audit but cannot confirm rea
    id:100,reference,status:'success',domain:'test',currency:'NGN',amount:150000,
    paid_at:'2030-11-12T12:00:00Z',customer:{email:'demo@example.invalid'}
   }});
-  if(String(url).includes('/paystack_verified_charges?'))return new Response(null,{status:201});
+  if(String(url).includes('/paystack_verified_charges?'))return options.method==='POST'?new Response(null,{status:201}):Response.json([{reference,paystack_transaction_id:'100',amount_minor:150000,currency:'NGN',environment:'test'}]);
   throw Error('Production must not call hotel_complete_checkout or mail provider');
  },now);
  assert.equal(res.get().code,200);
  assert.equal(res.get().body.bookingStatus,'sandbox_only_no_booking');
  assert.equal(res.get().body.emailStatus,'not_applicable');
- assert.equal(calls.length,2);
+ assert.equal(calls.length,3);
 });
 test('Production callback cannot show a real hotel receipt for test money',async()=>{
  const res=response(),calls=[];

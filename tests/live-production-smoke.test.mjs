@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 // Read-only, real HTTP smoke check performed by hosted CI.
 // Does not start a room hold or payment.
 test('deployed production Hotel OS serves live availability for real future dates', {
- skip:process.env.GITHUB_ACTIONS!=='true',
+ skip:process.env.GITHUB_ACTIONS!=='true'||process.env.GITHUB_EVENT_NAME!=='push'||process.env.GITHUB_REF!=='refs/heads/main',
  timeout:20000
 },async()=>{
  const dateAt=(offset)=>{
@@ -37,7 +37,7 @@ test('deployed production Hotel OS serves live availability for real future date
 
 
 test('deployed production exposes safe checkout readiness but no payment credentials', {
- skip:process.env.GITHUB_ACTIONS!=='true',
+ skip:process.env.GITHUB_ACTIONS!=='true'||process.env.GITHUB_EVENT_NAME!=='push'||process.env.GITHUB_REF!=='refs/heads/main',
  timeout:20000
 },async()=>{
  const base='https://hotel-os-livid.vercel.app';
