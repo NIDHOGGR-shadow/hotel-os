@@ -62,8 +62,8 @@ td strong{font-size:12px}
   </form>
   <section id="staffReport" hidden>
     <section class="panel"><h2 style="font-size:27px">Verify a receipt</h2><form id="verifyReceipt"><div class="field"><label for="receiptId">Receipt ID (or scan QR)</label><input id="receiptId" required autocomplete="off" placeholder="food-… or hotel-…"></div><button class="button" type="submit">Check payment</button> <button class="button outline" type="button" id="scanReceipt">Scan QR</button><video id="receiptCamera" playsinline muted hidden style="width:100%;max-width:360px"></video><p id="receiptResult" role="status" aria-live="polite" style="overflow-wrap:anywhere"></p><button type="button" class="button" id="redeemReceipt" hidden>Mark as served / checked in</button></form></section><section class="panel" style="margin-top:20px"><h2 style="font-size:27px">Paid food orders</h2><button type="button" id="refreshFoodOrders" class="button outline">Refresh orders</button><p id="foodOrdersStatus" role="status"></p><div id="foodOrdersList"></div></section><div class="summary-grid" aria-label="Finance summary">
-      <div class="metric"><span>Reconciled live payments</span><strong id="reconciled">—</strong></div>
-      <div class="metric"><span>Verified amount (NGN)</span><strong id="total">—</strong></div>
+      <div class="metric"><span>Historical ledger matches</span><strong id="reconciled">—</strong></div>
+      <div class="metric"><span>Matched gross amount (NGN)</span><strong id="total">—</strong></div>
       <div class="metric"><span>Items needing attention</span><strong id="attention">—</strong></div>
     </div>
     <div class="toolbar">
@@ -72,8 +72,8 @@ td strong{font-size:12px}
       <div class="tools"><button type="button" id="refresh">Refresh records</button><button type="button" id="exportCsv">Export CSV</button><button type="button" id="printReport">Print report</button></div>
     </div>
     <p id="reportMessage" role="status" aria-live="polite"></p>
-    <div class="table-wrap"><table><thead><tr><th>Reference</th><th>Amount</th><th>Booking</th><th>Payment</th><th>Reconciliation</th><th>Recorded</th></tr></thead><tbody id="reportRows"></tbody></table></div>
-    <p class="disclaimer">This table comes from hotel checkout sessions and payment-verification records in Supabase. Local browser receipts are not considered financial evidence. Only confirmed, amount-matched records count toward reconciled totals. This is a read-only operational report, not a bank settlement report.</p>
+    <div class="table-wrap"><table><thead><tr><th>Reference</th><th>Amount</th><th>Type / local state</th><th>Payment</th><th>Reconciliation</th><th>Recorded</th></tr></thead><tbody id="reportRows"></tbody></table></div>
+    <p class="disclaimer">This report shows historical room and food ledger matches before refunds, disputes and fees. It is not current net revenue or bank settlement evidence. Use Audit current payment to verify a specific reference against Paystack. The list contains up to 100 room and 100 food records.</p>
   </section>
 </main><script src="/admin-reconciliation.js" defer></script>
 <script src="/staff-receipt.js" defer></script></body></html>

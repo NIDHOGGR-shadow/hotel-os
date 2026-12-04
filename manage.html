@@ -142,7 +142,7 @@
       <p id="dailyStatus" class="form-message" role="status" aria-live="polite"></p>
       <div id="dailyResults" hidden>
         <p class="helper" id="dailyContext"></p>
-        <div id="dailyMetrics" class="daily-metrics"></div><section class="admin-card chart-card trend-card"><span class="eyebrow">CASH FLOW</span><h3>Recorded hotel receipts · seven days</h3><p class="helper" id="trendStatus" role="status"></p><div id="revenueChart"></div></section>
+        <div id="dailyMetrics" class="daily-metrics"></div><section class="admin-card chart-card trend-card"><span class="eyebrow">CASH FLOW</span><h3>Historical gross room receipts · seven days</h3><p class="helper" id="trendStatus" role="status"></p><div id="revenueChart"></div></section>
         <h3>Rooms for this night</h3><div id="dailyRooms" class="daily-table-wrap"></div>
         <h3>Food sales</h3><p class="helper">Finalized orders, including food charged to a room. These sales are separate from payment receipts.</p><div id="dailyFood" class="daily-table-wrap"></div>
         <h3>Stock movement</h3><p class="helper">Opening + received − food use − waste + other changes = closing. Each item's closing balance carries into the next day.</p><div id="dailyStock" class="daily-table-wrap"></div>
@@ -216,8 +216,8 @@
   </section>
   <section id="financeTab" class="manage-pane" hidden><section id="financePanel" hidden>
     <section class="admin-card" id="receiptTools"><h2 style="font-size:27px">Verify a receipt</h2><form id="verifyReceipt"><div class="field"><label for="receiptId">Receipt ID (or scan QR)</label><input id="receiptId" required autocomplete="off" placeholder="food-… or hotel-…"></div><button class="button" type="submit">Check payment</button> <button class="button outline" type="button" id="scanReceipt">Scan QR</button><video id="receiptCamera" playsinline muted hidden style="width:100%;max-width:360px"></video><p id="receiptResult" role="status" aria-live="polite" style="overflow-wrap:anywhere"></p><button type="button" class="button" id="redeemReceipt" hidden>Mark receipt as used</button></form></section><section class="admin-card" id="foodOrderTools"><h2 style="font-size:27px">Paid food orders</h2><button type="button" id="refreshFoodOrders" class="button outline">Refresh orders</button><p id="foodOrdersStatus" role="status"></p><div id="foodOrdersList"></div></section><section id="financeReportTools"><div class="summary-grid" aria-label="Finance summary">
-      <div class="metric"><span>Reconciled room payments</span><strong id="reconciled">—</strong></div>
-      <div class="metric"><span>Verified room amount (NGN)</span><strong id="total">—</strong></div>
+      <div class="metric"><span>Historical ledger matches</span><strong id="reconciled">—</strong></div>
+      <div class="metric"><span>Matched gross amount (NGN)</span><strong id="total">—</strong></div>
       <div class="metric"><span>Items needing attention</span><strong id="attention">—</strong></div>
     </div>
     <div class="toolbar">
@@ -225,8 +225,9 @@
         <button type="button" role="tab" id="exceptionsTab" aria-selected="false">Needs attention</button></div>
       <div class="tools"><button type="button" id="refresh">Refresh records</button><button type="button" id="exportCsv">Export CSV</button><button type="button" id="printReport">Print report</button></div>
     </div>
+    <p class="helper">Room and food ledger matches are historical gross amounts before adjustments and fees, not current net revenue. Audit individual payments to check current provider evidence.</p>
     <p id="reportMessage" role="status" aria-live="polite"></p>
-    <div class="table-wrap"><table><thead><tr><th>Reference</th><th>Amount</th><th>Booking</th><th>Payment</th><th>Reconciliation</th><th>Recorded</th></tr></thead><tbody id="reportRows"></tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>Reference</th><th>Amount</th><th>Type / local state</th><th>Payment</th><th>Reconciliation</th><th>Recorded</th></tr></thead><tbody id="reportRows"></tbody></table></div>
     <p class="disclaimer">This table comes from hotel checkout sessions and payment-verification records in Supabase. Local browser receipts are not considered financial evidence. Only confirmed, amount-matched records count toward reconciled totals. This is a read-only operational report, not a bank settlement report.</p>
   </section></section></section><section id="staffTab" class="manage-pane" hidden>
     <div class="admin-card">

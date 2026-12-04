@@ -33,15 +33,15 @@ function mock(role='owner',charges=true,more=false,paymentMode='live'){
     if(text.includes('/staff_memberships?'))return Response.json(role?[{role}]:[]);
     if(text.includes('/hotel_checkout_sessions?')){
       return Response.json([
-        {reference:ref,amount_minor:100000,currency:'NGN',status:'verified',
+        {reference:ref,property_id:property,amount_minor:100000,currency:'NGN',status:'verified',
          reservation_id:'00000000-0000-4000-8000-000000000090',created_at:'2030-01-01T10:00:00Z'},
-        ...(more?[{reference:second,amount_minor:200000,currency:'NGN',status:'initialized',reservation_id:null,created_at:'2030-01-02T10:00:00Z'}]:[])
+        ...(more?[{reference:second,property_id:property,amount_minor:200000,currency:'NGN',status:'initialized',reservation_id:null,created_at:'2030-01-02T10:00:00Z'}]:[])
       ]);
     }
     if(text.includes('/paystack_verified_charges?')){
       return Response.json(charges?[
-       {reference:ref,amount_minor:100000,currency:'NGN',environment:paymentMode,paid_at:'2030-01-01T10:10:00Z'},
-       ...(more?[{reference:second,amount_minor:200000,currency:'NGN',environment:paymentMode,paid_at:'2030-01-02T10:10:00Z'}]:[])
+       {reference:ref,paystack_transaction_id:'123',amount_minor:100000,currency:'NGN',environment:paymentMode,paid_at:'2030-01-01T10:10:00Z'},
+       ...(more?[{reference:second,paystack_transaction_id:'124',amount_minor:200000,currency:'NGN',environment:paymentMode,paid_at:'2030-01-02T10:10:00Z'}]:[])
       ]:[]);
     }
     throw new Error('Unexpected upstream '+text);
