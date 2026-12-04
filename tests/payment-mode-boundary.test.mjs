@@ -43,7 +43,7 @@ test('Preview checkout still permits test-mode development with isolated data',a
     const reference=JSON.parse(options.body).reference;
     return Response.json({status:true,data:{reference,authorization_url:'https://checkout.paystack.com/abc123'}});
    }
-   if(String(url).includes('/hotel_checkout_sessions?'))return new Response(null,{status:204});
+   if(String(url).includes('/hotel_checkout_sessions?'))return Response.json([{reference:new URL(String(url)).searchParams.get('reference').slice(3),status:'initialized'}]);
    throw Error('Unexpected URL');
  },now);
  assert.equal(res.get().code,200);

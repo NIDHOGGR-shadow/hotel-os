@@ -30,7 +30,7 @@ test('Authoritative room quote controls full Paystack amount and return URL',asy
    const sent=JSON.parse(options.body);
    return Response.json({status:true,data:{authorization_url:'https://checkout.paystack.com/checkout123',reference:sent.reference}});
   }
-  if(String(url).includes('hotel_checkout_sessions?reference='))return new Response(null,{status:204});
+  if(String(url).includes('hotel_checkout_sessions?reference='))return Response.json([{reference:new URL(String(url)).searchParams.get('reference').slice(3),status:'initialized'}]);
   throw Error('Unexpected URL '+url);
  };
  await handlePaystackCheckout({method:'POST',body:{...data,amountMinor:1,currency:'USD'}},res,env,mock,now);
@@ -87,7 +87,7 @@ test('checkout passes a configured hotel callback rather than the shared demo ho
    assert.equal(data.callback_url,'https://hotel.example/payment-callback.html');
    return Response.json({status:true,data:{authorization_url:'https://checkout.paystack.com/secure123',reference:data.reference}});
   }
-  if(String(url).includes('hotel_checkout_sessions?reference='))return new Response(null,{status:204});
+  if(String(url).includes('hotel_checkout_sessions?reference='))return Response.json([{reference:new URL(String(url)).searchParams.get('reference').slice(3),status:'initialized'}]);
   throw Error('Unexpected '+url);
  };
  await handlePaystackCheckout({method:'POST',body:data,headers:{host:'attacker.example'}},res,

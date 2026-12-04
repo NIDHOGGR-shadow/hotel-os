@@ -4,6 +4,8 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ISO_DAY=86400000;
+const MAX_CHECKOUT_BYTES=8192;
+const MAX_ROOM_CHARGE_MINOR=100000000000; // Match hotel_create_checkout.
 function reply(res,status,body){res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');return res.status(status).json(body);}
 function baseConfig(env){
  const admin=supabaseAdminConfig(env);
@@ -26,7 +28,9 @@ function parsedDate(s){if(typeof s!=='string'||!DATE.test(s))return NaN;const n=
 function stay(body,now=Date.now()){
  const a=parsedDate(body?.checkIn),b=parsedDate(body?.checkOut);
  const utcToday=Date.parse(new Date(now).toISOString().slice(0,10)+'T00:00:00Z');
- const guests=Number(body?.guests);
+ const rawGuests=body?.guests;
+ const guests=typeof rawGuests==='number'?rawGuests:
+  typeof rawGuests==='string'&&/^[1-8]$/.test(rawGuests)?Number(rawGuests):NaN;
  if(!Number.isFinite(a)||!Number.isFinite(b)||a<utcToday||b<=a||(b-a)>30*ISO_DAY||!Number.isInteger(guests)||guests<1||guests>8)return null;
  return {checkIn:body.checkIn,checkOut:body.checkOut,guests};
 }
@@ -36,12 +40,33 @@ function checkoutData(body,now){
  typeof guestEmail!=='string'||guestEmail.length>254||!EMAIL.test(guestEmail)||typeof guestPhone!=='string'||guestPhone.length>25||!/^[+\d\s()\-]*$/.test(guestPhone))return null;
  return {...span,roomTypeId,guestName:guestName.trim(),guestEmail:guestEmail.trim().toLowerCase(),guestPhone:guestPhone.trim()};
 }
+function checkoutObject(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('BAD_BODY');
+ return value;
+}
+function checkoutJson(raw){
+ const bytes=Buffer.isBuffer(raw)?raw:Buffer.from(raw,'utf8');
+ if(bytes.length>MAX_CHECKOUT_BYTES)throw new Error('BAD_BODY');
+ return checkoutObject(JSON.parse(bytes.toString('utf8')));
+}
 async function bodyOf(req){
- if(req.body&&typeof req.body==='object'&&!Buffer.isBuffer(req.body)){if(JSON.stringify(req.body).length>8192)throw new Error('BAD_BODY');return req.body;}
- if(typeof req.body==='string'){if(req.body.length>8192)throw new Error('BAD_BODY');return JSON.parse(req.body);}
+ if(Buffer.isBuffer(req.body)||typeof req.body==='string')return checkoutJson(req.body);
+ if(req.body!==undefined){
+  const value=checkoutObject(req.body);
+  if(Buffer.byteLength(JSON.stringify(value),'utf8')>MAX_CHECKOUT_BYTES)throw new Error('BAD_BODY');
+  return value;
+ }
  const chunks=[];let size=0;
- for await (const chunk of req){size+=chunk.length;if(size>8192)throw new Error('BAD_BODY');chunks.push(Buffer.from(chunk));}
- return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+ for await(const chunk of req){
+  const bytes=Buffer.from(chunk);size+=bytes.length;
+  if(size>MAX_CHECKOUT_BYTES)throw new Error('BAD_BODY');chunks.push(bytes);
+ }
+ return checkoutJson(Buffer.concat(chunks));
+}
+function checkoutAmount(value){
+ if(typeof value!=='number'&&!(typeof value==='string'&&/^[1-9]\d*$/.test(value)))return null;
+ const amount=Number(value);
+ return Number.isSafeInteger(amount)&&amount>0&&amount<=MAX_ROOM_CHARGE_MINOR?amount:null;
 }
 function paystackKey(env){return /^sk_(test|live)_[A-Za-z0-9]+$/.test(env.PAYSTACK_SECRET_KEY||'')?env.PAYSTACK_SECRET_KEY:null;}
 /** The callback is display-only: only verified server-side webhooks confirm reservations.
@@ -143,12 +168,13 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
    p_check_out:input.checkOut,p_guests:input.guests,p_name:input.guestName,
    p_email:input.guestEmail,p_phone:input.guestPhone,p_reference:ref
   },request);
-  allocated=Array.isArray(rows)?rows[0]:null;
-  if(!allocated||allocated.reference!==ref||!Number.isSafeInteger(Number(allocated.amount_minor))||Number(allocated.amount_minor)<=0||allocated.currency!=='NGN')
+  allocated=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+  const amount=checkoutAmount(allocated?.amount_minor);
+  if(!allocated||allocated.reference!==ref||amount===null||allocated.currency!=='NGN')
    throw new Error('Invalid authoritative room quote');
   const charge=await request('https://api.paystack.co/transaction/initialize',{
    method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},
-   body:JSON.stringify({email:input.guestEmail,amount:String(allocated.amount_minor),currency:'NGN',reference:ref,callback_url:callback}),
+   body:JSON.stringify({email:input.guestEmail,amount:String(amount),currency:'NGN',reference:ref,callback_url:callback}),
    signal:AbortSignal.timeout(12000)
   });
   if(!charge.ok)throw new Error('Paystack checkout unavailable');
@@ -156,10 +182,14 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
   const url=data?.data?.authorization_url;
   if(data?.status!==true||data?.data?.reference!==ref||typeof url!=='string'||!/^https:\/\/checkout\.paystack\.com\/[A-Za-z0-9]+\/?$/.test(url))
    throw new Error('Untrusted Paystack checkout response');
-  const recorded=await request(db.url+'/rest/v1/hotel_checkout_sessions?reference=eq.'+encodeURIComponent(ref),{
-   method:'PATCH',headers:{...headers(db),Prefer:'return=minimal'},body:JSON.stringify({status:'initialized'}),signal:AbortSignal.timeout(10000)
+  const recorded=await request(db.url+'/rest/v1/hotel_checkout_sessions?reference=eq.'+encodeURIComponent(ref)+
+   '&property_id=eq.'+encodeURIComponent(db.property)+'&status=eq.pending&expires_at=gt.now&select=reference,status',{
+   method:'PATCH',headers:{...headers(db),Prefer:'return=representation'},body:JSON.stringify({status:'initialized'}),signal:AbortSignal.timeout(10000)
   });
   if(!recorded.ok)throw new Error('Could not save payment initiation');
+  const initialized=await recorded.json();
+  if(!Array.isArray(initialized)||initialized.length!==1||initialized[0]?.reference!==ref||initialized[0]?.status!=='initialized')
+   throw new Error('Checkout state changed before initialization was recorded');
   // Save approved campaign metadata against a server-generated checkout reference.
   // A marketing DB error must never interrupt an otherwise valid customer payment.
   if(attribution){

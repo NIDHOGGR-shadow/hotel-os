@@ -56,7 +56,7 @@ test('Checkout creates a server-priced hold with new secret key and passes its e
    }
    if(String(url).includes('hotel_checkout_sessions?')){
       assert.equal(options.headers.Authorization,undefined);
-      return new Response(null,{status:204});
+      return Response.json([{reference:new URL(String(url)).searchParams.get('reference').slice(3),status:'initialized'}]);
    }
    throw new Error('Unexpected upstream URL');
  },Date.parse('2030-11-22T10:00:00Z'));
