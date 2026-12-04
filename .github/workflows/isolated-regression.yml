@@ -33,3 +33,53 @@ jobs:
           node --experimental-strip-types --test "${tests[@]}"
       - name: Typecheck backend
         run: npm run typecheck
+
+  postgres-payment:
+    if: github.ref == 'refs/heads/chatgpt/guest-experience-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: hotel_os_ci
+          POSTGRES_PASSWORD: ci-fixture-only
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hotel_os_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Apply exact payment-related repository migrations to disposable PostgreSQL
+        env:
+          HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOTEL_TEST_PG_CONTAINER"
+          psql_ci() { docker exec -i "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -f -; }
+          psql_ci < scripts/ci-postgres-bootstrap.sql
+          for file in \
+            20261111010000_schema.sql \
+            20261111011000_operations.sql \
+            20261111012000_paystack_webhook.sql \
+            20261111013000_public_booking.sql \
+            20261111014000_booking_integrity.sql \
+            20261112062239_quoted_room_prices.sql \
+            20261125154000_food_purchases_receipt_redemptions.sql; do
+            psql_ci < "supabase/migrations/$file"
+          done
+      - name: Emulate Supabase service-role ledger grants in CI only
+        env:
+          HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: docker exec "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -c "grant select on public.paystack_verified_charges to service_role"
+      - name: Verify SQL constraints and real concurrent transactions
+        env:
+          HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: node --test tests/postgres-payment-concurrency.pg.mjs
