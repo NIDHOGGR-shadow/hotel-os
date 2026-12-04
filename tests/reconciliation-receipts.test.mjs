@@ -126,9 +126,9 @@ test('Verified demo payment receipts support exact catalogue amounts but reject 
     {PAYSTACK_SECRET_KEY:'sk_test_abc',SUPABASE_URL:env.SUPABASE_URL,SUPABASE_SECRET_KEY:env.SUPABASE_SECRET_KEY},
     async url=>{
      if(String(url).includes('api.paystack.co'))return Response.json({status:true,data:{
-      reference:demonstration,status:'success',domain:'test',amount,currency:'NGN',metadata:{hotel_os_demo:true,demo_sku:sku},paid_at:'2030-01-01T10:00:00Z'
+      id:123,reference:demonstration,status:'success',domain:'test',amount,currency:'NGN',metadata:{hotel_os_demo:true,demo_sku:sku},paid_at:'2030-01-01T10:00:00Z'
      }});
-     return Response.json([{amount_minor:amount,currency:'NGN',environment:'test'}]);
+     return Response.json([{reference:demonstration,paystack_transaction_id:'123',amount_minor:amount,currency:'NGN',environment:'test'}]);
     });
    return r.value().body;
  }

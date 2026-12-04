@@ -11,7 +11,7 @@ function res(){
 const validEnv={PAYSTACK_SECRET_KEY:'sk_live_fake'};
 const req={method:'GET',query:{reference:'hotel-abc.123'}};
 function verified(status='success',domain='live'){
- return async()=>Response.json({status:true,data:{reference:'hotel-abc.123',status,domain}});
+ return async()=>Response.json({status:true,data:{id:123,reference:'hotel-abc.123',status,domain,amount:10000,currency:'NGN'}});
 }
 test('Callback file can display a transaction status without announcing a booking confirmation',()=>{
  const html=readFileSync(resolve('payment-callback.html'),'utf8');

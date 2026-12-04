@@ -67,10 +67,10 @@ async function verifiedDemo(row,transaction={}) {
  await handlePaystackStatus({method:'GET',query:{reference:demoRef}},result,stored,async(url)=>{
    calls.push(String(url));
    if(String(url).includes('transaction/verify/'))return Response.json({status:true,data:{
-      reference:demoRef,status:'success',domain:'test',amount:100000,currency:'NGN',paid_at:'2030-11-23T10:00:00Z',
+      id:1111,reference:demoRef,status:'success',domain:'test',amount:100000,currency:'NGN',paid_at:'2030-11-23T10:00:00Z',
       metadata:{hotel_os_demo:true},...transaction
    }});
-   if(String(url).includes('paystack_verified_charges?'))return Response.json(row===null?[]:[row]);
+   if(String(url).includes('paystack_verified_charges?'))return Response.json(row===null?[]:[{reference:demoRef,paystack_transaction_id:'1111',...row}]);
    throw Error('Unknown URL');
  });
  return {...result.get(),calls};

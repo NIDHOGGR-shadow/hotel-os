@@ -81,7 +81,7 @@ test('Production callback cannot show a real hotel receipt for test money',async
   calls.push(String(url));
   assert.match(String(url),/transaction\/verify/);
   return Response.json({status:true,data:{
-   reference,status:'success',domain:'test',amount:150000,currency:'NGN'
+   id:100,reference,status:'success',domain:'test',amount:150000,currency:'NGN'
   }});
  });
  assert.equal(res.get().code,200);

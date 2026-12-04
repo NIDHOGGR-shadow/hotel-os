@@ -47,6 +47,8 @@ function render(){
          message.textContent=data.demoPurchase?'Verified Paystack sandbox payment':data.bookingConfirmed?'Verified payment and reservation':'Payment verified; booking awaiting confirmation';
          render();
        }else if(data.paymentStatus==='failed')message.textContent='Provider reports payment was not completed. Contact the hotel.';
+       else if(data.paymentStatus==='reversed')message.textContent='Provider reports reversal. This saved receipt is historical, not proof of current payment.';
+       else if(data.paymentStatus==='review')message.textContent='Payment records require staff review. Contact the hotel before paying again.';
        else message.textContent='Payment or booking confirmation still pending. Contact the hotel before paying again.';
      }catch{message.textContent='Unable to reach the server. The saved local copy remains unverified.'}
      finally{check.disabled=false}
@@ -86,6 +88,8 @@ recoverForm.addEventListener('submit',async event=>{
    const result=await response.json();
    if(result.paymentStatus==='failed'){
      recoverStatus.textContent='This payment was not completed. A verified receipt cannot be recovered.';
+   }else if(result.paymentStatus==='reversed'||result.paymentStatus==='review'){
+     recoverStatus.textContent='Payment was reversed or requires staff review. A current verified receipt cannot be recovered. Contact the hotel.';
    }else if(result.paymentStatus!=='verified'){
      recoverStatus.textContent='Payment is still pending. Please check Paystack or contact the hotel before paying again.';
    }else if(!result.receipt){

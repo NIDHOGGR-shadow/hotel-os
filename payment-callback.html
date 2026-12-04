@@ -114,6 +114,10 @@ async function checkPayment(){
   }else if(data.paymentStatus==='sandbox_only'){
     show('This was a test payment, not a room booking.',
       'Paystack test-mode payments cannot confirm real hotel reservations. No room has been booked. Contact the hotel before making another payment.','pending');
+  }else if(data.paymentStatus==='reversed'){
+    show('This payment has been reversed','Paystack reports that this transaction was reversed, refunded or charged back. Contact the hotel before making another payment.','failed');
+  }else if(data.paymentStatus==='review'){
+    show('Your payment needs staff review','We could not match the payment to a valid hotel booking and verified ledger record. Do not pay again. Contact the hotel with your payment reference.','pending');
   }else if(data.paymentStatus==='failed'){
     show('This payment was not completed','We could not confirm a successful payment. Please check with Paystack or contact the hotel before trying again.','failed');
   }else{
