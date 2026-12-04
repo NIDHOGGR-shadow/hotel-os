@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const source=readFileSync(new URL('../booking.js',import.meta.url),'utf8');
+const room={id:'00000000-0000-4000-8000-000000000001',name:'King room',capacity:2,availableRooms:1,nightlyRateMinor:100000};
+function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
+function harness(execute){
+ const ids={};
+ const make=(tag='div')=>({
+  tag,children:[],listeners:{},attrs:{},hidden:false,disabled:false,value:'',textContent:'',
+  classList:{add(){}},append(...children){this.children.push(...children)},appendChild(child){this.children.push(child)},
+  replaceChildren(...children){this.children=children},reportValidity(){return true},scrollIntoView(){},
+  setAttribute(k,v){this.attrs[k]=String(v)},addEventListener(k,fn){(this.listeners[k]??=[]).push(fn)},
+  querySelectorAll(selector){return this.children.flatMap(n=>[...(selector.split(',').includes(n.tag)?[n]:[]),...n.querySelectorAll(selector)])}
+ });
+ const get=id=>ids[id]??=make();
+ const form=get('availabilityForm'),payForm=get('payForm'),rooms=get('availableRooms');
+ const date=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+ const arrival=make('input'),departure=make('input'),guests=make('select');
+ arrival.value=date(4);departure.value=date(6);guests.value='2';
+ form.append(arrival,departure,guests,make('button'));
+ form.elements={namedItem:k=>({checkIn:arrival,checkOut:departure,guests})[k]};
+ const payButton=ids.payButton=make('button');
+ for(const id of ['guestName','guestEmail','guestPhone']){ids[id]=make('input');payForm.append(ids[id]);}
+ ids.guestName.value='Test guest';ids.guestEmail.value='guest@example.invalid';payForm.append(payButton);
+ const document={getElementById:get,createElement:make};
+ const location={search:'',redirect:null,assign(url){this.redirect=url}};
+ const requests=[],availability=deferred(),checkout=deferred();
+ const fetch=async(url,opts={})=>{
+  requests.push({url,opts});
+  if(url==='/api/paystack-checkout'&&opts.method==='GET')return {ok:true,json:async()=>({checkoutAvailable:true})};
+  if(url.startsWith('/api/public-availability?'))return availability.promise;
+  if(url==='/api/paystack-checkout'&&opts.method==='POST')return checkout.promise;
+  throw Error('Unexpected request: '+url);
+ };
+ execute({document,window:{},location,fetch,URLSearchParams});
+ const fire=(node,k)=>Promise.all((node.listeners[k]??[]).map(fn=>fn({preventDefault(){}})));
+ const ready=async()=>{for(let i=0;i<10;i++)await Promise.resolve()};
+ const search=async()=>{const pending=fire(form,'submit');availability.resolve({ok:true,json:async()=>({rooms:[room]})});await pending;await ready()};
+ const select=async()=>fire(rooms.children[0].children[1],'click');
+ const posts=()=>requests.filter(r=>r.opts.method==='POST');
+ return {ids,form,payForm,rooms,arrival,departure,guests,date,payButton,location,requests,availability,checkout,fire,ready,search,select,posts};
+}
+const create=()=>harness(globals=>vm.runInNewContext(source,globals));
+test('Changing dates invalidates displayed availability and checkout',async()=>{
+ const h=create();await h.ready();await h.search();await h.select();
+ assert.equal(h.payForm.hidden,false);
+ h.departure.value=h.date(7);await h.fire(h.form,'input');
+ assert.equal(h.payForm.hidden,true);assert.equal(h.rooms.children.length,0);
+ await h.fire(h.payForm,'submit');assert.equal(h.posts().length,0);
+});
+test('An old availability response cannot restore a changed selection',async()=>{
+ const h=create();await h.ready();const pending=h.fire(h.form,'submit');
+ h.guests.value='1';await h.fire(h.form,'change');
+ h.availability.resolve({ok:true,json:async()=>({rooms:[room]})});await pending;
+ assert.equal(h.rooms.children.length,0);assert.equal(h.payForm.hidden,true);
+});
+test('Checkout rechecks stay details even if a field changed without an event',async()=>{
+ const h=create();await h.ready();await h.search();await h.select();
+ h.guests.value='1';await h.fire(h.payForm,'submit');
+ assert.equal(h.posts().length,0);assert.equal(h.payForm.hidden,true);
+});
+test('Concurrent checkout submits issue one POST and preserve selected dates',async()=>{
+ const h=create();await h.ready();await h.search();await h.select();
+ const first=h.fire(h.payForm,'submit');await h.fire(h.payForm,'submit');await h.fire(h.form,'submit');
+ assert.equal(h.posts().length,1);assert.equal(h.arrival.disabled,true);assert.equal(h.payButton.disabled,true);
+ const body=JSON.parse(h.posts()[0].opts.body);assert.equal(body.roomTypeId,room.id);assert.equal(body.checkOut,h.date(6));
+ h.checkout.resolve({ok:true,json:async()=>({authorizationUrl:'https://checkout.paystack.com/abc123'})});await first;
+ assert.equal(h.location.redirect,'https://checkout.paystack.com/abc123');
+});
+test('Unconfirmed checkout restores controls and warns before retry',async()=>{
+ const h=create();await h.ready();await h.search();await h.select();
+ const pending=h.fire(h.payForm,'submit');h.checkout.reject(Error('Connection lost'));await pending;
+ assert.equal(h.arrival.disabled,false);assert.equal(h.payButton.disabled,false);
+ assert.equal(h.payForm.attrs['aria-busy'],'false');assert.equal(h.location.redirect,null);
+ assert.match(h.ids.paymentStatus.children[0].textContent,/Check any existing payment or receipt before retrying/);
+});

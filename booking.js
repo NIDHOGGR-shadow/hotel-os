@@ -20,6 +20,7 @@ let selectedQuery=null;
 let checkoutReady=false;
 let readinessChecked=false;
 let requestNumber=0;
+let checkoutInFlight=false;
 
 function note(target,message,error=false){
  target.replaceChildren();
@@ -51,7 +52,7 @@ function applyCheckoutState(){
  // the same conditions; changing a browser button can never bypass them.
  guestFields.hidden=!checkoutReady;
  alternative.hidden=checkoutReady;
- payButton.disabled=!checkoutReady;
+ payButton.disabled=!checkoutReady||checkoutInFlight;
  payButton.textContent=checkoutReady?'Continue to Paystack →':'Online payment unavailable';
  if(selected){
   note(readinessStatus,checkoutReady?
@@ -80,8 +81,23 @@ async function fetchCheckoutReadiness(){
 }
 fetchCheckoutReadiness();
 
+// Room quotes belong to the exact dates and guest count that produced them.
+function invalidateAvailability(){
+ if(checkoutInFlight)return;
+ const hadQuery=selectedQuery!==null;
+ ++requestNumber;
+ selected=null;
+ selectedQuery=null;
+ results.replaceChildren();
+ payForm.hidden=true;
+ if(hadQuery)note(status,'Dates or guests changed. Check availability again.');
+}
+form.addEventListener('input',invalidateAvailability);
+form.addEventListener('change',invalidateAvailability);
+
 form.addEventListener('submit',async(event)=>{
  event.preventDefault();
+ if(checkoutInFlight)return;
  const token=++requestNumber;
  results.replaceChildren();
  payForm.hidden=true;
@@ -120,7 +136,7 @@ form.addEventListener('submit',async(event)=>{
    button.disabled=!canSelect;
    button.textContent=canSelect?'Select room →':'Unavailable';
    button.addEventListener('click',()=>{
-    if(token!==requestNumber)return;
+    if(token!==requestNumber||checkoutInFlight)return;
     selected=room;
     payForm.hidden=false;
     document.getElementById('selectedRoom').textContent=room.name;
@@ -141,9 +157,21 @@ form.addEventListener('submit',async(event)=>{
 
 payForm.addEventListener('submit',async(event)=>{
  event.preventDefault();
+ if(checkoutInFlight)return;
  if(!checkoutReady){note(payStatus,'Online payment is not enabled for this property. No charge has been made.',true);return}
  if(!selected||!selectedQuery||!payForm.reportValidity())return;
+ const current=currentSelection();
+ if(!current||current.checkIn!==selectedQuery.checkIn||current.checkOut!==selectedQuery.checkOut||current.guests!==selectedQuery.guests){
+  invalidateAvailability();
+  note(status,'Your stay details changed. Check availability again before continuing.',true);
+  return;
+ }
+ checkoutInFlight=true;
+ const controls=[...form.querySelectorAll('input,select,button'),...results.querySelectorAll('button'),...payForm.querySelectorAll('input,select,textarea,button')];
+ const prior=controls.map(control=>control.disabled);
+ for(const control of controls)control.disabled=true;
  payButton.disabled=true;
+ payForm.setAttribute('aria-busy','true');
  note(payStatus,'Preparing secure checkout…');
  try{
   const payload={
@@ -165,7 +193,10 @@ payForm.addEventListener('submit',async(event)=>{
    throw Error('Unexpected payment provider response.');
   location.assign(data.authorizationUrl);
  }catch(error){
-  note(payStatus,error.message||'Could not start checkout. No new payment link has been issued.',true);
+  checkoutInFlight=false;
+  controls.forEach((control,index)=>{control.disabled=prior[index]});
+  payForm.setAttribute('aria-busy','false');
+  note(payStatus,(error.message||'We could not confirm checkout initiation.')+' Check any existing payment or receipt before retrying.',true);
   payButton.disabled=!checkoutReady;
  }
 });

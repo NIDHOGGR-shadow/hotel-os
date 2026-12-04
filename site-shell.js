@@ -26,11 +26,11 @@
     const setTheme = (value, save = true) => {
       const key = choices.some(c => c.key === value) ? value : 'linen';
       document.documentElement.dataset.hotelTheme = key;
-      document.querySelectorAll('[data-hotel-theme]').forEach(b => {
+      document.querySelectorAll('button.hotel-theme-choice[data-hotel-theme]').forEach(b => {
         b.setAttribute('aria-pressed', String(b.dataset.hotelTheme === key));
       });
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', key === 'graphite' ? '#171a1f' : key === 'pearl' ? '#f4f6f7' : '#201b1a');
+      if (meta) meta.setAttribute('content', key === 'graphite' ? '#161615' : key === 'pearl' ? '#f4f6f7' : '#F9F7F3');
       if (save) try {localStorage.setItem(storage, key)} catch {}
     };
     setTheme(stored() || 'linen', false);
@@ -77,7 +77,9 @@
     const veil = document.createElement('div');
     veil.className = 'hotel-mobile-veil';
     veil.hidden = true;
-    const drawer = document.createElement('nav');
+    const drawer = document.createElement('div');
+    drawer.setAttribute('role','dialog');
+    drawer.setAttribute('aria-modal','true');
     drawer.className = 'hotel-mobile-drawer';
     drawer.setAttribute('aria-label','Guest menu');
     drawer.id = 'hotelMobileDrawer';
@@ -135,9 +137,16 @@
     };
     more.addEventListener('click', () => drawer.hidden ? openMenu(more) : closeMenu(true));
     close.addEventListener('click', () => closeMenu(true));
-    veil.addEventListener('click', () => closeMenu());
+    veil.addEventListener('click', () => closeMenu(true));
     document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && !drawer.hidden) closeMenu(true);
+      if (drawer.hidden) return;
+      if (event.key === 'Escape') {event.preventDefault();closeMenu(true);return;}
+      if(event.key !== 'Tab') return;
+      const focusable=Array.from(drawer.querySelectorAll('a[href],button:not([disabled])'));
+      const first=focusable[0],last=focusable.at(-1);
+      if(!first)return;
+      if(event.shiftKey&&(document.activeElement===first||!drawer.contains(document.activeElement))){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&(document.activeElement===last||!drawer.contains(document.activeElement))){event.preventDefault();first.focus();}
     });
     // Capture prevents the legacy menu from opening on top of the new drawer.
     if (hamburger) hamburger.addEventListener('click', event => {
@@ -184,7 +193,7 @@
       desc.textContent = choice.caption;
       text.append(title, desc);
       b.append(swatch, text);
-      b.addEventListener('click', () => {setTheme(choice.key);palette.hidden = true;toggle.setAttribute('aria-expanded','false')});
+      b.addEventListener('click', () => {setTheme(choice.key);palette.hidden = true;toggle.setAttribute('aria-expanded','false');toggle.focus()});
       palette.append(b);
     });
     picker.append(toggle, palette);
@@ -201,6 +210,9 @@
         palette.hidden = true;
         toggle.setAttribute('aria-expanded','false');
       }
+    });
+    document.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&!palette.hidden){event.preventDefault();palette.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus();}
     });
     setTheme(document.documentElement.dataset.hotelTheme, false);
     const desktop = matchMedia('(min-width: 1101px)');

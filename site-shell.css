@@ -139,3 +139,64 @@ html[data-hotel-theme=pearl]{--serif:Georgia,'Times New Roman',serif}
 .enquiry-honeypot{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}.enquiry-status .copy-reference{margin-top:12px;display:flex}.menu-filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px}.menu-filters button{padding:8px 14px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:20px}.menu-filters button[aria-pressed=true]{background:var(--wine);color:var(--paper)}.priced-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.priced-menu-item{display:flex;align-items:center;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}.priced-menu-photo{width:76px;height:76px;border-radius:6px}.menu-item-copy{flex:1;min-width:0}.menu-item-copy h4{font-size:1.2rem;margin:0 0 5px}.menu-item-copy p{font-size:13px;color:var(--muted);margin:0}.menu-price{white-space:nowrap}.preferred-room{border-color:var(--gold)}@media(max-width:700px){.priced-menu-grid{grid-template-columns:1fr}.priced-menu-item{gap:10px}}
 
 .priced-menu-item{display:grid;grid-template-columns:90px minmax(0,1fr);gap:12px;align-items:center}.menu-cover{padding:0;border:0;background:none;border-radius:8px;overflow:hidden;cursor:pointer}.priced-menu-photo{width:90px;height:90px;object-fit:cover;display:block}.menu-buy{grid-column:2;justify-self:start;padding:10px 13px;min-height:40px;font-size:12px}.food-dialog{width:min(440px,92vw);max-height:90dvh;overflow:auto;padding:25px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink)}.food-dialog::backdrop{background:#0009}.food-dialog-head{display:flex;align-items:start;justify-content:space-between;gap:16px}.food-dialog-head h2{font-size:26px}.food-dialog-head button{border:0;background:none;color:inherit;font-size:30px}.food-dialog .button{width:100%}
+
+
+/* Guest experience: warm ivory and charcoal. Preserve Pearl, existing
+   navigation breakpoints and staff/sales styling. */
+html[data-hotel-theme=linen] :is(body:has(.masthead),#publicView){
+ --ink:#24221E;--ink2:#302820;--forest:#302820;--forest2:#443A30;
+ --wine:#896638;--wine2:#6F512B;--copper:#896638;--gold:#896638;
+ --cream:#F9F7F3;--paper:#FFFFFF;--white:#FFFFFF;--muted:#665F56;--line:#DAD3C8;
+ --serif:Lora,Georgia,'Times New Roman',serif;
+ background:var(--cream);color:var(--ink);color-scheme:light
+}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView){
+ --ink:#F5F1EA;--ink2:#E7DFD4;--forest:#20201F;--forest2:#2B2926;
+ --wine:#D6B58A;--wine2:#E7CBA8;--copper:#D6B58A;--gold:#D6B58A;
+ --cream:#161615;--paper:#20201F;--white:#20201F;--muted:#C6BFB4;--line:#464039;
+ --serif:Lora,Georgia,'Times New Roman',serif;
+ background:var(--cream);color:var(--ink);color-scheme:dark
+}
+:is(body:has(.masthead) main,#publicView) :is(h1,h2,h3,h4,.serif){font-family:var(--serif,Georgia,'Times New Roman',serif);letter-spacing:-.035em}
+html[data-hotel-theme=linen] :is(body:has(.masthead),#publicView) :is(.section.soft,.cta-section,.intro-strip){background:#EDE8DF}
+html[data-hotel-theme=linen] :is(body:has(.masthead) main,#publicView) :is(.card,.room-card,.panel,.room-option,.booking-summary){background:var(--paper);border-color:var(--line);border-radius:6px}
+html[data-hotel-theme=graphite] :is(body:has(.masthead) main,#publicView) :is(.card,.room-card,.panel,.room-option,.booking-summary){background:var(--paper)!important;color:var(--ink)!important;border-color:var(--line)!important;border-radius:6px}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) :is(.section.soft,.cta-section,.intro-strip){background:#2B2926!important;color:var(--ink)!important}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) :is(.field input,.field select,.field textarea){background:#161615;color:#F5F1EA;border-color:#7B7166}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) :is(.eyebrow,.text-link,.rooms-price,.result-amount){color:#D6B58A}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) .note.error{background:#3A2425;color:#F5D2D2;border-color:#E9A2A2}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) .note.success{background:#292E26;color:#E4EDD9;border-color:#B4C59F}
+html[data-hotel-theme=linen] :is(body:has(.masthead),#publicView) :is(.button:not(.outline):not(.light),.nav-cta,.btn:not(.secondary):not(.light):not(.ghost)){background:#302820;color:#FFFFFF;border-radius:5px}
+html[data-hotel-theme=linen] :is(body:has(.masthead),#publicView) :is(.button,.nav-cta,.btn):not(:disabled):not(.outline):not(.secondary):not(.light):not(.ghost):hover{background:#443A30}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) :is(.button:not(.outline):not(.light),.nav-cta,.btn:not(.secondary):not(.light):not(.ghost)){background:#D6B58A;color:#24201B;border-radius:5px}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) :is(.button.outline,.btn.secondary){background:transparent;color:#F5F1EA;border-color:#897B6A}
+html[data-hotel-theme=linen] :is(body:has(.masthead),#publicView) :is(.button.outline,.btn.secondary){background:transparent;color:#24221E;border-color:#896638}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) :is(.button.outline,.btn.secondary):hover{background:#2B2926}
+html[data-hotel-theme=linen] :is(body:has(.masthead),#publicView) :is(.button.outline,.btn.secondary):hover{background:#EDE8DF}
+html[data-hotel-theme=linen] :is(body:has(.masthead),#publicView) :is(.button.light,.btn.light){background:#FFFFFF;color:#24221E}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) :is(.button.light,.btn.light){background:#F5F1EA;color:#24201B}
+:is(body:has(.masthead),#publicView) :is(.button,.nav-cta,.hotel-theme-toggle,.hotel-bottom-link,.hotel-close,.menu-buy){min-height:44px}
+:is(body:has(.masthead),#publicView) :is(a,button,input,select,textarea):focus-visible{outline:3px solid var(--gold,#896638);outline-offset:3px}
+:is(body:has(.masthead),#publicView) :is(.form-shell,.grid,.room-option,.booking-step,.panel,.field){min-width:0}
+:is(body:has(.masthead),#publicView) :is(.field input,.field select,.field textarea){max-width:100%;min-height:48px}
+:is(body:has(.masthead),#publicView) .room-option :is(h3,p){overflow-wrap:anywhere}
+:is(body:has(.masthead),#publicView) .status:empty{display:none}
+:is(body:has(.masthead),#publicView) [aria-busy=true]{cursor:progress}
+html[data-hotel-theme=linen] :is(.hotel-bottom-nav,.hotel-mobile-drawer,.hotel-theme-panel){background:#F9F7F3;color:#24221E;border-color:#DAD3C8}
+html[data-hotel-theme=linen] :is(.hotel-bottom-link[aria-current=page],.hotel-drawer-link[aria-current=page],.hotel-theme-choice[aria-pressed=true]){background:#EDE8DF;color:#6F512B}
+html[data-hotel-theme=graphite] :is(.hotel-bottom-nav,.hotel-mobile-drawer,.hotel-theme-panel){background:#20201F;color:#F5F1EA;border-color:#464039}
+html[data-hotel-theme=graphite] :is(.hotel-bottom-link[aria-current=page],.hotel-drawer-link[aria-current=page],.hotel-theme-choice[aria-pressed=true],.hotel-theme-choice:hover){background:#2B2926;color:#F5F1EA;border-color:#897B6A}
+html[data-hotel-theme=graphite] .hotel-theme-choice small{color:#C6BFB4}
+.hotel-swatch-linen{background:#F9F7F3;border-color:#896638;border-width:5px}
+.hotel-swatch-graphite{background:#161615;border-color:#D6B58A;border-width:5px}
+@media(max-width:600px){
+ :is(body:has(.masthead) main,#publicView) .section{padding-block:44px}
+ :is(body:has(.masthead) main,#publicView) .form-shell{gap:24px}
+ :is(body:has(.masthead) main,#publicView) :is(.panel,.room-option){padding:18px}
+ :is(body:has(.masthead) main,#publicView) .room-option .button{width:100%}
+ :is(body:has(.masthead) main,#publicView) :is(.field input,.field select,.field textarea){font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ :is(body:has(.masthead),#publicView) :is(.button,.btn,.nav-cta,.room-card,.card img){transition:none!important;animation:none!important}
+}
