@@ -74,7 +74,8 @@ export async function handlePaystackWebhook(req, res, env = process.env, request
     if(/^food-[a-f0-9-]{36}$/.test(confirmed.reference)){
       const db=foodConfig(env);
       if(!db||!env.PAYSTACK_SECRET_KEY.startsWith('sk_live_')||confirmed.domain!=='live')return respond(res,422,{error:'Invalid food payment mode'});
-      if(!await recordFoodPayment(db,confirmed,request))return respond(res,422,{error:'Food payment did not match an order'});
+      const settlement=await recordFoodPayment(db,row,request,{ledgerRecorded:true});
+      if(settlement.state!=='settled')return respond(res,200,{received:true,recorded:true,foodPayment:false,foodStatus:settlement.state});
       return respond(res,200,{received:true,recorded:true,foodPayment:true});
     }
     if (/^hotel-[a-f0-9-]{36}$/.test(confirmed.reference)) {

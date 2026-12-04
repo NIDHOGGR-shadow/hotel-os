@@ -36,7 +36,7 @@ test('missing provider reference is pending, but authentication and merchant err
   for(const [status,message,expected] of [[400,'Transaction reference not found',200],[401,'Invalid key',503],[403,'Integration has been deactivated',503]]){
    const out=res();
    await handleFoodReceipt({method:'GET',query:{reference:ref}},out,env,async(url)=>{
-    if(url.includes('/rest/v1/'))return Response.json([{reference:ref,amount_minor:30000}]);
+    if(url.includes('/rest/v1/'))return Response.json([{reference:ref,property_id:property,amount_minor:30000,paid_at:null}]);
     return Response.json({status:false,message},{status});
    });
    assert.equal(out.get().status,expected);
@@ -62,15 +62,41 @@ test('production-style empty 201 order insert reaches Paystack with authoritativ
  assert.equal(initialized,true);assert.equal(out.get().status,200);
  assert.equal(out.get().body.authorizationUrl,'https://checkout.paystack.com/abc123');
 });
-test('verified food receipt tolerates empty 201 ledger insert and 204 order update',async()=>{
- const out=res(),ref='food-'+id,row={reference:ref,amount_minor:30000,item_name:'Sweets',quantity:1};
+test('verified food receipt tolerates empty 201 ledger insert and confirms exact paid row',async()=>{
+ const out=res(),ref='food-'+id,row={reference:ref,property_id:property,amount_minor:30000,item_name:'Sweets',quantity:1,paid_at:null};
  let saved=false,updated=false;
  await handleFoodReceipt({method:'GET',query:{reference:ref}},out,env,async(url,opts={})=>{
   if(url.includes('api.paystack.co'))return Response.json({status:true,data:{id:123,reference:ref,domain:'live',currency:'NGN',status:'success',amount:30000,paid_at:'2026-11-27T10:00:00Z'}});
   if(url.includes('paystack_verified_charges')&&opts.method==='POST'){saved=true;return new Response(null,{status:201})}
-  if(url.includes('paystack_verified_charges'))return Response.json([{environment:'live',currency:'NGN',amount_minor:30000}]);
-  if(opts.method==='PATCH'){updated=true;return new Response(null,{status:204})}
+  if(url.includes('paystack_verified_charges'))return Response.json([{reference:ref,paystack_transaction_id:'123',environment:'live',currency:'NGN',amount_minor:30000}]);
+  if(opts.method==='PATCH'){updated=true;assert.equal(opts.headers.Prefer,'return=representation');return Response.json([{...row,paid_at:'2026-11-27T10:00:00Z'}])}
   return Response.json([row]);
  });
  assert.equal(saved,true);assert.equal(updated,true);assert.equal(out.get().status,200);assert.equal(out.get().body.paymentStatus,'verified');
+});
+
+test('B08 live food checkout and verification are disabled in preview',async()=>{
+ const preview={...env,VERCEL_ENV:'preview'};
+ assert.equal(foodReady(preview),false);
+ const out=res();await handleFoodReceipt({method:'GET',query:{reference:'food-'+id}},out,preview,async()=>{throw Error('Unexpected upstream request')});assert.equal(out.get().status,503);
+});
+test('B08 reversed food payment never produces or rewrites a receipt',async()=>{
+ const out=res(),ref='food-'+id,calls=[];
+ await handleFoodReceipt({method:'GET',query:{reference:ref}},out,env,async(url,opts)=>{
+  calls.push({url,opts});
+  if(url.includes('hotel_food_purchases'))return Response.json([{reference:ref,property_id:property,amount_minor:30000,paid_at:'2026-11-27T10:00:00Z'}]);
+  return Response.json({status:true,data:{reference:ref,status:'reversed',domain:'live'}});
+ });
+ assert.deepEqual(out.get(),{status:200,body:{paymentStatus:'reversed'}});assert.equal(calls.length,2);assert.ok(calls.every(x=>x.opts.method==='GET'));
+});
+test('B08 same amount with conflicting transaction ID cannot produce a food receipt',async()=>{
+ const out=res(),ref='food-'+id,calls=[];
+ await handleFoodReceipt({method:'GET',query:{reference:ref}},out,env,async(url,opts)=>{
+  calls.push({url,opts});
+  if(url.includes('api.paystack.co'))return Response.json({status:true,data:{id:123,reference:ref,domain:'live',currency:'NGN',status:'success',amount:30000,paid_at:'2026-11-27T10:00:00Z'}});
+  if(url.includes('paystack_verified_charges')&&opts.method==='POST')return new Response(null,{status:201});
+  if(url.includes('paystack_verified_charges'))return Response.json([{reference:ref,paystack_transaction_id:'124',environment:'live',currency:'NGN',amount_minor:30000}]);
+  return Response.json([{reference:ref,property_id:property,amount_minor:30000,paid_at:null}]);
+ });
+ assert.equal(out.get().status,200);assert.equal(out.get().body.paymentStatus,'review');assert.equal(out.get().body.receipt,undefined);assert.ok(calls.every(x=>x.opts.method!=='PATCH'));
 });

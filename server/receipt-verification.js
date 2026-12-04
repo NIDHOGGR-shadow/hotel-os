@@ -1,5 +1,7 @@
 import {config,resolveStaff} from './staff-reconciliation.js';
 import {supabaseAdminHeaders} from './supabase-admin.js';
+import {readProviderJson,isNonProduction,paymentMode,validPaidAt} from './payment-integrity.js';
+import {fulfillmentVerified,insertRedemption} from './food-settlement.js';
 const FINANCE_ROLES=new Set(['owner','manager','accountant']);
 const FOOD_ROLES=new Set([...FINANCE_ROLES,'restaurant']);
 const ROOM_ROLES=new Set([...FINANCE_ROLES,'front_desk']);
@@ -14,14 +16,33 @@ export async function handleReceiptVerification(req,res,env=process.env,request=
  const rest=async(path,opts={})=>{const r=await request(db.url+'/rest/v1/'+path,{...opts,headers:{...supabaseAdminHeaders(db),...opts.headers},signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Storage unavailable');return r.status===204?null:r.json()};
  const f='property_id=eq.'+encodeURIComponent(db.property)+'&reference=eq.'+encodeURIComponent(ref);
  const food=ref.startsWith('food-');
- const [rows,ledger,used]=await Promise.all([rest((food?'hotel_food_purchases':'hotel_checkout_sessions')+'?'+f+'&limit=1'),rest('paystack_verified_charges?reference=eq.'+encodeURIComponent(ref)+'&limit=1'),rest('hotel_receipt_redemptions?'+f+'&limit=1')]);
- const row=rows?.[0],charge=ledger?.[0];if(!row)return reply(res,404,{error:'Receipt not found'});
- const paid=!!(charge?.environment==='live'&&charge.currency==='NGN'&&charge.amount_minor===row.amount_minor&&(food?row.paid_at:row.status==='verified'));
- let redeemedAt=used?.[0]?.redeemed_at||null;
- // Always verify current provider state before allowing fulfillment, including reversals.
- let verified=false;if(paid&&/^sk_live_/.test(env.PAYSTACK_SECRET_KEY||'')){const p=await request('https://api.paystack.co/transaction/verify/'+encodeURIComponent(ref),{headers:{Authorization:'Bearer '+env.PAYSTACK_SECRET_KEY},signal:AbortSignal.timeout(10000)});if(!p.ok)throw Error('Provider unavailable');const data=await p.json();const tx=data.data;verified=data.status===true&&tx?.status==='success'&&tx.reference===ref&&tx.domain==='live'&&tx.currency==='NGN'&&tx.amount===row.amount_minor}
- if(req.method==='POST'){if(!verified)return reply(res,409,{error:'Payment is not verified'});if(redeemedAt)return reply(res,409,{error:'Receipt was already redeemed',redeemedAt});
- const inserted=await rest('hotel_receipt_redemptions?on_conflict=reference', {method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},body:JSON.stringify({reference:ref,property_id:db.property,staff_user_id:staff.userId})});if(!inserted?.length)return reply(res,409,{error:'Receipt was already redeemed'});redeemedAt=inserted[0].redeemed_at;}
+ const single=async path=>{
+  const rows=await rest(path);
+  if(!Array.isArray(rows)||rows.length>1||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw Error('Ambiguous receipt record');
+  return rows[0]??null;
+ };
+ const property=db.property.toLowerCase();
+ const row=await single((food?'hotel_food_purchases':'hotel_checkout_sessions')+'?'+f+'&limit=2');
+ if(!row)return reply(res,404,{error:'Receipt not found'});
+ if(row.reference!==ref||row.property_id!==property||!Number.isSafeInteger(row.amount_minor)||row.amount_minor<=0)throw Error('Invalid receipt record');
+ const [charge,used]=await Promise.all([single('paystack_verified_charges?reference=eq.'+encodeURIComponent(ref)+'&limit=2'),single('hotel_receipt_redemptions?'+f+'&limit=2')]);
+ if(used&&(used.reference!==ref||used.property_id!==property||!validPaidAt(used.redeemed_at)))throw Error('Invalid redemption record');
+ let redeemedAt=used?.redeemed_at||null;
+ let verified=false;
+ // A locally paid flag alone is never authority to deliver food or a room.
+ if(charge?.environment==='live'&&charge.currency==='NGN'&&charge.amount_minor===row.amount_minor&&
+    (food?!!row.paid_at:row.status==='verified')&&!isNonProduction(env)&&paymentMode(env.PAYSTACK_SECRET_KEY)==='live'){
+  const response=await request('https://api.paystack.co/transaction/verify/'+encodeURIComponent(ref),{method:'GET',headers:{Authorization:'Bearer '+env.PAYSTACK_SECRET_KEY,Accept:'application/json'},signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('Provider unavailable');
+  const result=await readProviderJson(response);
+  verified=result?.status===true&&fulfillmentVerified(row,charge,ref,property,result.data,env);
+ }
+ if(req.method==='POST'){
+  if(!verified)return reply(res,409,{error:'Payment is not verified'});
+  if(redeemedAt)return reply(res,409,{error:'Receipt was already redeemed',redeemedAt});
+  redeemedAt=await insertRedemption(db.url,supabaseAdminHeaders(db),property,ref,staff.userId,request);
+  if(!redeemedAt)return reply(res,409,{error:'Receipt was already redeemed or the previous attempt is still being reconciled'});
+ }
  return reply(res,200,{reference:ref,verified,redeemedAt,canRedeem,amountMinor:row.amount_minor,kind:food?'food':'room',...(food?{item:row.item_name,quantity:row.quantity,delivery:row.delivery_kind+' '+row.delivery_label}:{reservationId:row.reservation_id})});
  }catch{return reply(res,503,{error:'Unable to verify receipt. Do not fulfill until verified.'})}
 }
