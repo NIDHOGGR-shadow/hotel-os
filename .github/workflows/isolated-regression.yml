@@ -2,12 +2,14 @@ name: Isolated Hotel OS regression
 on:
   push:
     branches: ['chatgpt/guest-experience-20261204']
+  pull_request:
+    branches: ['chatgpt/guest-experience-20261204']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   regression:
-    if: github.ref == 'refs/heads/chatgpt/guest-experience-20261204'
+    if: github.ref == 'refs/heads/chatgpt/guest-experience-20261204' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -35,7 +37,7 @@ jobs:
         run: npm run typecheck
 
   postgres-payment:
-    if: github.ref == 'refs/heads/chatgpt/guest-experience-20261204'
+    if: github.ref == 'refs/heads/chatgpt/guest-experience-20261204' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     services:
