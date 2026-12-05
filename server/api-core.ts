@@ -262,11 +262,12 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
         purchase_orders:'id,supplier_id,status,created_at',
         purchase_order_lines:'purchase_order_id,stock_item_id,quantity,received_quantity,unit_cost_minor',
         purchase_order_receipts:'id,purchase_order_id,request_key,created_at',
-        purchase_order_receipt_lines:'receipt_id,purchase_order_id,stock_item_id,quantity,unit_cost_minor'
+        purchase_order_receipt_lines:'receipt_id,purchase_order_id,stock_item_id,quantity,unit_cost_minor',
+        audit_events:'id,property_id,actor_user_id,action,entity_type,entity_id,created_at'
       };
       const params=new URLSearchParams({select:projection[resource]||'*',limit:String(limit)});
       if(resource!=='properties')params.set('property_id','eq.'+property);
-      if(resource==='guest_enquiries'||resource==='reservations'||resource==='reservation_change_requests'||resource==='stock_counts')params.set('order','created_at.desc');
+      if(resource==='guest_enquiries'||resource==='reservations'||resource==='reservation_change_requests'||resource==='stock_counts'||resource==='audit_events')params.set('order','created_at.desc');
       if(resource==='housekeeping_tasks'&&req.query?.lane!==undefined){
         const lane=onlyString(req.query.lane);
         if(lane==='turnover')params.set('or','(reservation_id.is.null,status.in.(pending,in_progress))');

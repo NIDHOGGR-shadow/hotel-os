@@ -309,6 +309,7 @@ async function loadData(){
     metric('Active reservations',String(reservations.filter(r=>r.status==='confirmed'||r.status==='checked_in').length))
   );
   renderRates();renderInventory();renderReservations();
+  void loadAuditReview();
   void loadStockCountApprovals();
   void loadStayHandoffs('adminStayHandoffs',loadData);
   void window.HotelReservationApprovals?.load(maybeEl('reservationApprovalWorkspace'),approvalContext(loadData));
@@ -322,6 +323,35 @@ async function loadData(){
   if(categoryStep)categoryStep.textContent=hasCategory?'Category and nightly rate added.':'Add a category and nightly rate.';
   const roomStep=maybeEl('publishRoomStep');
   if(roomStep)roomStep.textContent=hasPublishedRoom?'Your first room is available for unreserved dates.':'Add the available room numbers.';
+}
+async function loadAuditReview(){
+  const section=maybeEl('auditReview');
+  if(!section)return;
+  const allowed=['owner','manager'].includes(currentRole);
+  section.hidden=!allowed;
+  if(!allowed)return;
+  const status=maybeEl('auditReviewStatus'),list=maybeEl('auditReviewList');
+  if(!status||!list)return;
+  status.textContent='Loading recent activity…';list.replaceChildren();
+  try{
+    const {data=[]}=await operations('audit_events');
+    if(!['owner','manager'].includes(currentRole))return;
+    list.replaceChildren();
+    if(!data.length){list.append(node('p','No activity has been recorded yet.','helper'));status.textContent='';return;}
+    for(const event of data.slice(0,50)){
+      const card=node('article',undefined,'admin-record');
+      const content=node('div');
+      const heading=node('h3',String(event.action||'Activity').replaceAll('_',' '));
+      const time=event.created_at?new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(event.created_at)):'Time unavailable';
+      content.append(heading,node('p',time+' · '+String(event.entity_type||'record').replaceAll('_',' ')+(event.entity_id?' · '+String(event.entity_id).slice(0,8):''),'helper'));
+      if(event.actor_user_id)content.append(node('small','Staff ID '+String(event.actor_user_id).slice(0,8)));
+      card.append(content);list.append(card);
+    }
+    status.textContent='Showing '+list.childElementCount+' of the latest '+data.length+' activity records.';
+  }catch(error){
+    status.textContent=error.message||'Could not load recent activity.';
+    list.replaceChildren(node('p','Activity is unavailable. Refresh to try again.','helper'));
+  }
 }
 const ENQUIRY_ROLES=new Set(['owner','manager','front_desk','concierge','facilities','restaurant','housekeeping']);
 const ENQUIRY_STATUS={open:'New request',in_progress:'In progress',resolved:'Resolved',cancelled:'Cancelled'};
@@ -1153,6 +1183,7 @@ el('logoutButton').addEventListener('click',signOut);
 el('staffLogoutButton').addEventListener('click',signOut);
 el('staffRefreshButton').addEventListener('click',loadStaffWorkspace);
 maybeEl('refreshHousekeepingDispatch')?.addEventListener('click',loadHousekeepingDispatch);
+maybeEl('refreshAuditReview')?.addEventListener('click',loadAuditReview);
 el('refreshButton').addEventListener('click',async()=>{
   el('refreshButton').disabled=true;msg('actionStatus','Refreshing records…');
   try{await loadData();await loadEnquiries('enquiriesList');if(el('dailyTab').hidden===false)await window.HotelDailyRecords?.load(true);if(!el('financeTab').hidden)window.HotelFinance?.open(currentRole);if(!el('menuTab').hidden||!el('stockTab').hidden)await window.HotelCatalogAdmin?.load();msg('actionStatus','Up to date.',true);}catch(e){msg('actionStatus',e.message);}

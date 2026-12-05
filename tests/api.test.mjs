@@ -119,10 +119,12 @@ test('Purchasing reads expose only fields the inventory workspace needs',async()
   ['purchase_orders','id,supplier_id,status,created_at'],
   ['purchase_order_lines','purchase_order_id,stock_item_id,quantity,received_quantity,unit_cost_minor'],
   ['purchase_order_receipts','id,purchase_order_id,request_key,created_at'],
-  ['purchase_order_receipt_lines','receipt_id,purchase_order_id,stock_item_id,quantity,unit_cost_minor']
+  ['purchase_order_receipt_lines','receipt_id,purchase_order_id,stock_item_id,quantity,unit_cost_minor'],
+  ['audit_events','id,property_id,actor_user_id,action,entity_type,entity_id,created_at']
  ]){
   const calls=[],result=await run({method:'GET',query:{resource,property_id:property}},remote(calls));
   assert.equal(result.status,200);assert.equal(new URL(calls[1].url).searchParams.get('select'),fields);
+  if(resource==='audit_events')assert.equal(new URL(calls[1].url).searchParams.get('order'),'created_at.desc');
  }
 });
 test('Invalid property scope is rejected before querying records',async()=>{

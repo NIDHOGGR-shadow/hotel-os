@@ -3,18 +3,18 @@
 **Status:** active development; not a production release. Sales remain paused.
 **Repository:** https://github.com/NIDHOGGR-shadow/hotel-os
 **Branch:** `chatgpt/guest-experience-20261204`
-**Handoff base inspected:** `967cd96b4b55789bfe88f2b95d3e7e4a9483a070` (includes the published restaurant handoff and a folio/reconciliation display accuracy update; inventory cycle-count review is the current local increment)
+**Handoff base inspected:** `ef45b1b088cf3cf3c88b83bdcea8fc7dadd0f5ce` (includes the inventory cycle-count review, published with both hosted CI jobs passing; manager audit review is the current local increment)
 **Design archive:** separate local `Hotel-OS-Design-Handoff-260-Screens.zip`; see its manifest for checksums, screen IDs and source links. No design art is duplicated into this code repository.
 
 ## Verification evidence at this handoff
 
 A full local run from Node 22.23.1 in the feature checkout completed:
 
-- `npm test`: **618 total; 616 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled.
+- `npm test`: **619 total; 617 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled.
 - `npm run typecheck`: **passed** (`tsc --noEmit`).
 - `node --check` across JavaScript under `api/` and `server/`: **passed**.
 - `git diff --check`: **passed**.
-- Disposable PostgreSQL 16 integration/concurrency tests: **35 passed, 0 failed** in a newly created temporary container. The complete migration chain was applied to the fresh temporary container. Coverage includes inventory count approval, role/property boundaries, stale ledger rejection, movement and purchase-receipt idempotency, reservation approval, housekeeping inspection/maintenance, restaurant handoff exceptions, event assignment, concierge and facilities authorization, current-version checks, no booking side effects and audit records. Hosted run `47534998398` passed both jobs for the existing base `ffd57e7b23557bcd2613cc59994a7d4bbeb9e82d`; the current inventory increment is not published or hosted-CI verified yet.
+- Disposable PostgreSQL 16 integration/concurrency tests: **35 passed, 0 failed** in a newly created temporary container. The complete migration chain was applied to the fresh temporary container. Coverage includes inventory count approval, role/property boundaries, stale ledger rejection, movement and purchase-receipt idempotency, reservation approval, housekeeping inspection/maintenance, restaurant handoff exceptions, event assignment, concierge and facilities authorization, current-version checks, no booking side effects and audit records. Hosted workflow run `47537579269` passed both regression/typecheck and PostgreSQL jobs for commit `ef45b1b088cf3cf3c88b83bdcea8fc7dadd0f5ce`.
 - Lint: **not configured** (`package.json` has no lint script or ESLint dependency).
 - Production build: **not configured** (`package.json` has no build script/bundler). Vercel serves static files and serverless functions directly. Syntax/type checks are not a production build.
 - No live payment, production database, deployment, production smoke, real guest data, or authenticated hotel-user acceptance was used. Local browser checks used synthetic fixtures only.
@@ -39,9 +39,11 @@ Restaurant delivery handoff now has separate, audited `waiting`, `in_progress`, 
 
 Inventory staff can submit a physical count with a note; owner/manager review is required before a variance is posted. The database records the expected balance and variance, serializes stock movement writers on the item, checks that the ledger still matches the count snapshot, and records decisions in the audit log. A changed ledger makes the count stale and posts no adjustment. Direct adjustment is unavailable to inventory staff. Verified locally: **618 automated tests (616 passed, 0 failed, 2 production smoke skips), TypeScript typecheck, JavaScript syntax and diff checks, and all 35 PostgreSQL tests on a fresh PostgreSQL 16 database**. This increment is local and has not yet been published or hosted-CI verified; authenticated inventory-team acceptance remains open.
 
+Owner and manager dashboards now show a property-scoped recent audit activity summary. The API projection intentionally excludes audit `details`, the browser renders only event metadata, and the underlying row policy remains owner/manager-only. Locally verified with API projection/order and UI role/privacy tests; hosted CI is pending.
+
 ## Preserve and publish safely
 
-The restaurant handoff increment is published as `61bd19bb4518ce6d1bfea5dae058be55f875f7d5`; both hosted jobs passed. The folio/reconciliation display accuracy update is published in `967cd96b4b55789bfe88f2b95d3e7e4a9483a070`. The current inventory cycle-count increment is based on remote commit `967cd96b4b55789bfe88f2b95d3e7e4a9483a070` and remains local pending review/publication. Preserve the existing branch work. Never reset, clean, stash, overwrite or force push. Review and stage intended files explicitly, retest, compare the remote tree with the tested commit and inspect CI before claiming verification.
+The restaurant handoff is published as `61bd19bb4518ce6d1bfea5dae058be55f875f7d5`; the folio/reconciliation display accuracy update is published as `967cd96b4b55789bfe88f2b95d3e7e4a9483a070`; inventory cycle-count review is published as `ef45b1b088cf3cf3c88b83bdcea8fc7dadd0f5ce`, with hosted CI run `47537579269` passing both jobs. Manager audit review is the current local increment. Preserve the existing branch work. Never reset, clean, stash, overwrite or force push. Review and stage intended files explicitly, retest, compare the remote tree with the tested commit and inspect CI before claiming verification.
 
 Exclude `.env*`, credentials, guest/payment data, `node_modules`, local logs, and the design archive. `node_modules/` is ignored. No repository-local `.env` or other obvious credential file was present at inspection. Secret scanning is a review aid, not proof that every secret is absent; inspect all staged files before commit. Fake keys and identities inside tests are fixtures, not credentials.
 
@@ -49,9 +51,10 @@ Exclude `.env*`, credentials, guest/payment data, `node_modules`, local logs, an
 
 - Browser experience: static multi-page HTML/CSS/JavaScript; guest flows include public discovery, booking/checkout, contact/services, dining, receipts and the newer stay experience.
 - Staff: role/property-scoped operations API and management pages; staff approval controls reservation changes; owners/managers, front desk, restaurant and finance roles have different capabilities.
+- Audit: owners and managers can review a property-scoped recent activity summary; details that may contain private content are omitted from the read projection and UI.
 - Server: Vercel serverless route adapters in `api/` dispatch to domain handlers in `server/`; `server/api-core.ts` centralizes validation and property-scoped operations.
 - Persistence: Supabase PostgreSQL; migrations define RPCs, row-level permissions, audit/state transitions, locks and constraints. The application must not be represented as integrated with a live tenant until isolated environment configuration and acceptance are verified.
-- Payments: Paystack adapters/webhook and reconciliation code; only sandbox acceptance can establish payment integration. No live keys or live transactions during development.
+- Payments: Paystack adapters/webhook and reconciliation code. Product direction is Paystack for Nigerian NGN and Stripe for international guests. Stripe routing is not implemented yet. Keep live checkout disabled until the code is reviewed and separately authorized for activation; no real transactions during development.
 - Decision: retain existing HTML/JS + TypeScript API + Vercel + Supabase architecture. Do not rewrite to a new framework merely to match older architecture notes. `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` describe earlier recommendations and are not a description of the active implementation.
 - Reservation decision: hotel approval precedes cancellation/reschedule/refund. Preserve the original booking until replacement confirmation. A refund is a separate authorized financial action tied to verified capture, not an automatic consequence of cancellation.
 
@@ -60,7 +63,7 @@ Exclude `.env*`, credentials, guest/payment data, `node_modules`, local logs, an
 1. Use Node 22+ and npm; install from `package.json` (`npm install`). No lockfile is tracked.
 2. Copy `.env.example` only into a local ignored `.env` when needed. Inspect variable names and destination, never print secret values. The sample defaults are not usable credentials.
 3. Use a dedicated disposable PostgreSQL/Supabase project for database migration and integration tests. The existing `Hotel` Supabase reference `ziknstqipzirkkwblwgg` was not proven isolated from production at this handoff; do not write to it.
-4. Use Paystack sandbox keys and an explicitly isolated callback/webhook only. `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` are server-only. Keep live mode off.
+4. Payment implementation must keep Paystack as the Nigerian NGN route and add Stripe for international guests. Provider credentials stay server-only. Do not activate live checkout or issue real transactions until separately authorized.
 5. Vercel project settings and any preview database linkage require independent verification. Do not deploy or point previews at production for convenience.
 6. Tests can be run with `npm test` and `npm run typecheck`. The isolated branch CI workflow starts a disposable PostgreSQL 16 container before applying every migration and running the database concurrency/approval suites. Do not run those guarded tests against an arbitrary existing database.
 
