@@ -298,7 +298,7 @@ begin
  if v_actor is null or not (public.has_staff_role(p_property,array['owner','manager'])
   or (v_enquiry.assigned_to=v_actor and public.has_staff_role(p_property,array[v_department]))) then
   raise exception 'Forbidden' using errcode='42501';end if;
- if v_booking.status=p_status and v_booking.exception_note=case when p_status='exception' then btrim(p_note) else v_booking.exception_note end then return v_booking.status;end if;
+ if v_booking.status=p_status and (p_status<>'exception' or v_booking.exception_note=btrim(p_note)) then return v_booking.status;end if;
  if v_booking.version<>p_version then raise exception 'Arrangement changed. Refresh before saving.' using errcode='40001';end if;
  v_next:=case when v_booking.status='confirmed' and p_status in ('in_progress','exception') then p_status
   when v_booking.status='in_progress' and p_status in ('exception','completed') then p_status

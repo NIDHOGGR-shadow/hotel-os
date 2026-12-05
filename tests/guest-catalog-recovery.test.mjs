@@ -103,12 +103,17 @@ test('service tracking returns only status and requires the property-bound recei
   const token = receipt.body.trackingToken;
   assert.match(token, /^[a-f0-9]{64}$/);
   const lookup = async (url) => {
-    const params = new URL(url).searchParams;
-    assert.equal(params.get('select'), 'request_key,status');
-    assert.equal(params.get('reference'), 'eq.' + reference);
-    assert.equal(params.get('kind'), 'eq.service');
-    assert.equal(params.has('token'), false);
-    return Response.json([{ request_key: key, status: 'in_progress', staff_note: 'Internal fixture note' }]);
+    const parsed = new URL(url);
+    assert.equal(parsed.searchParams.has('token'), false);
+    if (parsed.pathname.endsWith('/guest_enquiries')) {
+      const params = parsed.searchParams;
+      assert.equal(params.get('select'), 'id,request_key,status');
+      assert.equal(params.get('reference'), 'eq.' + reference);
+      assert.equal(params.get('kind'), 'eq.service');
+      return Response.json([{ id: '00000000-0000-4000-8000-000000000009', request_key: key, status: 'in_progress', staff_note: 'Internal fixture note' }]);
+    }
+    assert.equal(parsed.pathname.endsWith('/hotel_service_bookings'), true);
+    return Response.json([]);
   };
   const action = { action: 'track', reference, token };
   const tracked = await run(action, lookup);
