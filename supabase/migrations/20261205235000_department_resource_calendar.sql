@@ -338,7 +338,7 @@ revoke all on function public.hotel_deactivate_service_slot(uuid,uuid,boolean,in
 grant execute on function public.hotel_deactivate_service_slot(uuid,uuid,boolean,integer) to authenticated;
 
 create or replace function public.hotel_assign_event_enquiry(p_property uuid,p_enquiry uuid,p_assignee uuid,p_version integer)
-returns uuid language plpgsql security definer set search_path='' as $
+returns uuid language plpgsql security definer set search_path='' as $$
 declare v_record public.guest_enquiries%rowtype;
 begin
  if not public.has_staff_role(p_property,array['owner','manager']) then raise exception 'Forbidden' using errcode='42501';end if;
@@ -353,7 +353,7 @@ begin
  insert into public.audit_events(property_id,actor_user_id,action,entity_type,entity_id,details)
  values(p_property,auth.uid(),'event_enquiry.assigned','guest_enquiry',p_enquiry,pg_catalog.jsonb_build_object('assignee_id',p_assignee,'status',v_record.status));
  return p_enquiry;
-end $;
+end $$;
 revoke all on function public.hotel_assign_event_enquiry(uuid,uuid,uuid,integer) from public,anon,authenticated,service_role;
 grant execute on function public.hotel_assign_event_enquiry(uuid,uuid,uuid,integer) to authenticated;
 
