@@ -8,6 +8,7 @@ const el=id=>{
 };
 const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(n/100);
 let config=null,session=null,identity=null,currentRole=null,roomTypes=[],rooms=[],reservations=[],guests=[];
+const pendingInventoryMovements=new Map();
 const SESSION_KEY='hotel-os-staff-session';
 const msg=(id,text,ok=false)=>{const node=el(id);node.textContent=text||'';node.style.color=ok?'#266447':'#923544'};
 function announceRateUpdate(){try{localStorage.setItem('hotel-room-rate-revision',String(Date.now()));}catch{/* Other guests load the current rate from the server. */}}
@@ -443,7 +444,7 @@ async function loadStayHandoffs(rootId,reload){
 const STAFF_VIEWS={
   front_desk:{resource:'reservations',title:'Reservations',description:'View the reservation records assigned to HOTEL front desk.'},
   restaurant:{resource:'restaurant_orders',title:'Restaurant orders',description:'Review restaurant orders authorized for your role.'},
-  inventory:{resource:'stock_items',title:'Inventory items',description:'Review HOTEL stock records.'},
+  inventory:{resource:'stock_balances',title:'Inventory items',description:'Review stock balances and record authorized stock movements for this property.'},
   housekeeping:{resource:'housekeeping_tasks',title:'Room turnover',description:'Start cleaning after checkout, then mark the room ready.'},
   accountant:{resource:'payment_transactions',title:'Payment transactions',description:'Review payment records authorized for finance staff.'}
 };
@@ -477,6 +478,56 @@ function simpleStaffItem(item,index){
   const detail=fields.filter(k=>item[k]!==null&&item[k]!==undefined).map(k=>k.replace(/_/g,' ')+': '+String(item[k]).slice(0,90)).join(' · ');
   if(detail)desc.append(node('small',detail));
   card.append(desc);return card;
+}
+function inventoryStaffItem(item){
+  const card=node('article',undefined,'admin-record');
+  const info=node('div');
+  info.append(node('h3',item.name||'Stock item'),node('p','SKU '+item.sku+' · '+item.unit+' · Reorder at '+item.reorder_level+' '+item.unit));
+  const balance=Number(item.on_hand);
+  info.append(node('p',(Number.isFinite(balance)?String(balance):'—')+' '+item.unit+(item.low_stock?' · Low stock':''),'helper'));
+  card.append(info);
+  const form=node('form',undefined,'catalog-form');
+  const movementLabel=node('label','Movement'),movement=node('select');movement.name='reason';
+  for(const [value,label] of [['receipt','Received'],['waste','Waste'],['return','Returned to stock'],['adjustment','Adjustment (+/−)']]){
+    const option=node('option',label);option.value=value;movement.append(option);
+  }
+  movementLabel.append(movement);
+  const quantityLabel=node('label','Quantity ('+item.unit+')'),quantity=node('input');
+  quantity.type='number';quantity.name='quantity';quantity.step='0.001';quantity.min='0.001';quantity.max='100000000';quantity.required=true;
+  quantityLabel.append(quantity);
+  const status=node('p','','form-message form-wide');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const button=node('button','Record movement','button');button.type='submit';
+  movement.addEventListener('change',()=>{quantity.min=movement.value==='adjustment'?'-100000000':'0.001';});
+  form.append(movementLabel,quantityLabel,button,status);card.append(form);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(currentRole!=='inventory'||!session||!identity?.id||!form.reportValidity()||button.disabled)return;
+    const value=Number(quantity.value),reason=movement.value;
+    const delta=reason==='waste'?-Math.abs(value):reason==='adjustment'?value:Math.abs(value);
+    if(!Number.isFinite(delta)||delta===0){status.textContent='Enter a non-zero quantity.';return;}
+    const details={p_property:config.propertyId,p_item:item.stock_item_id,p_delta:delta,p_reason:reason};
+    const fingerprint=JSON.stringify(details),storageKey='hotel-os.inventory-movement.v1:'+config.propertyId+':'+identity.id+':'+item.stock_item_id;
+    let pending=pendingInventoryMovements.get(storageKey);
+    try{
+      const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');
+      if(saved?.fingerprint===fingerprint&&/^[0-9a-f-]{36}$/i.test(saved.requestKey||''))pending=saved;
+      else if(saved)sessionStorage.removeItem(storageKey);
+    }catch{}
+    if(pending?.fingerprint!==fingerprint)pending={fingerprint,requestKey:crypto.randomUUID()};
+    pendingInventoryMovements.set(storageKey,pending);
+    try{sessionStorage.setItem(storageKey,JSON.stringify(pending));}catch{}
+    button.disabled=true;status.textContent='Recording movement…';
+    try{
+      await operations('stock_adjustment',{...details,p_request_key:pending.requestKey});
+      pendingInventoryMovements.delete(storageKey);
+      try{sessionStorage.removeItem(storageKey);}catch{}
+      quantity.value='';status.textContent='Movement recorded. Refreshing the balance…';
+      await loadStaffWorkspace();
+      msg('staffWorkspaceStatus','Stock movement saved; balances have been refreshed.',true);
+    }catch(error){status.textContent=(error.message||'Could not confirm the movement.')+' Retry the same item, reason and quantity to safely check this request.';}
+    finally{button.disabled=false;}
+  });
+  return card;
 }
 function housekeepingItem(item,roomNumbers){
   const card=node('article',undefined,'admin-record');
@@ -526,7 +577,7 @@ async function loadStaffWorkspace(){
     const roomNumbers=new Map((roomData.data||[]).map(room=>[room.id,room.room_number]));
     const rows=Array.isArray(data.data)?data.data:[];
     rows.slice(0,100).forEach((record,i)=>{
-      const card=housekeeping&&record.reservation_id?housekeepingItem(record,roomNumbers):simpleStaffItem(record,i);
+      const card=currentRole==='inventory'?inventoryStaffItem(record):housekeeping&&record.reservation_id?housekeepingItem(record,roomNumbers):simpleStaffItem(record,i);
       if(currentRole==='front_desk'&&record.status==='confirmed'&&window.HotelReservationApprovals){
         card.append(window.HotelReservationApprovals.requestForm(record,approvalContext(loadStaffWorkspace)));
       }

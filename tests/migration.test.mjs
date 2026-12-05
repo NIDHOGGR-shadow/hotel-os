@@ -38,3 +38,12 @@ test('The browser cannot write records or claim payment success',()=>{
  assert.doesNotMatch(procedures,/grant execute on function public\.[^;]+ to anon;/i);
  assert.ok(!Object.values(actions).some(a=>/mark_paid|verify_payment|execute_sql/.test(a.fn)));
 });
+test('Stock movement idempotency binds retries to one property, actor, item and payload',()=>{
+ const migration=readFileSync(resolve(root,'supabase/migrations/20261205143000_stock_adjustment_idempotency.sql'),'utf8').toLowerCase();
+ assert.match(migration,/pg_advisory_xact_lock/);
+ assert.match(migration,/hotel:stock-movement:/);
+ assert.match(migration,/stock_item_id is distinct from p_item/);
+ assert.match(migration,/quantity_delta is distinct from p_delta/);
+ assert.match(migration,/created_by is distinct from v_actor/);
+ assert.match(migration,/grant execute on function public\.record_stock_adjustment/);
+});

@@ -10,16 +10,18 @@
 
 A full local run from Node 22.23.1 in the feature checkout completed:
 
-- `npm test`: **582 total; 580 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled.
+- `npm test`: **584 total; 582 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled.
 - `npm run typecheck`: **passed** (`tsc --noEmit`).
 - `node --check` across JavaScript under `api/` and `server/`: **passed**.
 - `git diff --check`: **passed**.
-- Disposable PostgreSQL integration/concurrency tests: **26 passed, 0 failed** across payment/checkout concurrency and reservation approval suites. The complete migration chain was applied to a fresh temporary local PostgreSQL cluster; the guarded CI test files were copied to a temporary directory and adapted only to connect to that disposable local cluster. The tracked test files were not changed for this adaptation. The branch workflow `.github/workflows/isolated-regression.yml` provisions PostgreSQL 16 and will provide independent hosted evidence after publishing.
+- Disposable PostgreSQL 16 integration/concurrency tests: **27 passed, 0 failed** across payment/checkout concurrency and reservation approval suites. The complete migration chain was applied to a fresh temporary container; tests included stock movement idempotency, authorization, payload binding and concurrency. The branch workflow `.github/workflows/isolated-regression.yml` can provide independent hosted evidence after publishing.
 - Lint: **not configured** (`package.json` has no lint script or ESLint dependency).
 - Production build: **not configured** (`package.json` has no build script/bundler). Vercel serves static files and serverless functions directly. Syntax/type checks are not a production build.
 - No live payment, production database, deployment, production smoke, real guest data, or browser/device acceptance was used for these checks.
 
-The last reported 580-pass count was stale: the current checkout runs **582** tests because the new Guest Stay tests add two test cases. The test suite's two skips remain excluded from the pass total.
+Earlier reported test counts were stale; use the evidence above for the current checkout. The test suite's two skips remain excluded from the pass total.
+
+The latest local increment adds the inventory staff workflow: property-scoped on-hand balances, explicit received/waste/return/adjustment actions, and retry-safe request IDs retained for the current session. The SQL function serializes duplicate request keys and binds a retry to the same actor and payload. The feature is covered by static UI/migration checks and real disposable PostgreSQL concurrency/authorization tests. This is not yet a complete procurement, purchase-order, stock-count approval or vendor-management workflow, and it has not received authenticated hotel-user acceptance.
 
 ## Preserve and publish safely
 

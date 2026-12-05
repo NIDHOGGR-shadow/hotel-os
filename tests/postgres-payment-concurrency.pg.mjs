@@ -12,6 +12,7 @@ const run=async sql=>{
  return stdout.trim();
 };
 const asService=sql=>run('set role service_role; '+sql);
+const asStaff=(actor,sql)=>run("set role authenticated; select set_config('request.jwt.claim.sub','"+actor+"',false); "+sql).then(s=>s.split('\n').slice(1).join('\n'));
 const ref=()=>'hotel-'+randomUUID();
 async function seed(count=1){
  const p=randomUUID(),t=randomUUID();
@@ -106,4 +107,19 @@ test('B09/B10 real PostgreSQL shared terminal action ID permits only one competi
  assert.equal(await run("select count(*) from public.audit_events where id='"+id+"'"),'1');
  assert.equal(await run("select has_table_privilege('authenticated','public.audit_events','INSERT')"),'f');
  assert.equal(await run("select has_table_privilege('anon','public.audit_events','INSERT')"),'f');
+});
+
+test('Inventory stock movement request keys serialize concurrency and bind actor and payload',async()=>{
+ const x=await seed(),owner=randomUUID(),inventory=randomUUID(),desk=randomUUID(),item=randomUUID(),key=randomUUID();
+ await run("insert into auth.users(id) values ('"+owner+"'),('"+inventory+"'),('"+desk+"'); insert into public.staff_memberships(property_id,user_id,role) values ('"+x.p+"','"+owner+"','owner'),('"+x.p+"','"+inventory+"','inventory'),('"+x.p+"','"+desk+"','front_desk'); insert into public.property_features(property_id,feature) values ('"+x.p+"','inventory'); insert into public.stock_items(id,property_id,sku,name,unit,reorder_level) values ('"+item+"','"+x.p+"','SKU-1','Soap','piece',2)");
+ const record=(actor,delta=12,reason='receipt',request=key)=>asStaff(actor,"select public.record_stock_adjustment('"+x.p+"','"+item+"',"+delta+",'"+reason+"','"+request+"')");
+ const results=await Promise.all(Array.from({length:16},()=>record(inventory)));
+ assert.equal(new Set(results).size,1);
+ assert.equal(await run("select count(*) from public.stock_movements where property_id='"+x.p+"' and request_key='"+key+"'"),'1');
+ assert.equal(await run("select sum(quantity_delta) from public.stock_movements where property_id='"+x.p+"' and stock_item_id='"+item+"'"),'12.000');
+ await assert.rejects(record(inventory,13),e=>/23505/.test(e.stderr||''));
+ await assert.rejects(record(owner),e=>/23505/.test(e.stderr||''));
+ await assert.rejects(record(desk,1,'receipt',randomUUID()),e=>/42501/.test(e.stderr||''));
+ await assert.rejects(record(inventory,-13,'waste',randomUUID()),e=>/22023/.test(e.stderr||''));
+ assert.equal(await run("select count(*) from public.stock_movements where property_id='"+x.p+"' and stock_item_id='"+item+"'"),'1');
 });
