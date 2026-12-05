@@ -11,7 +11,7 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
+type ParamType = 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
@@ -21,7 +21,7 @@ export const resources = new Set([
   'properties','staff_memberships','property_features','room_types','rooms','guests',
   'reservations','folios','folio_entries','restaurant_tables','menu_items','stock_items',
   'stock_balances','recipe_ingredients','restaurant_orders','restaurant_order_lines',
-  'stock_movements','suppliers','purchase_orders','purchase_order_lines','purchase_order_receipts','purchase_order_receipt_lines',
+  'stock_movements','stock_counts','suppliers','purchase_orders','purchase_order_lines','purchase_order_receipts','purchase_order_receipt_lines',
   'housekeeping_tasks','housekeeping_task_inspections','room_maintenance_issues','guest_requests','guest_enquiries','payment_transactions','notification_jobs','audit_events','reservation_change_policies','reservation_change_requests'
 ]);
 export const actions: Record<string,{fn:string;fields:Field[]}> = {
@@ -52,6 +52,8 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   create_stock_item:{fn:'create_hotel_stock_item',fields:[['p_property','uuid'],['p_sku','text'],['p_name','name'],['p_unit','text'],['p_reorder_level','stock_level']]},
   save_menu_item:{fn:'hotel_save_menu_item',fields:[['p_property','uuid'],['p_item','uuid'],['p_name','name'],['p_price_minor','money'],['p_category','menu_category'],['p_description','menu_description'],['p_tracks_ingredients','boolean'],['p_active','boolean']]},
   set_recipe_ingredient:{fn:'set_hotel_recipe_ingredient',fields:[['p_property','uuid'],['p_menu_item','uuid'],['p_stock_item','uuid'],['p_quantity','quantity']]},
+  submit_stock_count:{fn:'hotel_submit_stock_count',fields:[['p_property','uuid'],['p_item','uuid'],['p_counted','stock_count'],['p_note','close_reason'],['p_request_key','uuid']]},
+  decide_stock_count:{fn:'hotel_decide_stock_count',fields:[['p_property','uuid'],['p_count','uuid'],['p_approve','boolean'],['p_note','close_reason'],['p_version','version']]},
   stock_adjustment:{fn:'record_stock_adjustment',fields:[['p_property','uuid'],['p_item','uuid'],['p_delta','delta'],['p_reason','reason'],['p_request_key','uuid']]},
   create_supplier:{fn:'create_hotel_supplier',fields:[['p_property','uuid'],['p_name','name'],['p_contact','contact',true],['p_request_key','uuid']]},
   create_purchase_order:{fn:'create_hotel_purchase_order',fields:[['p_property','uuid'],['p_supplier','uuid'],['p_lines','purchase_lines'],['p_request_key','uuid']]},
@@ -120,9 +122,9 @@ function check(type:ParamType,value:unknown):unknown {
     if(!Number.isSafeInteger(value)||Number(value)<0||(type==='count'&&(Number(value)<1||Number(value)>30))||(type==='seats'&&(Number(value)<1||Number(value)>40)))throw new ApiError(422,'Invalid amount or count');
     return value;
   }
-  if(type==='quantity'||type==='stock_level'||type==='delta'){
+  if(type==='quantity'||type==='stock_level'||type==='stock_count'||type==='delta'){
     if(typeof value!=='number'||!Number.isFinite(value)||Math.abs(value)>1e8||
-      (type==='quantity'&&value<=0)||(type==='stock_level'&&value<0)||(type==='delta'&&value===0)||
+      (type==='quantity'&&value<=0)||(type==='stock_level'&&value<0)||(type==='stock_count'&&value<0)||(type==='delta'&&value===0)||
       Math.round(value*1000)!==value*1000)throw new ApiError(422,'Invalid quantity');
     return value;
   }
@@ -264,7 +266,7 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
       };
       const params=new URLSearchParams({select:projection[resource]||'*',limit:String(limit)});
       if(resource!=='properties')params.set('property_id','eq.'+property);
-      if(resource==='guest_enquiries'||resource==='reservations'||resource==='reservation_change_requests')params.set('order','created_at.desc');
+      if(resource==='guest_enquiries'||resource==='reservations'||resource==='reservation_change_requests'||resource==='stock_counts')params.set('order','created_at.desc');
       if(resource==='housekeeping_tasks'&&req.query?.lane!==undefined){
         const lane=onlyString(req.query.lane);
         if(lane==='turnover')params.set('or','(reservation_id.is.null,status.in.(pending,in_progress))');
@@ -284,9 +286,12 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
         params.set('reference','eq.'+reference);
       }
       if(resource==='reservation_change_policies')params.set('order','version.desc');
-      if(resource==='reservation_change_requests'){
+      if(resource==='stock_counts'||resource==='reservation_change_requests'){
         const state=onlyString(req.query?.state);
-        if(req.query?.state!==undefined&&(!state||!['pending','executed','declined','expired','review_required'].includes(state)))throw new ApiError(422,'Invalid reservation request state');
+        if(req.query?.state!==undefined){
+          const allowed=resource==='stock_counts'?['pending','approved','rejected','stale']:['pending','executed','declined','expired','review_required'];
+          if(!state||!allowed.includes(state))throw new ApiError(422,'Invalid '+(resource==='stock_counts'?'stock count':'reservation request')+' state');
+        }
         if(state)params.set('status','eq.'+state);
       }
       const upstream=await request(url+'/rest/v1/'+resource+'?'+params,{headers:jsonHeaders(key,token),signal:AbortSignal.timeout(10000)});

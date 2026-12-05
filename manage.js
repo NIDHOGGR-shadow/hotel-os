@@ -46,7 +46,7 @@ async function operations(resourceOrAction,body,query={}){
   const token=await withToken();
   const post=body!==undefined;
   const url=post?'/api/operations?action='+encodeURIComponent(resourceOrAction):
-    '/api/operations?'+new URLSearchParams({resource:resourceOrAction,property_id:config.propertyId,limit:'100',...(resourceOrAction==='reservation_change_requests'&&query.state?{state:query.state}:{}),...(resourceOrAction==='guest_enquiries'&&query.reference?{reference:query.reference}:{}),...(['guest_requests','housekeeping_tasks'].includes(resourceOrAction)&&query.lane?{lane:query.lane}:{})});
+    '/api/operations?'+new URLSearchParams({resource:resourceOrAction,property_id:config.propertyId,limit:'100',...(resourceOrAction==='reservation_change_requests'&&query.state?{state:query.state}:{}),...(resourceOrAction==='guest_enquiries'&&query.reference?{reference:query.reference}:{}),...(resourceOrAction==='stock_counts'&&query.state?{state:query.state}:{}),...(['guest_requests','housekeeping_tasks'].includes(resourceOrAction)&&query.lane?{lane:query.lane}:{})});
   return jsonFetch(url,{method:post?'POST':'GET',headers:{
     Authorization:'Bearer '+token,...(post?{'Content-Type':'application/json'}:{})
   },...(post?{body:JSON.stringify(body)}:{})});
@@ -309,6 +309,7 @@ async function loadData(){
     metric('Active reservations',String(reservations.filter(r=>r.status==='confirmed'||r.status==='checked_in').length))
   );
   renderRates();renderInventory();renderReservations();
+  void loadStockCountApprovals();
   void loadStayHandoffs('adminStayHandoffs',loadData);
   void window.HotelReservationApprovals?.load(maybeEl('reservationApprovalWorkspace'),approvalContext(loadData));
   window.HotelAdminCharts?.overview(rooms,reservations);
@@ -573,7 +574,7 @@ const STAFF_VIEWS={
   concierge:{resource:'guest_enquiries',title:'Concierge requests',description:'Follow up on concierge and transport enquiries. Requests remain unconfirmed until the guest receives a separate confirmation.'},
   facilities:{resource:'room_maintenance_issues',title:'Facilities maintenance',description:'Work assigned room maintenance issues. A repaired room returns to housekeeping and stays unavailable until cleaning and inspection pass.'},
   restaurant:{resource:'restaurant_orders',title:'Restaurant orders',description:'Review restaurant orders authorized for your role.'},
-  inventory:{resource:'stock_balances',title:'Inventory items',description:'Review stock balances and record authorized stock movements for this property.'},
+  inventory:{resource:'stock_balances',title:'Inventory items',description:'Review stock balances, record receipts, waste and returns, and submit physical counts for management review.'},
   housekeeping:{resource:'housekeeping_tasks',title:'Room turnover',description:'Start cleaning after checkout, then mark the room ready.'},
   accountant:{resource:'payment_transactions',title:'Payment transactions',description:'Review payment records authorized for finance staff.'}
 };
@@ -608,7 +609,39 @@ function simpleStaffItem(item,index){
   if(detail)desc.append(node('small',detail));
   card.append(desc);return card;
 }
-function inventoryStaffItem(item){
+function inventoryCountForm(item,latestCount){
+  const box=node('section',undefined,'admin-count-review');
+  if(latestCount){
+    const state={pending:'Awaiting manager review',approved:'Last count approved',rejected:'Last count rejected',stale:'Ledger changed after this count; submit a new count'}[latestCount.status]||'Count status unavailable';
+    box.append(node('p',state+' · Counted '+latestCount.counted_quantity+' '+item.unit+' against '+latestCount.expected_quantity+' '+item.unit+' (variance '+latestCount.variance+').','helper'));
+  }
+  if(latestCount?.status==='pending')return box;
+  const form=node('form',undefined,'catalog-form');
+  const quantityLabel=node('label','Physical count ('+item.unit+')'),quantity=node('input');
+  quantity.type='number';quantity.name='counted';quantity.min='0';quantity.max='100000000';quantity.step='0.001';quantity.required=true;quantity.setAttribute('aria-label','Physical count for '+item.name);
+  quantityLabel.append(quantity);
+  const noteLabel=node('label','Count note'),note=node('textarea');note.name='note';note.minLength=10;note.maxLength=1000;note.required=true;note.rows=2;note.placeholder='Where and when was this item counted?';
+  noteLabel.append(note);
+  const status=node('p','','form-message form-wide');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const submit=node('button','Submit physical count','button');submit.type='submit';form.append(quantityLabel,noteLabel,submit,status);box.append(form);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(currentRole!=='inventory'||!session||!identity?.id||submit.disabled||!form.reportValidity())return;
+    const details={p_property:config.propertyId,p_item:item.stock_item_id,p_counted:Number(quantity.value),p_note:note.value.trim()};
+    const key='hotel-os.inventory-count.v1:'+config.propertyId+':'+identity.id+':'+item.stock_item_id;
+    const pending=inventoryRequest(key,details);
+    submit.disabled=true;status.textContent='Submitting count for manager review…';
+    try{
+      await operations('submit_stock_count',{...details,p_request_key:pending.requestKey});
+      clearInventoryRequest(key);await loadStaffWorkspace();
+      msg('staffWorkspaceStatus','Physical count recorded. Any variance will not change stock until a manager approves it.',true);
+    }catch(error){status.textContent=(error.message||'Could not confirm the count.')+' Retry the same item, quantity and note to safely check this request.';}
+    finally{submit.disabled=false;}
+  });
+  return box;
+}
+
+function inventoryStaffItem(item,latestCount){
   const card=node('article',undefined,'admin-record');
   const info=node('div');
   info.append(node('h3',item.name||'Stock item'),node('p','SKU '+item.sku+' · '+item.unit+' · Reorder at '+item.reorder_level+' '+item.unit));
@@ -617,7 +650,7 @@ function inventoryStaffItem(item){
   card.append(info);
   const form=node('form',undefined,'catalog-form');
   const movementLabel=node('label','Movement'),movement=node('select');movement.name='reason';
-  for(const [value,label] of [['receipt','Received'],['waste','Waste'],['return','Returned to stock'],['adjustment','Adjustment (+/−)']]){
+  for(const [value,label] of [['receipt','Received'],['waste','Waste'],['return','Returned to stock']]){
     const option=node('option',label);option.value=value;movement.append(option);
   }
   movementLabel.append(movement);
@@ -626,13 +659,13 @@ function inventoryStaffItem(item){
   quantityLabel.append(quantity);
   const status=node('p','','form-message form-wide');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const button=node('button','Record movement','button');button.type='submit';
-  movement.addEventListener('change',()=>{quantity.min=movement.value==='adjustment'?'-100000000':'0.001';});
+  movement.addEventListener('change',()=>{quantity.min='0.001';});
   form.append(movementLabel,quantityLabel,button,status);card.append(form);
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(currentRole!=='inventory'||!session||!identity?.id||!form.reportValidity()||button.disabled)return;
     const value=Number(quantity.value),reason=movement.value;
-    const delta=reason==='waste'?-Math.abs(value):reason==='adjustment'?value:Math.abs(value);
+    const delta=reason==='waste'?-Math.abs(value):Math.abs(value);
     if(!Number.isFinite(delta)||delta===0){status.textContent='Enter a non-zero quantity.';return;}
     const details={p_property:config.propertyId,p_item:item.stock_item_id,p_delta:delta,p_reason:reason};
     const fingerprint=JSON.stringify(details),storageKey='hotel-os.inventory-movement.v1:'+config.propertyId+':'+identity.id+':'+item.stock_item_id;
@@ -656,6 +689,7 @@ function inventoryStaffItem(item){
     }catch(error){status.textContent=(error.message||'Could not confirm the movement.')+' Retry the same item, reason and quantity to safely check this request.';}
     finally{button.disabled=false;}
   });
+  card.append(inventoryCountForm(item,latestCount));
   return card;
 }
 function inventoryRequest(storageKey,payload){
@@ -670,6 +704,64 @@ function inventoryRequest(storageKey,payload){
   return pending;
 }
 function clearInventoryRequest(storageKey){try{sessionStorage.removeItem(storageKey);}catch{}}
+async function loadStockCountApprovals(){
+  const section=maybeEl('stockCountApprovals'),root=maybeEl('stockCountApprovalList');
+  if(!section||!root)return;
+  const authorized=['owner','manager'].includes(currentRole);
+  section.hidden=!authorized;
+  if(!authorized){root.replaceChildren();return;}
+  const generation=Number(root.dataset.generation||0)+1;root.dataset.generation=String(generation);
+  const account=identity?.id,refresh=maybeEl('refreshStockCounts');
+  if(refresh)refresh.onclick=()=>void loadStockCountApprovals();
+  root.replaceChildren(node('p','Loading physical counts…','helper'));
+  try{
+    const [countsResult,itemsResult]=await Promise.all([
+      operations('stock_counts',undefined,{state:'pending'}),operations('stock_items')
+    ]);
+    if(!session||identity?.id!==account||Number(root.dataset.generation)!==generation)return;
+    if(!Array.isArray(countsResult.data)||!Array.isArray(itemsResult.data))throw Error('Inventory review records unavailable.');
+    const items=new Map(itemsResult.data.map(item=>[item.id,item]));
+    const rows=countsResult.data.filter(count=>count?.property_id===config.propertyId&&count.status==='pending');
+    root.replaceChildren();
+    if(!rows.length){root.append(node('p','No physical counts are waiting for review.','helper'));return;}
+    for(const count of rows){
+      const item=items.get(count.stock_item_id),unit=item?.unit||'units';
+      const card=node('article',undefined,'admin-record stock-count-review');
+      card.append(node('h3',(item?.name||'Stock item')+' · '+(item?.sku||String(count.stock_item_id).slice(0,8))),
+        node('p','System balance '+count.expected_quantity+' '+unit+' · Physical count '+count.counted_quantity+' '+unit+' · Variance '+count.variance+' '+unit,'approval-details'),
+        node('p','Count note: '+count.count_note,'approval-details'));
+      const form=node('form',undefined,'catalog-form'),noteLabel=node('label','Management decision note'),note=node('textarea');
+      note.minLength=10;note.maxLength=1000;note.required=true;note.rows=2;note.placeholder='Record why this variance is approved or rejected.';
+      noteLabel.append(note);
+      const status=node('p','','form-message form-wide');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+      const approve=node('button','Approve and post variance','button');approve.type='button';
+      const reject=node('button','Reject count','button');reject.type='button';reject.className='button outline';
+      for(const [button,decision] of [[approve,true],[reject,false]]){
+        button.addEventListener('click',async()=>{
+          if(!['owner','manager'].includes(currentRole)||!session||Number(root.dataset.generation)!==generation||button.disabled||!form.reportValidity())return;
+          const text=note.value.trim();
+          if(!window.confirm(decision?'Approve this physical count? The recorded variance will be posted once to the inventory ledger.':'Reject this physical count? Stock quantities will remain unchanged.'))return;
+          approve.disabled=reject.disabled=true;status.textContent='Recording management decision…';
+          try{
+            const result=await operations('decide_stock_count',{p_property:config.propertyId,p_count:count.id,p_approve:decision,p_note:text,p_version:count.version});
+            if(!session||Number(root.dataset.generation)!==generation)return;
+            const outcome=result?.data;
+            status.textContent=outcome==='approved'?'Approved. The variance was posted once to stock.':
+              outcome==='rejected'?'Rejected. Stock remains unchanged.':
+              outcome==='stale'?'The ledger changed after this count. No adjustment was posted; ask staff to count again.':'Decision recorded: '+String(outcome||'unknown')+'.';
+            await loadStockCountApprovals();
+            if(outcome==='approved')maybeEl('refreshStockButton')?.click();
+          }catch(error){if(session&&Number(root.dataset.generation)===generation)status.textContent=(error.message||'Could not verify the decision.')+' Refresh the queue before retrying.';}
+          finally{approve.disabled=reject.disabled=false;}
+        });
+      }
+      form.append(noteLabel,approve,reject,status);card.append(form);root.append(card);
+    }
+  }catch(error){
+    if(session&&Number(root.dataset.generation)===generation)root.replaceChildren(node('p',error.message||'Count review is temporarily unavailable. No approval was assumed.','helper'));
+  }
+}
+
 async function loadInventoryPurchasing(sectionId='staffInventoryPurchasing',hostId='staffInventoryPurchasingContent'){
   const section=maybeEl(sectionId);
   if(!section)return;
@@ -840,15 +932,18 @@ async function loadStaffWorkspace(){
   try{
     const housekeeping=currentRole==='housekeeping';
     const account=identity?.id,role=currentRole;
-    const [data,roomData]=await Promise.all([
+    const [data,roomData,countData]=await Promise.all([
       role==='concierge'?Promise.resolve({data:[]}):operations(view.resource,undefined,housekeeping?{lane:'turnover'}:{}),
-      housekeeping?operations('rooms').catch(()=>({data:[]})):Promise.resolve({data:[]})
+      housekeeping?operations('rooms').catch(()=>({data:[]})):Promise.resolve({data:[]}),
+      role==='inventory'?operations('stock_counts').catch(()=>({data:[]})):Promise.resolve({data:[]})
     ]);
     if(!session||identity?.id!==account||currentRole!==role)return;
     const roomNumbers=new Map((roomData.data||[]).map(room=>[room.id,room.room_number]));
+    const latestCounts=new Map();
+    for(const count of Array.isArray(countData.data)?countData.data:[])if(!latestCounts.has(count.stock_item_id))latestCounts.set(count.stock_item_id,count);
     const rows=Array.isArray(data.data)?data.data:[];
     rows.slice(0,100).forEach((record,i)=>{
-      const card=currentRole==='inventory'?inventoryStaffItem(record):currentRole==='facilities'?maintenanceIssueCard(record,[],loadStaffWorkspace):housekeeping&&record.reservation_id?housekeepingItem(record,roomNumbers):simpleStaffItem(record,i);
+      const card=currentRole==='inventory'?inventoryStaffItem(record,latestCounts.get(record.stock_item_id)):currentRole==='facilities'?maintenanceIssueCard(record,[],loadStaffWorkspace):housekeeping&&record.reservation_id?housekeepingItem(record,roomNumbers):simpleStaffItem(record,i);
       if(currentRole==='front_desk'&&record.status==='confirmed'&&window.HotelReservationApprovals){
         card.append(window.HotelReservationApprovals.requestForm(record,approvalContext(loadStaffWorkspace)));
       }

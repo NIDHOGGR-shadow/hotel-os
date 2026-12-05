@@ -143,6 +143,32 @@ test('Inventory stock movement request keys serialize concurrency and bind actor
  assert.equal(await run("select count(*) from public.stock_movements where property_id='"+x.p+"' and stock_item_id='"+item+"'"),'1');
 });
 
+test('Inventory physical counts require independent approval and become stale when the ledger changes',async()=>{
+ const x=await seed(),owner=randomUUID(),inventory=randomUUID(),desk=randomUUID(),item=randomUUID(),initialKey=randomUUID(),countId=randomUUID();
+ await run("insert into auth.users(id) values ('"+owner+"'),('"+inventory+"'),('"+desk+"'); insert into public.staff_memberships(property_id,user_id,role) values ('"+x.p+"','"+owner+"','owner'),('"+x.p+"','"+inventory+"','inventory'),('"+x.p+"','"+desk+"','front_desk'); insert into public.property_features(property_id,feature) values ('"+x.p+"','inventory'); insert into public.stock_items(id,property_id,sku,name,unit,reorder_level) values ('"+item+"','"+x.p+"','COUNT-1','Towels','piece',2)");
+ await asStaff(owner,"select public.record_stock_adjustment('"+x.p+"','"+item+"',10,'receipt','"+initialKey+"')");
+ const submit="select public.hotel_submit_stock_count('"+x.p+"','"+item+"',8,'Counted shelf A after receiving delivery','"+countId+"')";
+ assert.equal(await asStaff(inventory,submit),countId);
+ assert.equal(await asStaff(inventory,submit),countId);
+ assert.equal(await run("select expected_quantity||':'||counted_quantity||':'||variance||':'||status from public.stock_counts where property_id='"+x.p+"' and id='"+countId+"'"),'10.000:8.000:-2.000:pending');
+ await assert.rejects(asStaff(inventory,"select public.hotel_decide_stock_count('"+x.p+"','"+countId+"',true,'Looks good manager approved',1)"),e=>/42501/.test(e.stderr||''));
+ await assert.rejects(asStaff(inventory,"select public.record_stock_adjustment('"+x.p+"','"+item+"',-2,'adjustment','"+randomUUID()+"')"),e=>/42501/.test(e.stderr||''));
+ const approve="select public.hotel_decide_stock_count('"+x.p+"','"+countId+"',true,'Variance checked against shelf log',1)";
+ assert.equal(await asStaff(owner,approve),'approved');
+ assert.equal(await asStaff(owner,approve),'approved');
+ assert.equal(await run("select sum(quantity_delta) from public.stock_movements where property_id='"+x.p+"' and stock_item_id='"+item+"'"),'8.000');
+ assert.equal(await run("select count(*) from public.stock_movements where property_id='"+x.p+"' and stock_item_id='"+item+"' and request_key='"+countId+"'"),'1');
+ assert.equal(await asStaff(desk,"select count(*) from public.stock_counts where property_id='"+x.p+"'"),'0');
+
+ const staleId=randomUUID(),staleKey=randomUUID();
+ assert.equal(await asStaff(inventory,"select public.hotel_submit_stock_count('"+x.p+"','"+item+"',6,'Second count before stock receipt','"+staleId+"')"),staleId);
+ await asStaff(owner,"select public.record_stock_adjustment('"+x.p+"','"+item+"',1,'receipt','"+staleKey+"')");
+ assert.equal(await asStaff(owner,"select public.hotel_decide_stock_count('"+x.p+"','"+staleId+"',true,'Review found a new receipt posted',1)"),'stale');
+ assert.equal(await run("select sum(quantity_delta) from public.stock_movements where property_id='"+x.p+"' and stock_item_id='"+item+"'"),'9.000');
+ assert.equal(await run("select count(*) from public.stock_movements where property_id='"+x.p+"' and request_key='"+staleId+"'"),'0');
+ assert.equal(await run("select count(*) from public.audit_events where property_id='"+x.p+"' and action in ('stock.count_submitted','stock.count_decided')"),'4');
+});
+
 test('Inventory purchase order approvals and receipts are idempotent, atomic, audited and property scoped',async()=>{
  const x=await seed(),other=await seed(),inventory=randomUUID(),owner=randomUUID(),manager=randomUUID(),desk=randomUUID(),otherInventory=randomUUID(),item=randomUUID(),supplierKey=randomUUID(),orderKey=randomUUID();
  await run("insert into auth.users(id) values ('"+inventory+"'),('"+owner+"'),('"+manager+"'),('"+desk+"'),('"+otherInventory+"'); insert into public.staff_memberships(property_id,user_id,role) values ('"+x.p+"','"+inventory+"','inventory'),('"+x.p+"','"+owner+"','owner'),('"+x.p+"','"+manager+"','manager'),('"+x.p+"','"+desk+"','front_desk'),('"+other.p+"','"+otherInventory+"','inventory'); insert into public.property_features(property_id,feature) values ('"+x.p+"','inventory'),('"+other.p+"','inventory'); insert into public.stock_items(id,property_id,sku,name,unit,reorder_level) values ('"+item+"','"+x.p+"','PO-1','Towels','piece',2)");

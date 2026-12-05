@@ -13,7 +13,7 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,43);
+ assert.equal(Object.keys(actions).length,45);
 });
 test('Food delivery exceptions are separate from payment and only receipt redemption marks delivery complete',()=>{
  const migration=allMigrations;
@@ -55,6 +55,20 @@ test('The browser cannot write records or claim payment success',()=>{
  assert.doesNotMatch(procedures,/grant execute on function public\.[^;]+ to anon;/i);
  assert.ok(!Object.values(actions).some(a=>/mark_paid|verify_payment|execute_sql/.test(a.fn)));
 });
+test('Inventory cycle counts require manager variance approval against the current ledger',()=>{
+ const migration=readFileSync(resolve(root,'supabase/migrations/20261205220000_inventory_cycle_count_review.sql'),'utf8').toLowerCase();
+ assert.match(migration,/create table public\.stock_counts/);
+ assert.match(migration,/one_pending_stock_count_per_item/);
+ assert.match(migration,/has_staff_role\(p_property,array\['owner','manager','inventory'\]\)/);
+ assert.match(migration,/has_staff_role\(p_property,array\['owner','manager'\]\)/);
+ assert.match(migration,/hotel_submit_stock_count/);
+ assert.match(migration,/hotel_decide_stock_count/);
+ assert.match(migration,/v_balance<>v_count\.expected_quantity/);
+ assert.match(migration,/v_status:='stale'/);
+ assert.match(migration,/stock\.count_submitted/);
+ assert.match(migration,/stock\.count_decided/);
+});
+
 test('Stock movement idempotency binds retries to one property, actor, item and payload',()=>{
  const migration=readFileSync(resolve(root,'supabase/migrations/20261205143000_stock_adjustment_idempotency.sql'),'utf8').toLowerCase();
  assert.match(migration,/pg_advisory_xact_lock/);

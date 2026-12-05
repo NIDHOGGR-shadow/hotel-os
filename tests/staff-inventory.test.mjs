@@ -6,13 +6,22 @@ import {dirname,resolve} from 'node:path';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const manage=readFileSync(resolve(root,'manage.js'),'utf8');
+const manageHtml=readFileSync(resolve(root,'manage.html'),'utf8');
 test('Inventory staff see property-scoped balances and can record only explicit stock movements',()=>{
  assert.match(manage,/inventory:\{resource:'stock_balances'/);
  assert.match(manage,/currentRole!=='inventory'/);
  assert.match(manage,/operations\('stock_adjustment'/);
  assert.match(manage,/p_request_key:pending\.requestKey/);
  assert.match(manage,/hotel-os\.inventory-movement\.v1:/);
- assert.match(manage,/\['receipt','Received'\].*\['waste','Waste'\].*\['return','Returned to stock'\].*\['adjustment','Adjustment/);
+ assert.match(manage,/\['receipt','Received'\].*\['waste','Waste'\].*\['return','Returned to stock'\]/);
+ assert.match(manage,/inventoryCountForm/);
+ assert.match(manage,/operations\('submit_stock_count'/);
+ assert.doesNotMatch(manage,/\['adjustment','Adjustment \(\+\/−\)'\]/);
+ assert.match(manage,/function loadStockCountApprovals/);
+ assert.match(manage,/operations\('decide_stock_count'/);
+ assert.match(manage,/The ledger changed after this count/);
+ assert.match(manageHtml,/id="stockCountApprovals"/);
+ assert.match(manageHtml,/id="stockCountApprovalList"/);
 });
 test('Inventory staff can track internal suppliers, purchase orders, and partial receipts',()=>{
  const html=readFileSync(resolve(root,'manage.html'),'utf8');

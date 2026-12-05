@@ -240,6 +240,11 @@
       <p class="helper">Inventory staff request manager approval before an order is marked submitted. Approval does not send a supplier message or make a payment.</p>
       <div id="adminInventoryPurchasingContent"></div>
     </section>
+    <section class="admin-card" id="stockCountApprovals" hidden>
+      <div class="section-caption"><div><span class="eyebrow">INVENTORY REVIEW</span><h2>Physical count approvals</h2></div><button class="button outline" type="button" id="refreshStockCounts">Refresh counts</button></div>
+      <p class="helper">Inventory staff submit a shelf count. Review the recorded variance against the current ledger before approving; if stock changed after the count, the count becomes stale and no correction is posted.</p>
+      <div id="stockCountApprovalList" class="admin-list" aria-live="polite"></div>
+    </section>
     <div class="admin-card"><div class="section-caption"><div><span class="eyebrow">INVENTORY CONTROL</span><h2>Stock &amp; supplies</h2></div><button class="button outline" type="button" id="refreshStockButton">Refresh stock</button></div>
       <p class="helper">Actual quantities for food, drinks and supplies. Receive purchases into stock, record waste or adjustments, and monitor low-stock alerts. These figures come from recorded movements.</p>
       <div class="stock-overview" id="stockOverview" aria-live="polite"></div>

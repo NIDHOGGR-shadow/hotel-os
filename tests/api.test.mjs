@@ -26,7 +26,7 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,43);
+ assert.equal(Object.keys(actions).length,45);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
@@ -156,6 +156,10 @@ test('Money and quantity values are validated before reaching the backend',()=>{
   assert.throws(()=>validateAction('set_room_rate',{p_property:property,p_room_type:roomType,p_rate_minor:amount}),/Invalid amount/);
  for(const delta of [0,NaN,Infinity,1.0001])
   assert.throws(()=>validateAction('stock_adjustment',{p_property:property,p_item:roomType,p_delta:delta,p_reason:'receipt',p_request_key:key}),/Invalid quantity/);
+ assert.equal(validateAction('submit_stock_count',{p_property:property,p_item:roomType,p_counted:0,p_note:'Shelf count completed',p_request_key:key}).fn,'hotel_submit_stock_count');
+ for(const counted of [-1,NaN,Infinity,1.0001])
+  assert.throws(()=>validateAction('submit_stock_count',{p_property:property,p_item:roomType,p_counted:counted,p_note:'Shelf count completed',p_request_key:key}),/Invalid quantity/);
+ assert.equal(validateAction('decide_stock_count',{p_property:property,p_count:key,p_approve:true,p_note:'Count reviewed by management',p_version:1}).fn,'hotel_decide_stock_count');
 });
 test('Guest staff operations cannot request owner role',()=>{
  assert.throws(()=>validateAction('add_staff',{p_property:property,p_user:guest,p_role:'owner'}),/Invalid role/);
