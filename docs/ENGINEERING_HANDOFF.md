@@ -3,12 +3,12 @@
 **Status:** active development; not a production release. Sales remain paused.
 **Repository:** https://github.com/NIDHOGGR-shadow/hotel-os
 **Branch:** `chatgpt/guest-experience-20261204`
-**Published branch state verified:** `bed0c3729d3b44d4ef532018b2654c5a895dc1b8` (includes Stripe international card checkout, owner staff access management, guest reservation approvals, revocable cross-device My Stay access, exact replacement-price consent and actionable decline/expiry recovery).
+**Published branch state verified:** `20598060a63d019082c33b8cf7d04c7e724dbc0e` (includes Stripe international card checkout, owner staff access management, guest reservation approvals, revocable cross-device My Stay access, exact replacement-price consent and actionable decline/expiry recovery).
 **Design archive:** the 260-screen ZIP remains a separate local artifact and is not hosted in this public repository. The CSV route map and Brilliant board URLs below are online; the archive was not duplicated into source.
 
 ## Verification evidence at this handoff
 
-The latest hosted GitHub Actions run [47555724698](https://github.com/NIDHOGGR-shadow/hotel-os/actions/runs/47555724698) passed for branch head `bed0c3729d3b44d4ef532018b2654c5a895dc1b8`:
+The latest hosted GitHub Actions run [47555928136](https://github.com/NIDHOGGR-shadow/hotel-os/actions/runs/47555928136) passed for branch head `20598060a63d019082c33b8cf7d04c7e724dbc0e`:
 
 - Isolated regression suite: **642 passed, 0 failed**.
 - Backend TypeScript typecheck: **passed**.
