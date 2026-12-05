@@ -245,6 +245,8 @@
      changeStatus.textContent+=' The original stay remains unchanged until the hotel approves the request.';
     else if(change.status==='review_required')
      changeStatus.textContent+=' Your original stay is still active. Contact the hotel to complete this request; no cancellation or date change has been applied.';
+    else if(['declined','expired'].includes(change.status))
+     changeStatus.textContent+=' Your original stay remains active and unchanged. You can send a new request below if the booking terms allow, or contact the hotel for help.';
    }
    form.hidden=!attempt||stay.status!=='confirmed'||['pending','executing','review_required'].includes(change?.status);
    showDates();

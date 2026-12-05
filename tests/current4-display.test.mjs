@@ -31,7 +31,7 @@ const response=(data,status=200)=>({ok:status>=200&&status<300,status,json:async
 const date='2027-03-10T12:00:00Z';
 const entry=(kind,amountMinor)=>({kind,amountMinor,postedAt:date});
 const stay={status:'confirmed',checkIn:'2027-03-10',checkOut:'2027-03-11'};
-async function guest(){
+async function guest(initialStay=stay){
  const d=dom(),calls=[];let next=()=>response({currency:'NGN',entries:[],hasMore:false});
  const quote=(checkIn,checkOut)=>response({currency:'NGN',originalTotalMinor:150000,replacementTotalMinor:450000,differenceMinor:300000,nightlyRateMinor:150000,nights:3,checkIn,checkOut,availability:'subject_to_hotel_approval'});
  const fetch=async(url,options)=>{
@@ -42,7 +42,7 @@ async function guest(){
   if(body.view==='folio')return next();
   if(body.view==='quote')return quote(body.quote.checkIn,body.quote.checkOut);
   if(body.change)return response({recorded:true});
-  return response(stay);
+  return response(initialStay);
  };
  const fixtureFormData=class{get(key){return ({kind:d.get('stay-change').elements.kind.value,reason:'Guest travel needs changed.',checkIn:d.get('stay-new-in').value,checkOut:d.get('stay-new-out').value})[key]??null;}};
  vm.runInNewContext(source('guest-stay.js'),{document:d.document,sessionStorage:{getItem:k=>k==='hotel-os.room-checkout-attempt.v1'?'synthetic-attempt':null},fetch,AbortSignal,Intl,Date,BigInt,FormData:fixtureFormData,crypto:{randomUUID:()=> '55555555-5555-4555-8555-555555555555'}},{filename:'guest-stay.js'});
@@ -68,6 +68,16 @@ const auditClick=row=>row.children[4].children.at(-2).listeners.click();
 
 test('F4-01: absent folio/empty posted history never implies zero balance',async()=>{
  const g=await guest();await g.click();assert.equal(g.entries().length,0);assert.match(g.status(),/Balance unavailable/);assert.match(g.status(),/not a complete statement/);assert.equal(g.get('stay-folio-button').disabled,false);
+});
+test('My Stay explains recovery after declined or expired requests and keeps the original active',async()=>{
+ for(const state of ['declined','expired']){
+  const g=await guest({...stay,changeStatus:{kind:'reschedule',status:state}});
+  const status=g.get('stay-change-status');
+  assert.equal(status.hidden,false);
+  assert.match(status.textContent,/original stay remains active and unchanged/i);
+  assert.match(status.textContent,/send a new request below if the booking terms allow/i);
+  assert.equal(g.get('stay-change').hidden,false);
+ }
 });
 test('My Stay requires a current-date quote and explicit consent before a hotel review request',async()=>{
  const g=await guest(),submit=g.get('stay-change-submit'),checkIn=g.get('stay-new-in'),checkOut=g.get('stay-new-out');
