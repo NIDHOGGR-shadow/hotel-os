@@ -3,17 +3,17 @@
 **Status:** active development; not a production release. Sales remain paused.
 **Repository:** https://github.com/NIDHOGGR-shadow/hotel-os
 **Branch:** `chatgpt/guest-experience-20261204`
-**Published branch state verified:** `c84c833844c4222587dc575d0f26191850b9df4b` (includes Stripe international card checkout, owner staff access management, guest reservation approvals, revocable cross-device My Stay access, exact replacement-price consent and actionable decline/expiry recovery).
+**Published branch state verified:** `bed0c3729d3b44d4ef532018b2654c5a895dc1b8` (includes Stripe international card checkout, owner staff access management, guest reservation approvals, revocable cross-device My Stay access, exact replacement-price consent and actionable decline/expiry recovery).
 **Design archive:** the 260-screen ZIP remains a separate local artifact and is not hosted in this public repository. The CSV route map and Brilliant board URLs below are online; the archive was not duplicated into source.
 
 ## Verification evidence at this handoff
 
-The latest hosted GitHub Actions run [47555334494](https://github.com/NIDHOGGR-shadow/hotel-os/actions/runs/47555334494) passed for branch head `c84c833844c4222587dc575d0f26191850b9df4b`:
+The latest hosted GitHub Actions run [47555724698](https://github.com/NIDHOGGR-shadow/hotel-os/actions/runs/47555724698) passed for branch head `bed0c3729d3b44d4ef532018b2654c5a895dc1b8`:
 
-- Isolated regression suite: **641 passed, 0 failed**.
+- Isolated regression suite: **642 passed, 0 failed**.
 - Backend TypeScript typecheck: **passed**.
 - Complete migration chain applied in the GitHub Actions disposable PostgreSQL service; **44 PostgreSQL integration/concurrency tests passed, 0 failed**.
-- The My Stay status query now selects a deterministic latest request when timestamps tie. Guest decline/expiry recovery and exact reschedule price consent are covered by hosted checks.
+- The My Stay status query selects a deterministic latest request when timestamps tie. Guest decline/expiry recovery, exact reschedule price consent, and missing/reversed date guidance before price quotes are covered by hosted checks.
 
 The current increment used GitHub Actions for database verification; no local Supabase/PostgreSQL database was started. This CI evidence does not replace authenticated hotel-user acceptance, visual parity, accessibility or live provider eligibility checks. Linting and a production build are not configured in `package.json`; do not report them as passed.
 
