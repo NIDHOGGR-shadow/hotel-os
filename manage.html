@@ -235,6 +235,27 @@
       <p class="form-message" id="enquiriesListStatus" role="status" aria-live="polite"></p>
       <div class="admin-list" id="enquiriesList"></div>
     </div>
+    <div class="admin-card" id="serviceCalendarAdmin" hidden>
+      <div class="section-caption"><div><span class="eyebrow">DEPARTMENT AVAILABILITY</span><h2>Event and facilities calendar</h2></div><button class="button outline" id="refreshServiceCalendar" type="button">Refresh availability</button></div>
+      <p class="helper">Managers define hotel-local availability. Event slots reserve one venue booking and enforce the venue party limit. Facility slots enforce the number of appointments. A request stays unconfirmed until assigned staff confirms a specific slot.</p>
+      <form id="serviceResourceForm" class="catalog-form">
+        <label>Department<select name="department" required><option value="events">Events</option><option value="facilities">Facilities</option></select></label>
+        <label>Resource name<input name="name" minlength="2" maxlength="120" required></label>
+        <label>Maximum event party size<input name="partyLimit" type="number" min="1" max="5000" step="1"></label>
+        <button class="button" type="submit">Add resource</button>
+      </form>
+      <p class="form-message" id="serviceResourceStatus" role="status" aria-live="polite"></p>
+      <form id="serviceSlotForm" class="catalog-form">
+        <label>Resource<select name="resource" id="serviceSlotResource" required><option value="">Add a resource first</option></select></label>
+        <label>Hotel local date<input name="date" type="date" required></label>
+        <label>Start time<input name="start" type="time" required></label>
+        <label>End time<input name="end" type="time" required></label>
+        <label>Concurrent facility appointments<input name="maxBookings" id="serviceSlotCapacity" type="number" min="1" max="100" step="1" value="1" required></label>
+        <button class="button outline" type="submit">Add availability</button>
+      </form>
+      <p class="form-message" id="serviceSlotStatus" role="status" aria-live="polite"></p>
+      <div id="serviceCalendarList" class="admin-list"></div>
+    </div>
   </section>
   <section id="menuTab" class="manage-pane" hidden>
     <div class="admin-card"><div class="section-caption"><div><span class="eyebrow">Dining</span><h2>Food &amp; menu</h2></div><a href="/dining.html#menu" class="text-link" target="_blank" rel="noopener">View guest menu &rarr;</a></div><p class="form-message" id="menuStatus" role="status" aria-live="polite"></p><div id="menuAdminList" class="admin-list"></div></div>
@@ -287,6 +308,7 @@
           <option value="front_desk">Front desk</option>
           <option value="concierge">Concierge</option>
           <option value="facilities">Facilities</option>
+          <option value="events">Events</option>
           <option value="manager">Manager</option>
           <option value="restaurant">Restaurant</option>
           <option value="inventory">Inventory</option>
@@ -305,7 +327,7 @@
     <div class="admin-card">
       <div class="section-caption"><div><h2>Granted staff access</h2><p class="helper">Only the owner can change a non-owner account's role or access. Changes are enforced by the database and recorded in the audit log.</p></div><button class="button outline" type="button" id="refreshStaffMembers">Refresh staff</button></div>
       <p id="staffMembersStatus" class="form-message" role="status" aria-live="polite"></p>
-      <div class="role-access-table"><table><thead><tr><th>Role</th><th>Workspace</th><th>Payment access</th></tr></thead><tbody><tr><td>Owner</td><td>All departments and staff invitations</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Manager</td><td>All operational departments</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Accountant</td><td>Financial records</td><td>All receipts, read only</td></tr><tr><td>Front desk</td><td>Reservations and guest requests</td><td>Room receipts and redemption</td></tr><tr><td>Concierge</td><td>Concierge and transport enquiries</td><td>None</td></tr><tr><td>Facilities</td><td>Facility appointment enquiries</td><td>None</td></tr><tr><td>Restaurant</td><td>Restaurant orders and dining requests</td><td>Food receipts and redemption</td></tr><tr><td>Inventory</td><td>Stock records</td><td>None</td></tr><tr><td>Housekeeping</td><td>Housekeeping records and requests</td><td>None</td></tr></tbody></table></div>
+      <div class="role-access-table"><table><thead><tr><th>Role</th><th>Workspace</th><th>Payment access</th></tr></thead><tbody><tr><td>Owner</td><td>All departments and staff invitations</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Manager</td><td>All operational departments</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Accountant</td><td>Financial records</td><td>All receipts, read only</td></tr><tr><td>Front desk</td><td>Reservations and guest requests</td><td>Room receipts and redemption</td></tr><tr><td>Concierge</td><td>Concierge and transport enquiries</td><td>None</td></tr><tr><td>Facilities</td><td>Assigned facility appointments and room maintenance</td><td>None</td></tr><tr><td>Events</td><td>Assigned event enquiries, venue availability and confirmed event arrangements</td><td>None</td></tr><tr><td>Restaurant</td><td>Restaurant orders and dining requests</td><td>Food receipts and redemption</td></tr><tr><td>Inventory</td><td>Stock records</td><td>None</td></tr><tr><td>Housekeeping</td><td>Housekeeping records and requests</td><td>None</td></tr></tbody></table></div>
       <p class="helper">Account roles are assigned by the owner and enforced in the database. Invitation links expire after seven days. Ownership changes require a separate process.</p>
       <div class="admin-list" id="staffMembersList"></div>
     </div>

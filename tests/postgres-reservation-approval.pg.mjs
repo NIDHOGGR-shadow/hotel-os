@@ -49,23 +49,29 @@ test('Housekeeping dispatch is property and role scoped, validates active assign
  await fail(user(x.manager,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+",null)"),/Turnover unavailable for assignment/);
  assert.equal(await run("select has_table_privilege('authenticated','public.housekeeping_tasks','UPDATE')"),'f');
 });
-test('Event enquiries can be routed to an active same-property front desk member without confirming an event',async()=>{
- const x=await seed(),inactive=randomUUID(),foreignDesk=randomUUID(),otherProperty=randomUUID(),event=randomUUID(),general=randomUUID(),requestKey=randomUUID();
- await run("insert into auth.users(id) values ("+q(inactive)+"),("+q(foreignDesk)+"),("+q(otherProperty)+"); insert into public.properties(id,name) values ("+q(otherProperty)+",'Other hotel'); insert into public.staff_memberships(property_id,user_id,role,active) values ("+q(x.p)+","+q(inactive)+",'front_desk',false),("+q(otherProperty)+","+q(foreignDesk)+",'front_desk',true); insert into public.guest_enquiries(id,property_id,request_key,kind,topic,guest_name,guest_email,preferred_date,party_size,detail,submission_fingerprint) values ("+q(event)+","+q(x.p)+","+q(requestKey)+",'event','meeting','Fixture Guest','fixture@example.invalid',current_date+30,30,'Meeting space availability request','fixture-event'),("+q(general)+","+q(x.p)+","+q(randomUUID())+",'general','contact','Fixture Guest','fixture@example.invalid',null,null,'General question for the hotel','fixture-general')");
+test('Event enquiries route only to active same-property events staff and never confirm by assignment',async()=>{
+ const x=await seed(),eventsStaff=randomUUID(),secondEventsStaff=randomUUID(),inactive=randomUUID(),foreignEvents=randomUUID(),otherProperty=randomUUID(),event=randomUUID(),general=randomUUID(),requestKey=randomUUID();
+ await run("insert into auth.users(id) values "+[eventsStaff,secondEventsStaff,inactive,foreignEvents,otherProperty].map(id=>"("+q(id)+")").join(',')+
+  "; insert into public.properties(id,name) values ("+q(otherProperty)+",'Other hotel'); insert into public.staff_memberships(property_id,user_id,role,active) values "+
+  "("+q(x.p)+","+q(eventsStaff)+",'events',true),("+q(x.p)+","+q(secondEventsStaff)+",'events',true),("+q(x.p)+","+q(inactive)+",'events',false),("+q(otherProperty)+","+q(foreignEvents)+",'events',true); "+
+  "insert into public.guest_enquiries(id,property_id,request_key,kind,topic,guest_name,guest_email,preferred_date,party_size,detail,submission_fingerprint) values ("+
+  [event,x.p,requestKey,'event','meeting','Fixture Guest','fixture@example.invalid','current_date+30',30,'Meeting space availability request','fixture-event'].map((v,i)=>i===7?v:q(v)).join(',')+"),("+
+  [general,x.p,randomUUID(),'general','contact','Fixture Guest','general@example.invalid','null','null','General question for the hotel','fixture-general'].map((v,i)=>[7,8].includes(i)?v:q(v)).join(',')+")");
  const assign=(actor,person,version=1,id=event)=>user(actor,"select public.hotel_assign_event_enquiry("+[x.p,id,person,version].map(q).join(',')+")");
- await fail(assign(x.desk,x.desk),/42501/);
- await fail(assign(x.manager,inactive),/Front desk staff member unavailable/);
- await fail(assign(x.manager,foreignDesk),/Front desk staff member unavailable/);
- assert.equal(await assign(x.manager,x.desk),event);
- assert.equal(await assign(x.manager,x.desk,2),event);
- await fail(assign(x.manager,x.desk,1),/40001/);
- await fail(assign(x.manager,x.desk,1,general),/Event enquiry unavailable/);
- assert.equal(await run("select assigned_to::text||':'||version from public.guest_enquiries where property_id="+q(x.p)+" and id="+q(event)),x.desk+':2');
+ await fail(assign(x.desk,eventsStaff),/42501/);
+ await fail(assign(x.manager,inactive),/Events staff member unavailable/);
+ await fail(assign(x.manager,foreignEvents),/Events staff member unavailable/);
+ assert.equal(await assign(x.manager,eventsStaff),event);
+ assert.equal(await assign(x.manager,eventsStaff,1),event,'retry of the same assignment is idempotent');
+ await fail(assign(x.manager,secondEventsStaff,1),/40001/);
+ await fail(assign(x.manager,eventsStaff,1,general),/Event enquiry unavailable/);
+ assert.equal(await run("select assigned_to::text||':'||version from public.guest_enquiries where property_id="+q(x.p)+" and id="+q(event)),eventsStaff+':2');
  assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='event_enquiry.assigned' and entity_id="+q(event)),'1');
  assert.equal(await row(x,'status'),'confirmed');
  assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
+ assert.equal(await user(x.desk,"select count(*) from public.guest_enquiries where property_id="+q(x.p)+" and kind="+q('event')),'0');
  await run("update public.guest_enquiries set status='resolved' where property_id="+q(x.p)+" and id="+q(event));
- await fail(assign(x.manager,x.desk,2),/Event enquiry unavailable/);
+ await fail(assign(x.manager,eventsStaff,2),/Event enquiry unavailable/);
  assert.equal(await user(x.other,"select count(*) from public.guest_enquiries where property_id="+q(x.p)), '0');
 });
 test('Concierge can receive and update only transport and concierge enquiries within its property',async()=>{
