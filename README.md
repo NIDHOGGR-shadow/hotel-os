@@ -7,7 +7,7 @@ Hotel OS is an in-progress multi-property hospitality platform: guest web journe
 - Repository: https://github.com/NIDHOGGR-shadow/hotel-os
 - Development branch: `chatgpt/guest-experience-20261204`
 - Current known base before this handoff: `e17afd0b126ff1d673cce673b9dfc329d1d029b4`
-- The published feature branch currently ends at `dda7013f68bac3b926989bf40306d467b5a2c408`; this local increment adds Stripe room checkout. Review `git status` and preserve all uncommitted files before continuing.
+- The published feature branch includes Stripe room checkout at `aa380c5f5409c94f681eeb669e85262f3efff2e1`. Hosted CI run `47542651240` passed regression/typecheck and the disposable PostgreSQL suite (39 passed). Paystack remains the Nigerian NGN route; Stripe serves international card checkout. Payment flags remain off, and no live payment or production deployment was performed.
 - Feature branch must not be merged to `main` or deployed as part of ordinary development. Do not use the production host `hotel-os-livid.vercel.app`, production database or live payment credentials for tests.
 - Full engineering status, evidence, architecture decisions and acceptance gaps: [docs/ENGINEERING_HANDOFF.md](docs/ENGINEERING_HANDOFF.md).
 - Complete 260-screen inventory and screen-to-route implementation/verification map: [docs/DESIGN_SCREEN_ROUTE_MAP.csv](docs/DESIGN_SCREEN_ROUTE_MAP.csv). The source designs and portable HTML boards are in the separate local archive `Hotel-OS-Design-Handoff-260-Screens.zip`, not this repository. Archive manifest includes source links and per-asset checksums.
