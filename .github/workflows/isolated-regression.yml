@@ -65,16 +65,10 @@ jobs:
           test -n "$HOTEL_TEST_PG_CONTAINER"
           psql_ci() { docker exec -i "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -f -; }
           psql_ci < scripts/ci-postgres-bootstrap.sql
-          for file in \
-            20261111010000_schema.sql \
-            20261111011000_operations.sql \
-            20261111012000_paystack_webhook.sql \
-            20261111013000_public_booking.sql \
-            20261111014000_booking_integrity.sql \
-            20261112062239_quoted_room_prices.sql \
-            20261125154000_food_purchases_receipt_redemptions.sql; do
-            psql_ci < "supabase/migrations/$file"
+          for file in supabase/migrations/*.sql; do
+            psql_ci < "$file"
           done
+          psql_ci < scripts/reservation-approval-candidate.sql
       - name: Emulate Supabase service-role ledger grants in CI only
         env:
           HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -82,4 +76,17 @@ jobs:
       - name: Verify SQL constraints and real concurrent transactions
         env:
           HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: node --test tests/postgres-payment-concurrency.pg.mjs
+        run: node --test tests/postgres-payment-concurrency.pg.mjs tests/postgres-reservation-approval.pg.mjs
+
+      - name: Create migration filename using pinned Supabase CLI (local only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          curl --fail --silent --show-error --location --retry 2 -o "$tmp/cli.tar.gz" https://github.com/supabase/cli/releases/download/v3.5.0/supabase_3.5.0_linux_amd64.tar.gz
+          printf '%s  %s\n' bde26c74b368a8f564e931fd2094c1549405ed62e047e42238eb8e38a9fa869c "$tmp/cli.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/cli.tar.gz" -C "$tmp"
+          "$tmp/supabase" --version
+          "$tmp/supabase" migration new --help
+          "$tmp/supabase" migration new reservation_change_approvals
+          find supabase/migrations -maxdepth 1 -name '*_reservation_change_approvals.sql' -print

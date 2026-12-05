@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {randomUUID} from 'node:crypto';
+const execute=promisify(execFile),container=process.env.HOTEL_TEST_PG_CONTAINER;
+if(process.env.GITHUB_ACTIONS!=='true'||!(/^[a-f0-9]{12,64}$/).test(container||''))throw Error('Disposable CI PostgreSQL required');
+const run=async sql=>{
+ const {stdout}=await execute('docker',['exec','-i',container,'psql','-X','-qAt','-U','postgres','-d','hotel_os_ci','-v','ON_ERROR_STOP=1','-v','VERBOSITY=verbose','-c',"set statement_timeout='20s'; set lock_timeout='10s'; "+sql],{timeout:30000,maxBuffer:1024*1024});return stdout.trim();
+};
+const user=(actor,sql)=>run("set role authenticated; select set_config('request.jwt.claim.sub','"+actor+"',false); "+sql).then(s=>s.split('\n').slice(1).join('\n'));
+const fail=(promise,pattern)=>assert.rejects(promise,e=>pattern.test(String(e.stderr||e)));
+const note='Guest requested a change in writing',decision='Reviewed original reservation terms';
+const q=s=>"'"+String(s).replaceAll("'","''")+"'";
+async function seed({policy=true,rooms=1}={}){
+ const p=randomUUID(),owner=randomUUID(),manager=randomUUID(),desk=randomUUID(),other=randomUUID(),g=randomUUID(),t=randomUUID(),r=randomUUID();
+ await run("insert into public.properties(id,name) values ("+q(p)+",'Approval CI hotel'); insert into auth.users(id) values "+[owner,manager,desk,other].map(x=>"("+q(x)+")").join(",")+"; insert into public.staff_memberships(property_id,user_id,role) values ("+q(p)+","+q(owner)+",'owner'),("+q(p)+","+q(manager)+",'manager'),("+q(p)+","+q(desk)+",'front_desk'); insert into public.property_features(property_id,feature) values ("+q(p)+",'reservations'); insert into public.guests(id,property_id,full_name) values ("+q(g)+","+q(p)+",'Fixture guest'); insert into public.room_types(id,property_id,name,capacity,nightly_rate_minor) values ("+q(t)+","+q(p)+",'Fixture rooms',2,75000); insert into public.rooms(id,property_id,room_type_id,room_number) values ("+q(r)+","+q(p)+","+q(t)+",'101'); "+Array.from({length:rooms-1},(_,i)=>"insert into public.rooms(property_id,room_type_id,room_number) values ("+q(p)+","+q(t)+","+q(102+i)+");").join(' '));
+ const x={p,owner,manager,desk,other,g,t,r};
+ if(policy)assert.equal(await publish(x),'1');
+ const res=await user(desk,"select public.create_room_reservation("+[p,g,t].map(q).join(',')+",current_date+10,current_date+12,"+q(randomUUID())+");");
+ return {...x,res};
+}
+const publish=(x,version=0,actor=x.owner,cutoff=0,refund=8000)=>user(actor,"select public.hotel_publish_reservation_policy("+q(x.p)+","+version+",'14:00',"+cutoff+",0,120,"+refund+");");
+const request=(x,{id=randomUUID(),actor=x.desk,kind='cancel',reason=note,start="null",end="null"}={})=>user(actor,"select public.hotel_request_reservation_change("+[x.p,x.res,id,kind,reason].map(q).join(',')+","+start+","+end+");");
+const decide=(x,id,approve=true,actor=x.manager,n=decision)=>user(actor,"select public.hotel_decide_reservation_change("+q(x.p)+","+q(id)+","+approve+","+q(n)+");");
+const row=(x,fields)=>run("select "+fields+" from public.reservations where property_id="+q(x.p)+" and id="+q(x.res));
+const req=(x,id,fields)=>run("select "+fields+" from public.reservation_change_requests where property_id="+q(x.p)+" and id="+q(id));
+test('R01 property owner publishes explicit immutable version; unauthorized roles and stale versions rejected',async()=>{
+ const x=await seed();
+ await fail(publish(x,1,x.manager),/42501/);await fail(publish(x,1,x.other),/42501/);await fail(publish(x,0),/40001/);
+ await fail(publish(x,1,x.owner,-1),/22023/);await fail(publish(x,1,x.owner,0,10001),/22023/);
+ assert.equal(await publish(x,1,x.owner,0,1000),'2');
+ assert.equal(await run("select count(*) from public.reservation_change_policies where property_id="+q(x.p)),'2');
+ assert.equal(await run("select policy_version from hotel_private.reservation_policy_snapshots where reservation_id="+q(x.res)),'1');
+ await fail(user(x.owner,"update public.reservation_change_policies set cancellation_refund_bps=10000 where property_id="+q(x.p)),/42501/);
+});
+test('R02 request is durable, idempotent and cannot cancel or send a refund',async()=>{
+ const x=await seed(),id=randomUUID();assert.equal(await request(x,{id}),id);assert.equal(await request(x,{id}),id);
+ await fail(request(x,{id,reason:'Different guest instructions'}),/23505/);
+ await fail(request(x),/23505/);
+ assert.equal(await row(x,'status'),'confirmed');
+ assert.equal(await req(x,id,"status||':'||refund_estimate_minor||':'||financial_review_required"),'pending:120000:true');
+ assert.equal(await run("select count(*) from public.payment_transactions where property_id="+q(x.p)),'0');
+});
+test('R03 guest and cross-property users cannot read, request or decide; front desk cannot approve',async()=>{
+ const x=await seed(),id=await request(x);
+ await fail(request(x,{actor:x.other}),/42501/);await fail(decide(x,id,true,x.other),/42501/);await fail(decide(x,id,true,x.desk),/42501/);
+ assert.equal(await user(x.other,"select count(*) from public.reservation_change_requests where property_id="+q(x.p)),'0');
+ assert.equal(await user(x.desk,"select count(*) from public.reservation_change_requests where property_id="+q(x.p)),'1');
+ assert.equal(await row(x,'status'),'confirmed');
+ assert.equal(await run("select has_table_privilege('authenticated','public.reservation_change_requests','UPDATE')"),'f');
+ assert.equal(await run("select has_function_privilege('anon','public.hotel_decide_reservation_change(uuid,uuid,boolean,text)','EXECUTE')"),'f');
+});
+test('R04 legacy cancellation RPCs and premature no-show cannot bypass approval',async()=>{
+ const x=await seed();
+ await fail(user(x.desk,"select public.hotel_close_reservation("+q(x.p)+","+q(x.res)+",'cancelled','Caller tries direct closure')"),/42501/);
+ await fail(user(x.owner,"select public.change_reservation_status("+q(x.p)+","+q(x.res)+",'cancelled')"),/42501/);
+ await fail(user(x.desk,"select public.change_reservation_status("+q(x.p)+","+q(x.res)+",'no_show')"),/42501/);
+ await fail(request(x,{kind:'no_show'}),/22023/);
+ assert.equal(await row(x,'status'),'confirmed');
+});
+test('R05 approval atomically cancels and retains original folio; duplicate decision has one effect',async()=>{
+ const x=await seed(),id=await request(x);
+ assert.equal(await decide(x,id),'executed');assert.equal(await decide(x,id),'executed');
+ await fail(decide(x,id,false),/23505/);
+ assert.equal(await row(x,'status'),'cancelled');
+ assert.equal(await req(x,id,"status||':'||decision||':'||financial_review_required"),'executed:approve:true');
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='reservation.change_decided'"),'1');
+ assert.equal(await run("select count(*) from public.folio_entries where property_id="+q(x.p)+" and kind='room_charge'"),'1');
+ assert.equal(await run("select count(*) from public.folio_entries where property_id="+q(x.p)+" and kind='refund'"),'0');
+});
+test('R06 decline and expiration preserve the original stay',async()=>{
+ const a=await seed(),id=await request(a);assert.equal(await decide(a,id,false),'declined');assert.equal(await row(a,'status'),'confirmed');
+ const b=await seed(),expired=await request(b);
+ await run("update public.reservation_change_requests set created_at=now()-interval '3 minutes',expires_at=now()-interval '1 minute' where id="+q(expired));
+ assert.equal(await decide(b,expired),'expired');assert.equal(await row(b,'status'),'confirmed');
+});
+test('R07 legacy booking without policy never receives a retroactively published policy',async()=>{
+ const x=await seed({policy:false});await publish(x);await fail(request(x),/No original policy snapshot/);assert.equal(await row(x,'status'),'confirmed');
+});
+test('R08 equal-price reschedule moves the same reservation and folio atomically',async()=>{
+ const x=await seed(),id=await request(x,{kind:'reschedule',start:'current_date+15',end:'current_date+17'});
+ const original=await row(x,'check_in::text');
+ assert.equal(await decide(x,id),'executed');
+ assert.notEqual(await row(x,'check_in::text'),original);
+ assert.equal(await row(x,"status||':'||total_minor"),'confirmed:150000');
+ assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
+ assert.equal(await run("select count(*) from public.folios where reservation_id="+q(x.res)),'1');
+});
+test('R09 stale price, new price difference, unavailable replacement preserve original',async()=>{
+ for(const kind of ['stale','difference','unavailable']){
+  const x=await seed(),before=await row(x,"check_in::text||':'||check_out::text||':'||room_id::text");
+  const id=await request(x,{kind:'reschedule',start:'current_date+15',end:kind==='difference'?'current_date+18':'current_date+17'});
+  if(kind==='stale')await run("update public.room_types set nightly_rate_minor=80000 where id="+q(x.t));
+  if(kind==='unavailable')await user(x.desk,"select public.create_room_reservation("+[x.p,x.g,x.t].map(q).join(',')+",current_date+15,current_date+17,"+q(randomUUID())+")");
+  assert.equal(await decide(x,id),'review_required',kind);
+  assert.equal(await row(x,"check_in::text||':'||check_out::text||':'||room_id::text"),before,kind);
+  assert.equal(await row(x,'status'),'confirmed');
+ }
+});
+test('R10 competing approve and decline decisions admit one winner; no duplicate financial effects',async()=>{
+ const x=await seed(),id=await request(x);
+ const outcomes=await Promise.allSettled(Array.from({length:16},(_,i)=>decide(x,id,i%2===0)));
+ assert.ok(outcomes.some(x=>x.status==='fulfilled'));for(const e of outcomes.filter(x=>x.status==='rejected'))assert.match(String(e.reason.stderr||e.reason),/23505/);
+ const state=await req(x,id,'status');
+ assert.ok(['executed','declined'].includes(state));
+ assert.equal(await row(x,'status'),state==='executed'?'cancelled':'confirmed');
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='reservation.change_decided'"),'1');
+});
+test('R11 16 simultaneous different requests cannot create two active approval requests',async()=>{
+ const x=await seed();const results=await Promise.allSettled(Array.from({length:16},()=>request(x)));
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+ for(const e of results.filter(x=>x.status==='rejected'))assert.match(String(e.reason.stderr||e.reason),/23505/);
+ assert.equal(await row(x,'status'),'confirmed');
+ assert.equal(await run("select count(*) from public.reservation_change_requests where property_id="+q(x.p)+" and status='pending'"),'1');
+});
+test('R12 policy and request boundary validation rejects malformed state without mutation',async()=>{
+ const x=await seed();
+ for(const options of [{kind:'reschedule',start:'current_date+15',end:'current_date+15'},{kind:'reschedule',start:'current_date+15',end:'current_date+46'},{kind:'cancel',start:'current_date+15'},{reason:'short'},{kind:'wrong'}])await fail(request(x,options),/22023/);
+ assert.equal(await run("select count(*) from public.reservation_change_requests where property_id="+q(x.p)),'0');
+ assert.equal(await row(x,'status'),'confirmed');
+});
+test('R13 original snapshot deadline stays authoritative after policy revision',async()=>{
+ const x=await seed();assert.equal(await publish(x,1,x.owner,525600,1000),'2');
+ const id=await request(x);assert.equal(await req(x,id,"policy_version||':'||refund_estimate_minor"),'1:120000');
+ const second=await user(x.desk,"select public.create_room_reservation("+[x.p,x.g,x.t].map(q).join(',')+",current_date+20,current_date+22,"+q(randomUUID())+")");
+ await fail(request({...x,res:second}),/Outside the original reservation change window/);
+});
