@@ -21,7 +21,9 @@ class Element {
 }
 function dom(){
  const nodes=new Map();const get=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
- get('stay-change').elements={kind:new Element()};
+ const form=get('stay-change');
+ form.elements={kind:new Element()};form.elements.kind.value='reschedule';form.reportValidity=()=>true;form.reset=()=>{};
+ form.querySelector=()=>get('stay-change-submit');
  return {get,document:{getElementById:get,createElement:()=>new Element()}};
 }
 const tick=()=>new Promise(r=>setImmediate(r));
@@ -31,16 +33,23 @@ const entry=(kind,amountMinor)=>({kind,amountMinor,postedAt:date});
 const stay={status:'confirmed',checkIn:'2027-03-10',checkOut:'2027-03-11'};
 async function guest(){
  const d=dom(),calls=[];let next=()=>response({currency:'NGN',entries:[],hasMore:false});
+ const quote=(checkIn,checkOut)=>response({currency:'NGN',originalTotalMinor:150000,replacementTotalMinor:450000,differenceMinor:300000,nightlyRateMinor:150000,nights:3,checkIn,checkOut,availability:'subject_to_hotel_approval'});
  const fetch=async(url,options)=>{
   assert.equal(url,'/api/guest-stay');assert.equal(options.method,'POST');assert.equal(options.cache,'no-store');
   const body=JSON.parse(options.body);calls.push(body);
   assert.equal(body.checkoutAttemptId,'synthetic-attempt');
-  assert.ok(Object.keys(body).every(k=>['checkoutAttemptId','view'].includes(k)),'No guest mutations');
-  return body.view==='folio'?next():response(stay);
+  assert.ok(Object.keys(body).every(k=>['checkoutAttemptId','view','quote','change'].includes(k)),'Only declared guest requests are sent');
+  if(body.view==='folio')return next();
+  if(body.view==='quote')return quote(body.quote.checkIn,body.quote.checkOut);
+  if(body.change)return response({recorded:true});
+  return response(stay);
  };
- vm.runInNewContext(source('guest-stay.js'),{document:d.document,sessionStorage:{getItem:k=>k==='hotel-os.room-checkout-attempt.v1'?'synthetic-attempt':null},fetch,AbortSignal,Intl,Date,BigInt},{filename:'guest-stay.js'});
+ const fixtureFormData=class{get(key){return ({kind:d.get('stay-change').elements.kind.value,reason:'Guest travel needs changed.',checkIn:d.get('stay-new-in').value,checkOut:d.get('stay-new-out').value})[key]??null;}};
+ vm.runInNewContext(source('guest-stay.js'),{document:d.document,sessionStorage:{getItem:k=>k==='hotel-os.room-checkout-attempt.v1'?'synthetic-attempt':null},fetch,AbortSignal,Intl,Date,BigInt,FormData:fixtureFormData,crypto:{randomUUID:()=> '55555555-5555-4555-8555-555555555555'}},{filename:'guest-stay.js'});
  await tick();assert.equal(d.get('stay-folio').hidden,false);
- return {...d,calls,set:fn=>{next=fn;},click:()=>d.get('stay-folio-button').listeners.click(),refresh:()=>d.get('stay-refresh').listeners.click(),status:()=>d.get('stay-folio-status').textContent,entries:()=>d.get('stay-folio-entries').children};
+ return {...d,calls,set:fn=>{next=fn;},click:()=>d.get('stay-folio-button').listeners.click(),refresh:()=>d.get('stay-refresh').listeners.click(),
+  quote:()=>d.get('stay-price-quote-button').listeners.click(),accept:()=>{d.get('stay-price-consent-check').checked=true;d.get('stay-price-consent-check').listeners.change();},
+  sendChange:()=>d.get('stay-change').listeners.submit({preventDefault(){}}),status:()=>d.get('stay-folio-status').textContent,entries:()=>d.get('stay-folio-entries').children};
 }
 const historical=(records,summary={reconciledCount:0,reconciledMinor:0,attentionCount:0})=>({records,summary,currency:'NGN',summaryBasis:'historical_gross_ledger_match',generatedAt:date,coverage:{truncated:false}});
 const record=(reference,status,reconciliation,amountMinor=12345,paidAt=null)=>({reference,kind:'room',status,reconciliation,amountMinor,paidAt,createdAt:date,currency:'NGN'});
@@ -59,6 +68,19 @@ const auditClick=row=>row.children[4].children.at(-2).listeners.click();
 
 test('F4-01: absent folio/empty posted history never implies zero balance',async()=>{
  const g=await guest();await g.click();assert.equal(g.entries().length,0);assert.match(g.status(),/Balance unavailable/);assert.match(g.status(),/not a complete statement/);assert.equal(g.get('stay-folio-button').disabled,false);
+});
+test('My Stay requires a current-date quote and explicit consent before a hotel review request',async()=>{
+ const g=await guest(),submit=g.get('stay-change-submit'),checkIn=g.get('stay-new-in'),checkOut=g.get('stay-new-out');
+ assert.equal(submit.disabled,true);
+ checkIn.value='2027-03-15';checkOut.value='2027-03-18';
+ g.get('stay-new-in').listeners.input();
+ await g.quote();assert.equal(g.get('stay-price-consent').hidden,false);assert.equal(submit.disabled,true);
+ assert.match(g.get('stay-price-quote-summary').textContent,/estimated replacement room total/i);
+ assert.match(g.get('stay-price-quote-summary').textContent,/increase of/);
+ g.accept();assert.equal(submit.disabled,false);
+ await g.sendChange();
+ assert.equal(g.calls.find(call=>call.change)?.change.consentedTotalMinor,450000);
+ assert.match(g.get('stay-change-message').textContent,/original stay remains in place/i);
 });
 test('My Stay revokes transferred access before removing the local code and reloading',async()=>{
  const d=dom(),calls=[],removed=[],code='stay2.'+'A'.repeat(43)+'.1796472900000';let reloads=0;

@@ -96,7 +96,15 @@ function requestRow(record,ctx,root){
   e('p','Original policy v'+record.policy_version+' · Decision deadline '+timeLabel(record.expires_at),'approval-details'),
   e('p',record.reason,'approval-details'));
  if(record.requested_by===null)card.append(e('p','Requested by guest from verified checkout','approval-details'));
- if(record.kind==='reschedule')card.append(e('p','Proposed '+record.replacement_check_in+' → '+record.replacement_check_out+' · Quoted total '+money(record.replacement_total_minor)+'. Price differences require separate financial review.','approval-details'));
+ if(record.kind==='reschedule'){
+  card.append(e('p','Proposed '+record.replacement_check_in+' → '+record.replacement_check_out+' · Quoted total '+money(record.replacement_total_minor)+'. Price differences require separate financial review.','approval-details'));
+  if(record.requested_by===null){
+   const consented=Number.isSafeInteger(record.guest_consented_replacement_total_minor)&&
+    record.guest_consented_replacement_total_minor===record.replacement_total_minor&&
+    typeof record.guest_price_consented_at==='string'&&Number.isFinite(Date.parse(record.guest_price_consented_at));
+   card.append(e('p',consented?'Guest accepted this exact quoted total on '+timeLabel(record.guest_price_consented_at)+'. Hotel approval and availability checks still apply.':'Guest price consent is missing or does not match this quote. This request cannot be applied.',consented?'approval-details':'helper'));
+  }
+ }
  if(record.kind==='cancel')card.append(e('p','Booked-price refund estimate '+money(record.refund_estimate_minor)+'; not a refund authorization.','approval-details'));
  if(record.financial_review_required)card.append(e('p','Financial review required. No money is moved by a reservation decision.','helper'));
  if(record.outcome_reason)card.append(e('p',record.outcome_reason,'approval-details'));

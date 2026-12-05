@@ -56,7 +56,7 @@ The latest increments add owner-only pending-invitation review and withdrawal, c
 
 The restaurant handoff is published as `61bd19bb4518ce6d1bfea5dae058be55f875f7d5`; the folio/reconciliation display accuracy update is published as `967cd96b4b55789bfe88f2b95d3e7e4a9483a070`; inventory cycle-count review is published as `ef45b1b088cf3cf3c88b83bdcea8fc7dadd0f5ce`, with hosted CI run `47537579269` passing both jobs. Manager audit review, owner staff access, invitation withdrawal, and My Stay review guidance are published and verified through CI. Preserve the existing branch work. Never reset, clean, stash, overwrite or force push. Review and stage intended files explicitly, retest, compare the remote tree with the tested commit and inspect CI before claiming verification.
 
-Exclude `.env*`, credentials, guest/payment data, `node_modules`, local logs, and the design archive. `node_modules/` is ignored. No repository-local `.env` or other obvious credential file was present at inspection. Secret scanning is a review aid, not proof that every secret is absent; inspect all staged files before commit. Fake keys and identities inside tests are fixtures, not credentials.
+Exclude `.env*`, credentials, guest/payment data, `node_modules`, local logs, and the offline design archive. The 260-screen CSV and original Brilliant board URLs below are the online design references. The ZIP is not currently hosted in this repository. `node_modules/` is ignored. No repository-local `.env` or other obvious credential file was present at inspection. Secret scanning is a review aid, not proof that every secret is absent; inspect all staged files before commit. Fake keys and identities inside tests are fixtures, not credentials.
 
 ## System outline and decisions
 
@@ -90,7 +90,7 @@ The canonical CSV is [DESIGN_SCREEN_ROUTE_MAP.csv](DESIGN_SCREEN_ROUTE_MAP.csv):
 | Guest Services, Billing and Recovery | 60 | https://brilliant.design/playground?seed=cg-321p65cs1jhx8zfjwwe1 |
 | Reservation Approvals and Payment Control | 41 | https://brilliant.design/playground?seed=cg-k3jl0n1l26qaa7reylr2 |
 
-Total: **260** design frames. This does not mean 260 implemented routes: many are responsive/theme variants or states mapped to shared pages; the CSV lists the appropriate related source files per screen. The separate archive has portable board previews and asset checksums. Staff and departmental operations designs had no verified separate source board in the design handoff.
+Total: **260** design frames. This does not mean 260 implemented routes: many are responsive/theme variants or states mapped to shared pages; the CSV lists the appropriate related source files per screen. The Brilliant board URLs above and this CSV are the online design references. Staff and departmental operations designs had no verified separate source board in the design handoff.
 
 ## Feature state and remaining acceptance
 
@@ -100,7 +100,7 @@ Use the coverage CSV for each screen's finer status; do not mark design presence
 
 Implemented locally in the current tree, with unit/API/SQL coverage varying by flow: guest enquiry and service intake, reference/token-gated status tracking, feedback/follow-up intake, verified My Stay lookup and 15-minute read-only cross-device access, guest cancellation/rescheduling requests that wait for hotel approval, scoped folio reads, receipts/payment status, and selected error/retry/recovery behavior. The My Stay request flow was checked in a synthetic browser fixture; the visible pending status retains the original booking dates. Reservation approval and replacement availability have isolated PostgreSQL concurrency tests. Still needed: authenticated hotel-user acceptance, isolated payment-provider acceptance and visual/accessibility review across all mapped screens. Confirm identity proofing, code expiry/replay/rate limits, revocation, privacy/retention/deletion/export policy and account lifecycle against approved hotel policy. The 15-minute access code is read-only and is not an authenticated guest account or permission to mutate a stay.
 
-Still open: a complete durable guest account/profile lifecycle; policy-approved consent and privacy controls; richer guest recovery and notifications; guest-visible pricing/consent handling for replacement stays whose price changes; integrated folio with all room/dining/service charges and payments; folio checkout, tax/adjustment rules, statements and correction workflows. Do not let guests bypass staff approval. The route map distinguishes these gaps from the already implemented, staff-approved request flow.
+Still open: a complete durable guest account/profile lifecycle; policy-approved consent and privacy controls; richer guest recovery and notifications; integrated folio with all room/dining/service charges and payments; folio checkout, tax/adjustment rules, statements and correction workflows. Guest reschedule price quotes and exact-amount consent are implemented in this pending change; hosted regression and migration checks must pass before treating the behavior as verified. Do not let guests bypass staff approval. The route map distinguishes these gaps from the already implemented, staff-approved request flow.
 
 ### Hotel departments and handoffs
 
@@ -116,7 +116,7 @@ The source design set includes 390 px mobile, 834 px tablet and 1440 px desktop 
 
 ## Next safe engineering sequence
 
-1. Inspect and preserve all uncommitted changes; review the full production diff and all new migration SQL. Run tests and typecheck on the final intended tree.
+1. Inspect and preserve all uncommitted changes; review the full production diff and all new migration SQL. Run tests and typecheck through GitHub Actions; do not start a local Supabase or PostgreSQL test database.
 2. Commit legitimate source, migrations, tests, README, handoff and 260-row mapping only; stage files explicitly. Verify staged diff and secret scan.
 3. Push to `chatgpt/guest-experience-20261204` without force. Wait for and inspect isolated-regression CI, especially complete migration and PostgreSQL concurrency jobs; fix failures and push a new commit.
 4. Continue the highest-risk gaps: guest-initiated approval UX and account/privacy policy; integration of folio and departmental handoffs; sandbox payment/refund/reconciliation acceptance; accessibility and responsive/theme/role acceptance.

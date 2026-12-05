@@ -72,8 +72,8 @@ test('payment references, unverified stays, and differently scoped records grant
  assert.equal(crossOrigin.calls.length,0);
 });
 
-test('guest change submits only to the pending approval RPC and status excludes staff notes',async()=>{
- const change={requestId:'55555555-5555-4555-8555-555555555555',kind:'reschedule',reason:'Fixture travel change.',checkIn:'2027-03-15',checkOut:'2027-03-18'};
+test('guest change submits only to the pending approval RPC with exact price consent and status excludes staff notes',async()=>{
+ const change={requestId:'55555555-5555-4555-8555-555555555555',kind:'reschedule',reason:'Fixture travel change.',checkIn:'2027-03-15',checkOut:'2027-03-18',consentedTotalMinor:450000};
  const result=await lookup({body:{checkoutAttemptId:attempt,change},rpcResult:change.requestId});
  assert.deepEqual(result.result,{recorded:true});
  assert.equal(result.calls.length,2);
@@ -81,7 +81,8 @@ test('guest change submits only to the pending approval RPC and status excludes 
  assert.match(url.pathname,/hotel_request_guest_reservation_change$/);
  assert.deepEqual(JSON.parse(options.body),{
   p_property:property,p_reference:reference,p_request_key:change.requestId,p_kind:change.kind,
-  p_reason:change.reason,p_replacement_check_in:change.checkIn,p_replacement_check_out:change.checkOut
+  p_reason:change.reason,p_replacement_check_in:change.checkIn,p_replacement_check_out:change.checkOut,
+  p_consented_replacement_total_minor:change.consentedTotalMinor
  });
  const invalid=await lookup({body:{checkoutAttemptId:attempt,change:{...change,kind:'refund'}}});
  assert.equal(invalid.code,422);
@@ -89,6 +90,29 @@ test('guest change submits only to the pending approval RPC and status excludes 
  const status=await lookup({changeRows:[{kind:'reschedule',status:'pending',decision_note:'Private staff note'}]});
  assert.deepEqual(status.result.changeStatus,{kind:'reschedule',status:'pending'});
  assert.equal(status.calls[2].url.searchParams.get('requested_by'),'is.null');
+});
+test('guest reschedule requires an explicit positive total; cancellation carries no price consent',async()=>{
+ const change={requestId:'55555555-5555-4555-8555-555555555555',kind:'reschedule',reason:'Fixture travel change.',checkIn:'2027-03-15',checkOut:'2027-03-18'};
+ for(const consentedTotalMinor of [undefined,null,0,1.5,'450000']){
+  const invalid=await lookup({body:{checkoutAttemptId:attempt,change:{...change,consentedTotalMinor}}});
+  assert.equal(invalid.code,422);assert.equal(invalid.calls.length,0);
+ }
+ const cancel={requestId:change.requestId,kind:'cancel',reason:change.reason,checkIn:null,checkOut:null,consentedTotalMinor:null};
+ const result=await lookup({body:{checkoutAttemptId:attempt,change:cancel},rpcResult:cancel.requestId});
+ assert.equal(result.code,200);
+ assert.equal(JSON.parse(result.calls[1].options.body).p_consented_replacement_total_minor,null);
+});
+test('guest quote uses verified checkout, fixed dates and a sanitized server quote',async()=>{
+ const quote={currency:'NGN',originalTotalMinor:150000,replacementTotalMinor:450000,differenceMinor:300000,nightlyRateMinor:150000,nights:3};
+ const result=await lookup({body:{checkoutAttemptId:attempt,view:'quote',quote:{checkIn:'2027-03-15',checkOut:'2027-03-18'}},rpcResult:quote});
+ assert.equal(result.code,200);
+ assert.deepEqual(result.result,{...quote,checkIn:'2027-03-15',checkOut:'2027-03-18',availability:'subject_to_hotel_approval'});
+ assert.match(result.calls[2].url.pathname,/hotel_quote_guest_reschedule$/);
+ assert.deepEqual(JSON.parse(result.calls[2].options.body),{p_property:property,p_reference:reference,p_replacement_check_in:'2027-03-15',p_replacement_check_out:'2027-03-18'});
+ const invalid=await lookup({body:{checkoutAttemptId:attempt,view:'quote',quote:{checkIn:'2027-03-18',checkOut:'2027-03-15'}}});
+ assert.equal(invalid.code,422);assert.equal(invalid.calls.length,0);
+ const transferred=await lookup({body:{transferCode:'stay2.'+'A'.repeat(43)+'.1796472900000',view:'quote',quote:{checkIn:'2027-03-15',checkOut:'2027-03-18'}},transferResults:{validate:reference}});
+ assert.equal(transferred.code,403);
 });
 test('My Stay keeps approval status and original-stay reassurance visible outside the hidden request form',()=>{
  const ui=readFileSync(resolve(root,'guest-stay.js'),'utf8');

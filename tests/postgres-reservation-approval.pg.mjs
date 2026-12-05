@@ -325,3 +325,37 @@ test('Owner can withdraw a pending invitation and a withdrawn email cannot claim
  assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='staff.invitation_revoked'"),'1');
  assert.equal(await run("select has_function_privilege('anon','public.hotel_revoke_staff_invite(uuid,uuid)','EXECUTE')"),'f');
 });
+
+test('Guest reschedule quote is server-priced, exact guest consent is required, and hotel approval still preserves the original on price change',async()=>{
+ const x=await seed(),reference=await verifiedSession(x),requestId=randomUUID();
+ await fail(run("set role service_role; select public.hotel_quote_guest_reschedule("+
+  [randomUUID(),reference].map(q).join(',')+",current_date+15,current_date+18)"),/42501/);
+ const quote=await run("set role service_role; select public.hotel_quote_guest_reschedule("+
+  [x.p,reference].map(q).join(',')+",current_date+15,current_date+18)");
+ const parsed=JSON.parse(quote);
+ assert.deepEqual(parsed,{currency:'NGN',originalTotalMinor:150000,replacementTotalMinor:225000,differenceMinor:75000,nightlyRateMinor:75000,nights:3});
+ const rpc=(consent)=>run("set role service_role; select public.hotel_request_guest_reservation_change("+
+  [x.p,reference,requestId,'reschedule',note].map(q).join(',')+",current_date+15,current_date+18,"+(consent===null?'null':consent)+")");
+ await fail(rpc(null),/22023/);
+ await fail(rpc(225001),/40001/);
+ assert.equal(await run("select count(*) from public.reservation_change_requests where property_id="+q(x.p)+" and id="+q(requestId)),'0','failed price consent rolls back request creation');
+ assert.equal(await rpc(225000),requestId);
+ assert.equal(await req(x,requestId,"status||':'||guest_consented_replacement_total_minor||':'||(guest_price_consented_at is not null)"),'pending:225000:true');
+ assert.equal(await decide(x,requestId),'review_required','price change still needs separate hotel/financial review');
+ const original=`'confirmed:'||(current_date+10)::text||':'||(current_date+12)::text||':150000'`;
+ assert.equal(await row(x,"status||':'||check_in::text||':'||check_out::text||':'||total_minor"),await run('select '+original),'hotel review leaves original reservation unchanged');
+ assert.equal(await run("select to_regprocedure('public.hotel_request_guest_reservation_change(uuid,text,uuid,text,text,date,date)') is null"),'t','the old no-consent RPC signature is removed');
+ assert.equal(await run("select has_function_privilege('anon','public.hotel_quote_guest_reschedule(uuid,text,date,date)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('authenticated','public.hotel_quote_guest_reschedule(uuid,text,date,date)','EXECUTE')"),'f');
+});
+
+test('Legacy guest date changes without stored price consent cannot be applied by later approval',async()=>{
+ const x=await seed(),reference=await verifiedSession(x),requestId=randomUUID();
+ const request=await run("set role service_role; select public.hotel_request_guest_reservation_change("+
+  [x.p,reference,requestId,'reschedule',note].map(q).join(',')+",current_date+15,current_date+17,150000)");
+ assert.equal(request,requestId);
+ await run("update public.reservation_change_requests set guest_consented_replacement_total_minor=null,guest_price_consented_at=null where property_id="+q(x.p)+" and id="+q(requestId));
+ assert.equal(await decide(x,requestId),'review_required');
+ assert.equal(await row(x,"status||':'||total_minor"),'confirmed:150000');
+ assert.equal(await req(x,requestId,'outcome_reason'),'Guest price consent is missing or does not match the quoted amount');
+});

@@ -5,6 +5,10 @@
  const retry=document.getElementById('stay-refresh');
  const form=document.getElementById('stay-change'),changeStatus=document.getElementById('stay-change-status');
  const replacement=document.getElementById('stay-replacement'),message=document.getElementById('stay-change-message');
+ const replacementCheckIn=document.getElementById('stay-new-in'),replacementCheckOut=document.getElementById('stay-new-out');
+ const quoteButton=document.getElementById('stay-price-quote-button'),quoteStatus=document.getElementById('stay-price-quote-status');
+ const quoteConsent=document.getElementById('stay-price-consent'),quoteConsentCheck=document.getElementById('stay-price-consent-check');
+ const quoteSummary=document.getElementById('stay-price-quote-summary');
  const handoff=document.getElementById('stay-handoff'),handoffButton=document.getElementById('stay-handoff-button');
  const handoffStatus=document.getElementById('stay-handoff-status');
  let handoffCategory=null,handoffKey=null;
@@ -14,10 +18,49 @@
   payment:'Payment',refund:'Refund',reversal:'Reversal'};
  let folioRequest=0;
  const submit=form.querySelector('button[type="submit"]');
+ let activeQuote=null,quoteSequence=0;
+ const clearQuote=()=>{
+  activeQuote=null;quoteConsent.hidden=true;quoteConsentCheck.checked=false;quoteSummary.textContent='';quoteStatus.textContent='';
+  quoteSequence++;syncSubmit();
+ };
+ const sameQuoteDates=()=>activeQuote&&activeQuote.checkIn===replacementCheckIn.value&&activeQuote.checkOut===replacementCheckOut.value;
+ function syncSubmit(){submit.disabled=form.elements.kind.value==='reschedule'&&!(sameQuoteDates()&&quoteConsentCheck.checked);}
  const changeLabels={pending:'Awaiting hotel approval',executing:'Approved and being processed',executed:'Completed by the hotel',
   declined:'Declined by the hotel',expired:'Response window elapsed',review_required:'Hotel review required'};
- const showDates=()=>{replacement.hidden=form.elements.kind.value==='cancel';replacement.disabled=replacement.hidden;};
+ const showDates=()=>{
+  replacement.hidden=form.elements.kind.value==='cancel';replacement.disabled=replacement.hidden;
+  document.getElementById('stay-price-quote').hidden=replacement.hidden;
+  clearQuote();
+ };
  form.elements.kind.addEventListener('change',showDates);
+ replacementCheckIn.addEventListener('input',clearQuote);
+ replacementCheckOut.addEventListener('input',clearQuote);
+ quoteConsentCheck.addEventListener('change',syncSubmit);
+ showDates();
+ const formatMoney=minor=>{
+  const amount=BigInt(minor),whole=amount/100n,cents=(amount<0n?-amount:amount)%100n;
+  return new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(whole)+'.'+String(cents).padStart(2,'0');
+ };
+ quoteButton.addEventListener('click',async()=>{
+  if(!attempt||!replacementCheckIn.value||!replacementCheckOut.value||quoteButton.disabled)return;
+  clearQuote();const sequence=quoteSequence;quoteButton.disabled=true;quoteStatus.textContent='Checking the current room-price estimate…';
+  try{
+   const response=await send({view:'quote',quote:{checkIn:replacementCheckIn.value,checkOut:replacementCheckOut.value}});
+   const data=await response.json();
+   if(!response.ok||data.currency!=='NGN'||data.checkIn!==replacementCheckIn.value||data.checkOut!==replacementCheckOut.value||
+      !Number.isSafeInteger(data.originalTotalMinor)||!Number.isSafeInteger(data.replacementTotalMinor)||
+      !Number.isSafeInteger(data.differenceMinor)||!Number.isSafeInteger(data.nightlyRateMinor)||!Number.isInteger(data.nights)||
+      data.nights<1||data.nights>30||data.replacementTotalMinor!==data.nightlyRateMinor*data.nights||
+      data.differenceMinor!==data.replacementTotalMinor-data.originalTotalMinor||data.availability!=='subject_to_hotel_approval')
+    throw Error(data.error||'Could not estimate the replacement room price. Please try again.');
+   if(sequence!==quoteSequence)return;
+   activeQuote=data;quoteConsent.hidden=false;
+   const delta=data.differenceMinor,comparison=delta>0?'increase of '+formatMoney(delta):delta<0?'decrease of '+formatMoney(-delta):'no price change';
+   quoteSummary.textContent='Current booked total: '+formatMoney(data.originalTotalMinor)+'. Estimated replacement room total: '+formatMoney(data.replacementTotalMinor)+' ('+comparison+'). The hotel must confirm availability and approve the request.';
+   quoteStatus.textContent='Estimate checked. Accept the amount to send the request.';
+  }catch(error){if(sequence===quoteSequence)quoteStatus.textContent=error.message||'Could not estimate the replacement room price. Please try again.';}
+  finally{quoteButton.disabled=false;syncSubmit();}
+ });
  let submittedFingerprint=null,requestId=null;
  const labels={confirmed:'Confirmed',checked_in:'Checked in',checked_out:'Checked out',cancelled:'Cancelled',no_show:'Marked as no-show'};
  const transferForm=document.getElementById('stay-transfer-open'),transferInput=document.getElementById('stay-transfer-input');
@@ -136,7 +179,8 @@
   if(!attempt||submit.disabled||!form.reportValidity())return;
   const fields=new FormData(form);
   const change={kind:fields.get('kind'),reason:fields.get('reason').trim(),
-   checkIn:fields.get('checkIn')||null,checkOut:fields.get('checkOut')||null};
+   checkIn:fields.get('checkIn')||null,checkOut:fields.get('checkOut')||null,
+   consentedTotalMinor:fields.get('kind')==='reschedule'&&sameQuoteDates()&&quoteConsentCheck.checked?activeQuote.replacementTotalMinor:null};
   const fingerprint=JSON.stringify(change);
   if(fingerprint!==submittedFingerprint){submittedFingerprint=fingerprint;requestId=crypto.randomUUID();}
   submit.disabled=true;retry.disabled=true;
@@ -149,7 +193,7 @@
    form.reset();showDates();
    await load();
   }catch(error){message.textContent=error.message||'Could not confirm receipt. Please retry.';}
-  finally{submit.disabled=false;retry.disabled=false;}
+  finally{syncSubmit();retry.disabled=false;}
  });
  async function load(){
   retry.hidden=false;

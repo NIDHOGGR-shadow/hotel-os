@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/hotel.css">
   <script src="/appearance-init.js"></script>
   <link rel="stylesheet" href="/site-shell.css?v=stay-visibility-20261205">
-  <script src="/guest-stay.js?v=stay-transfer-revocation-20261206" defer></script>
+  <script src="/guest-stay.js?v=stay-price-consent-20261206" defer></script>
 </head>
 <body>
   <header class="masthead"><div class="wrap nav"><a class="brand" href="/">Hotel<span>.</span></a></div></header>
@@ -75,6 +75,16 @@
             <div class="field"><label for="stay-new-in">Check-in</label><input id="stay-new-in" name="checkIn" type="date" required></div>
             <div class="field"><label for="stay-new-out">Check-out</label><input id="stay-new-out" name="checkOut" type="date" required></div>
           </fieldset>
+          <section id="stay-price-quote" aria-labelledby="stay-price-title">
+            <h4 id="stay-price-title">Replacement room-price estimate</h4>
+            <p>Check the current room-price estimate before requesting new dates. Availability and final approval remain with the hotel.</p>
+            <button id="stay-price-quote-button" type="button" class="button outline">Show estimate</button>
+            <p id="stay-price-quote-status" role="status" aria-live="polite"></p>
+            <div id="stay-price-consent" hidden>
+              <p id="stay-price-quote-summary"></p>
+              <label for="stay-price-consent-check"><input id="stay-price-consent-check" type="checkbox"> I understand and accept this estimated replacement room total. The hotel must still approve the request.</label>
+            </div>
+          </section>
           <div class="field"><label for="stay-change-reason">Reason for the request</label><textarea id="stay-change-reason" name="reason" required minlength="10" maxlength="1000" rows="4"></textarea></div>
           <button type="submit" class="button">Send request for review</button>
           <p id="stay-change-message" role="status" aria-live="polite"></p>

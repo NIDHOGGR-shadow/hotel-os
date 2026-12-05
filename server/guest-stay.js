@@ -9,13 +9,18 @@ const validDate=value=>typeof value==='string'&&DATE.test(value)&&
  new Date(value+'T00:00:00Z').toJSON()?.slice(0,10)===value;
 function readChange(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||
-    Object.keys(input).some(key=>!['requestId','kind','reason','checkIn','checkOut'].includes(key)))return null;
- const {requestId,kind,checkIn,checkOut}=input,reason=typeof input.reason==='string'?input.reason.trim():'';
+    Object.keys(input).some(key=>!['requestId','kind','reason','checkIn','checkOut','consentedTotalMinor'].includes(key)))return null;
+ const {requestId,kind,checkIn,checkOut,consentedTotalMinor}=input,reason=typeof input.reason==='string'?input.reason.trim():'';
  if(!UUID.test(requestId||'')||!['cancel','reschedule'].includes(kind)||reason.length<10||reason.length>1000)return null;
- if(kind==='cancel')return checkIn==null&&checkOut==null?{requestId,kind,reason,checkIn:null,checkOut:null}:null;
+ if(kind==='cancel')return checkIn==null&&checkOut==null&&consentedTotalMinor==null?{requestId,kind,reason,checkIn:null,checkOut:null,consentedTotalMinor:null}:null;
  if(!validDate(checkIn)||!validDate(checkOut)||checkOut<=checkIn||
-    Date.parse(checkOut)-Date.parse(checkIn)>30*86400000)return null;
- return {requestId,kind,reason,checkIn,checkOut};
+    Date.parse(checkOut)-Date.parse(checkIn)>30*86400000||!Number.isSafeInteger(consentedTotalMinor)||consentedTotalMinor<=0)return null;
+ return {requestId,kind,reason,checkIn,checkOut,consentedTotalMinor};
+}
+function readQuote(input){
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(key=>!['checkIn','checkOut'].includes(key)))return null;
+ const {checkIn,checkOut}=input;
+ return validDate(checkIn)&&validDate(checkOut)&&checkOut>checkIn&&Date.parse(checkOut)-Date.parse(checkIn)<=30*86400000?{checkIn,checkOut}:null;
 }
 const FOLIO_KINDS=new Set(['room_charge','restaurant_charge','adjustment','payment','refund','reversal']);
 const FOLIO_LIMIT=50;
@@ -56,7 +61,7 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
  }
  const property=env.HOTEL_PROPERTY_ID?.toLowerCase(),admin=supabaseAdminConfig(env);
  if(!UUID.test(property||'')||!admin)return reply(503,{error:'Stay access is temporarily unavailable.'});
- if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['checkoutAttemptId','transferCode','change','view','handoff','revokeTransfer'].includes(key)))
+ if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['checkoutAttemptId','transferCode','change','view','handoff','revokeTransfer','quote'].includes(key)))
   return reply(422,{error:'Invalid stay request'});
  const transferred=body.transferCode!==undefined;
  if(transferred&&body.checkoutAttemptId!==undefined)return reply(422,{error:'Use one stay credential.'});
@@ -66,12 +71,15 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
  if(!transferred&&!reference)return reply(422,{error:'Invalid stay request'});
  if(body.revokeTransfer!==undefined&&body.revokeTransfer!==true)return reply(422,{error:'Invalid stay request'});
  const revoking=body.revokeTransfer===true;
- const wantsFolio=body.view==='folio',wantsTransfer=body.view==='transfer';
- if(transferred&&(body.change!==undefined||body.handoff!==undefined||wantsTransfer||wantsFolio&&!revoking))
+ const wantsFolio=body.view==='folio',wantsTransfer=body.view==='transfer',wantsQuote=body.view==='quote';
+ const quote=wantsQuote?readQuote(body.quote):null;
+ if(wantsQuote&&!quote)return reply(422,{error:'Choose valid replacement dates to see the room-price estimate.'});
+ if(body.quote!==undefined&&!wantsQuote)return reply(422,{error:'Invalid room-price estimate request.'});
+ if(transferred&&(body.change!==undefined||body.handoff!==undefined||wantsTransfer||wantsQuote||wantsFolio&&!revoking))
   return reply(403,{error:'Transferred access can view the stay only.'});
  if(revoking&&(!transferred||body.view!==undefined||body.change!==undefined||body.handoff!==undefined))
   return reply(422,{error:'Invalid access-code revocation request.'});
- if(body.view!==undefined&&((!wantsFolio&&!wantsTransfer)||body.change!==undefined))
+ if(body.view!==undefined&&((!wantsFolio&&!wantsTransfer&&!wantsQuote)||body.change!==undefined||body.handoff!==undefined))
   return reply(422,{error:'Invalid stay request'});
  const handoff=body.handoff;
  if(handoff!==undefined&&(!handoff||typeof handoff!=='object'||Array.isArray(handoff)
@@ -80,7 +88,7 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
    ||body.view!==undefined||body.change!==undefined))
   return reply(422,{error:'Invalid arrival or departure request.'});
  const change=body.change===undefined?null:readChange(body.change);
- if(body.change!==undefined&&!change)return reply(422,{error:'Check the request reason and any replacement dates.'});
+ if(body.change!==undefined&&!change)return reply(422,{error:'Check the request reason and dates, then review and accept the replacement total.'});
 
  const one=async(resource,filters)=>{
   const query=new URLSearchParams({...filters,property_id:'eq.'+property,limit:'2'});
@@ -127,7 +135,8 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
    const response=await request(admin.url+'/rest/v1/rpc/hotel_request_guest_reservation_change',{
     method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(15000),
     body:JSON.stringify({p_property:property,p_reference:reference,p_request_key:change.requestId,
-     p_kind:change.kind,p_reason:change.reason,p_replacement_check_in:change.checkIn,p_replacement_check_out:change.checkOut})
+     p_kind:change.kind,p_reason:change.reason,p_replacement_check_in:change.checkIn,p_replacement_check_out:change.checkOut,
+     p_consented_replacement_total_minor:change.consentedTotalMinor})
    });
    const result=await response.json().catch(()=>null);
    if(!response.ok){
@@ -145,6 +154,28 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
   if(!stay||stay.id!==checkout.reservation_id||stay.property_id!==property||
      !STATES.has(stay.status)||!DATE.test(stay.check_in)||!DATE.test(stay.check_out)||
      stay.check_out<=stay.check_in)return unavailable();
+  if(wantsQuote){
+   if(stay.status!=='confirmed')return reply(422,{error:'Only a confirmed stay can request different dates.'});
+   const response=await request(admin.url+'/rest/v1/rpc/hotel_quote_guest_reschedule',{
+    method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000),
+    body:JSON.stringify({p_property:property,p_reference:reference,p_replacement_check_in:quote.checkIn,p_replacement_check_out:quote.checkOut})
+   });
+   const value=await response.json().catch(()=>null);
+   if(!response.ok){
+    if(value?.code==='42501')return unavailable();
+    if(value?.code==='22023')return reply(422,{error:'Those dates cannot be quoted under the booking terms. Contact the hotel for help.'});
+    return reply(503,{error:'Could not estimate the replacement room price. Please retry.'});
+   }
+   if(!value||value.currency!=='NGN'||!Number.isSafeInteger(value.originalTotalMinor)||
+      !Number.isSafeInteger(value.replacementTotalMinor)||!Number.isSafeInteger(value.differenceMinor)||
+      !Number.isSafeInteger(value.nightlyRateMinor)||!Number.isInteger(value.nights)||
+      value.nights<1||value.nights>30||value.replacementTotalMinor!==value.nightlyRateMinor*value.nights||
+      value.differenceMinor!==value.replacementTotalMinor-value.originalTotalMinor)
+    return reply(503,{error:'Could not estimate the replacement room price. Please retry.'});
+   return reply(200,{currency:'NGN',originalTotalMinor:value.originalTotalMinor,replacementTotalMinor:value.replacementTotalMinor,
+    differenceMinor:value.differenceMinor,nightlyRateMinor:value.nightlyRateMinor,nights:value.nights,
+    checkIn:quote.checkIn,checkOut:quote.checkOut,availability:'subject_to_hotel_approval'});
+  }
   if(wantsTransfer){
    const expiresAt=now+TRANSFER_TTL;
    const token=randomBytes(32).toString('base64url');
