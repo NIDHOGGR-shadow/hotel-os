@@ -34,7 +34,7 @@ test('Production refuses Paystack test key before creating a room hold',async()=
 });
 test('Preview checkout still permits test-mode development with isolated data',async()=>{
  const res=response(),calls=[];
- await handlePaystackCheckout({method:'POST',body:input},res,{...base,VERCEL_ENV:'preview'},
+ await handlePaystackCheckout({method:'POST',body:input},res,{...base,VERCEL_ENV:'preview',HOTEL_PUBLIC_BASE_URL:'https://staging.example'},
   async(url,options)=>{
    calls.push(String(url));
    if(String(url).endsWith('/hotel_create_checkout'))

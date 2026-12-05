@@ -73,17 +73,20 @@ function checkoutAmount(value){
 }
 function paystackKey(env){return /^sk_(test|live)_[A-Za-z0-9]+$/.test(env.PAYSTACK_SECRET_KEY||'')?env.PAYSTACK_SECRET_KEY:null;}
 /** The callback is display-only: only verified server-side webhooks confirm reservations.
- * Keep the legacy Hotel OS URL until each hotel installs its own configured HTTPS origin.
+ * Keep the legacy production URL for compatibility, but never use it for non-production.
  * Never derive it from request Host/Origin headers or client checkout fields.
  */
 export function hotelPaymentCallback(env){
  const base=env.HOTEL_PUBLIC_BASE_URL;
- if(base===undefined||base==='')return 'https://hotel-os-livid.vercel.app/payment-callback.html';
+ if(base===undefined||base==='')return isNonProduction(env)?null:'https://hotel-os-livid.vercel.app/payment-callback.html';
  if(typeof base!=='string'||base!==base.trim())return null;
  try{
   const url=new URL(base);
   if(url.protocol!=='https:'||url.username||url.password||url.port||url.pathname!=='/'||url.search||url.hash||
      !/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/.test(url.hostname)||!url.hostname.includes('.'))return null;
+  const productionHost=String(env.VERCEL_PROJECT_PRODUCTION_URL||'').trim().toLowerCase().replace(/\.$/,'');
+  const callbackHost=url.hostname.toLowerCase().replace(/\.$/,'');
+  if(isNonProduction(env)&&(callbackHost==='hotel-os-livid.vercel.app'||callbackHost===productionHost))return null;
   return url.origin+'/payment-callback.html';
  }catch{return null;}
 }
@@ -166,6 +169,9 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
  if(!input)return reply(res,422,{error:'Please check your stay dates, room and contact details.'});
  const attempt=checkoutAttempt(body,db.property,(parsedDate(input.checkOut)-parsedDate(input.checkIn))/ISO_DAY);
  if(!attempt)return reply(res,422,{error:'Invalid checkout attempt or room quote.'});
+ // Real money must always use the durable, quoted attempt contract. Legacy
+ // callers may not create a fresh financial reference on a blind retry.
+ if(attempt.legacy&&key.startsWith('sk_live_'))return reply(res,422,{error:'Refresh the booking page and check availability again before paying.'});
  const ref=attempt.legacy?'hotel-'+randomUUID():attempt.reference;
  let allocated;
  try{

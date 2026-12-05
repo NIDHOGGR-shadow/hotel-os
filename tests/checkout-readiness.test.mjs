@@ -11,6 +11,7 @@ const base={
  HOTEL_PROPERTY_ID:property,
  HOTEL_PAYMENTS_ENABLED:'true',
  PAYSTACK_SECRET_KEY:'sk_test_samplevalidkey',
+ HOTEL_PUBLIC_BASE_URL:'https://staging.example',
  VERCEL_ENV:'preview'
 };
 function response(){
@@ -72,4 +73,27 @@ test('Guest booking page exposes the payment state before requesting contact det
  assert.match(js,/form\.elements\.namedItem\('checkIn'\)/);
  assert.doesNotMatch(js,/localStorage\.setItem/);
  execFileSync(process.execPath,['--check',new URL('../booking.js',import.meta.url).pathname]);
+});
+
+test('B04 preview and development fail closed without an explicit non-production callback',async()=>{
+ for(const VERCEL_ENV of ['preview','development']){
+  for(const HOTEL_PUBLIC_BASE_URL of [undefined,'','https://hotel-os-livid.vercel.app','https://hotel-os-livid.vercel.app.','https://production.example']){
+   const env={...base,VERCEL_ENV,HOTEL_PUBLIC_BASE_URL,VERCEL_PROJECT_PRODUCTION_URL:'production.example'};
+   assert.equal(await readiness(env),false);
+   const calls=[],res=response();
+   await handlePaystackCheckout({method:'POST',body:{}},res,env,async()=>{calls.push(1);throw Error('No external calls allowed');});
+   assert.equal(res.value().code,503);
+   assert.equal(calls.length,0);
+  }
+  assert.equal(await readiness({...base,VERCEL_ENV}),true);
+ }
+});
+test('B03 live room checkout rejects legacy requests before any hold or provider call',async()=>{
+ const env={...base,VERCEL_ENV:'production',PAYSTACK_SECRET_KEY:'sk_live_fixture',HOTEL_REAL_PROPERTY_VERIFIED:'true'};
+ const body={checkIn:'2030-11-13',checkOut:'2030-11-15',guests:1,roomTypeId:'00000000-0000-4000-8000-000000000002',guestName:'Synthetic Guest',guestEmail:'guest@example.invalid'};
+ const calls=[],res=response();
+ await handlePaystackCheckout({method:'POST',body},res,env,async()=>{calls.push(1);throw Error('No external calls allowed');},Date.parse('2030-11-12T12:00:00Z'));
+ assert.equal(res.value().code,422);
+ assert.equal(res.value().body.authorizationUrl,undefined);
+ assert.equal(calls.length,0);
 });
