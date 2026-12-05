@@ -11,7 +11,7 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
+type ParamType = 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'facility_action' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
@@ -45,6 +45,7 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   set_catalog_image:{fn:'hotel_set_catalog_image',fields:[['p_property','uuid'],['p_kind','catalog_kind'],['p_entity','uuid'],['p_path','image_path']]},
   daily_reconciliation:{fn:'hotel_daily_reconciliation',fields:[['p_property','uuid'],['p_day','date']]},
   update_enquiry:{fn:'hotel_update_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_status','enquiry_status'],['p_note','note'],['p_version','version']]},
+  fulfill_facility_appointment:{fn:'hotel_fulfill_facility_appointment',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_action','facility_action'],['p_note','note'],['p_version','version'],['p_request_key','uuid'],['p_proposed_date','date',true],['p_proposed_time','clock_time',true],['p_capacity_checked','boolean']]},
   assign_event_enquiry:{fn:'hotel_assign_event_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_assignee','uuid'],['p_version','version']]},
   assign_service_enquiry:{fn:'hotel_assign_service_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_assignee','uuid'],['p_version','version']]},
   assign_facility_enquiry:{fn:'hotel_assign_facility_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_assignee','uuid'],['p_version','version']]},
@@ -158,6 +159,7 @@ function check(type:ParamType,value:unknown):unknown {
   if(type==='inspection_outcome'&&!['passed','reclean','maintenance'].includes(s))throw new ApiError(422,'Invalid inspection result');
   if(type==='maintenance_status'&&!['in_progress','resolved'].includes(s))throw new ApiError(422,'Invalid maintenance status');
   if(type==='enquiry_status'&&!['open','in_progress','resolved','cancelled'].includes(s))throw new ApiError(422,'Invalid enquiry status');
+  if(type==='facility_action'&&!['start_review','propose','mark_unavailable','confirm','complete','cancel'].includes(s))throw new ApiError(422,'Invalid facility appointment action');
   if(type==='timezone'&&(s.length<2||s.length>80))throw new ApiError(422,'Invalid timezone');
   if(type==='role'&&!['manager','front_desk','restaurant','inventory','housekeeping','accountant'].includes(s))throw new ApiError(422,'Invalid role');
   if(type==='staff_role'&&!['manager','front_desk','concierge','facilities','restaurant','inventory','housekeeping','accountant'].includes(s))throw new ApiError(422,'Invalid staff role');

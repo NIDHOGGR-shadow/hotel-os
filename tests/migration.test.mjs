@@ -13,7 +13,7 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,49);
+  assert.equal(Object.keys(actions).length,50);
 });
 test('Pending staff invitations can only be listed or withdrawn by their property owner',()=>{
  assert.match(allMigrations,/add column revoked_at timestamptz/);

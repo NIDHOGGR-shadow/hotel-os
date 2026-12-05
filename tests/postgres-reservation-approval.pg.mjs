@@ -111,6 +111,46 @@ test('Facilities can receive and update only facility appointment requests witho
  assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
  assert.equal(await user(x.owner,"select public.hotel_invite_staff("+q(x.p)+",'facilities-fixture@example.invalid','facilities') is not null"),'t');
 });
+test('Facility appointment review is manual, idempotent, isolated and never reserves an unconfirmed time',async()=>{
+ const x=await seed(),facilities=randomUUID(),foreignFacilities=randomUUID(),restaurant=randomUUID(),otherProperty=randomUUID(),appointment=randomUUID();
+ await run("insert into auth.users(id) values "+[facilities,foreignFacilities,restaurant,otherProperty].map(q).map(id=>"("+id+")").join(',')+
+  "; insert into public.properties(id,name) values ("+q(otherProperty)+",'Other facilities property'); insert into public.staff_memberships(property_id,user_id,role,active) values ("+q(x.p)+","+q(facilities)+",'facilities',true),("+q(otherProperty)+","+q(foreignFacilities)+",'facilities',true),("+q(x.p)+","+q(restaurant)+",'restaurant',true); insert into public.guest_enquiries(id,property_id,request_key,kind,topic,guest_name,guest_email,preferred_date,preferred_time,party_size,detail,submission_fingerprint) values ("+q(appointment)+","+q(x.p)+","+q(randomUUID())+",'service','facility_appointment','Fixture Guest','fixture@example.invalid',current_date+30,'15:00',2,'Synthetic facility appointment request','facility-fulfillment-fixture')");
+ const assign=await user(x.manager,"select public.hotel_assign_facility_enquiry("+[x.p,appointment,facilities,1].map(q).join(',')+")");assert.equal(assign,appointment);
+ const command=(actor,action,version,key,date=null,time=null,capacity=false,note='Synthetic manual facilities review',property=x.p,id=appointment)=>user(actor,
+  "select public.hotel_fulfill_facility_appointment("+[property,id,action,note,version,key].map(q).join(',')+","+(date===null?'null':q(date)+'::date')+","+(time===null?'null':q(time)+'::time')+","+capacity+")");
+ const k1=randomUUID(),k2=randomUUID(),k3=randomUUID(),k4=randomUUID();
+ await fail(command(restaurant,'start_review',2,k1),/42501/);
+ await fail(command(foreignFacilities,'start_review',2,k1),/42501/);
+ await fail(command(x.other,'start_review',2,k1),/42501/);
+ await fail(command(facilities,'start_review',1,k1),/40001/);
+ await fail(user(facilities,"select public.hotel_update_enquiry("+[x.p,appointment,'resolved','Attempt to bypass fulfillment',2].map(q).join(',')+")"),/42501/);
+ assert.equal(await command(facilities,'start_review',2,k1),appointment);
+ assert.equal(await command(facilities,'start_review',2,k1),appointment);
+ assert.equal(await run("select facility_appointment_state||':'||version from public.guest_enquiries where property_id="+q(x.p)+" and id="+q(appointment)),'checking:3');
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='facility_appointment.start_review' and entity_id="+q(appointment)),'1');
+ assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
+ await fail(command(facilities,'propose',3,k2,'2030-06-01','15:00',false),/Review availability/);
+ const propose=(date,time,key)=>command(facilities,'propose',3,key,date,time,true);
+ const competing=await Promise.allSettled([propose('2030-06-01','15:00',k2),propose('2030-06-01','16:00',k3)]);
+ assert.equal(competing.filter(result=>result.status==='fulfilled').length,1);
+ assert.equal(competing.filter(result=>result.status==='rejected').length,1);
+ const proposed=await run("select facility_proposed_date::text||'|'||facility_proposed_time::text from public.guest_enquiries where property_id="+q(x.p)+" and id="+q(appointment));
+ const [proposedDate,proposedTime]=proposed.split('|');
+ const winningKey=proposedTime==='15:00:00'?k2:k3;
+ assert.equal(await command(facilities,'propose',3,winningKey,proposedDate,proposedTime.slice(0,5),true),appointment);
+ assert.equal(await run("select facility_appointment_state||':'||coalesce(facility_confirmed_date::text,'none') from public.guest_enquiries where property_id="+q(x.p)+" and id="+q(appointment)),'proposed:none');
+ assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
+ await fail(command(facilities,'confirm',4,k4,proposedDate,proposedTime.slice(0,5),false),/Confirm only the proposed time/);
+ await fail(command(facilities,'propose',3,winningKey,proposedDate,'17:00',true),/already used/);
+ assert.equal(await command(facilities,'confirm',4,k4,proposedDate,proposedTime.slice(0,5),true),appointment);
+ assert.equal(await run("select facility_appointment_state||':'||facility_confirmed_date::text||':'||facility_confirmed_time::text from public.guest_enquiries where property_id="+q(x.p)+" and id="+q(appointment)),'confirmed:'+proposedDate+':'+proposedTime);
+ assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='facility_appointment.confirm' and entity_id="+q(appointment)),'1');
+ assert.equal(await command(facilities,'complete',5,randomUUID()),appointment);
+ assert.equal(await run("select facility_appointment_state||':'||status||':'||version from public.guest_enquiries where property_id="+q(x.p)+" and id="+q(appointment)),'completed:resolved:6');
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action like 'facility_appointment.%' and entity_id="+q(appointment)),'5');
+});
+
 test('Turnover requires an independent inspection; maintenance work returns safely to cleaning and inspection',async()=>{
  const x=await seed({rooms:2}),housekeeper=randomUUID(),facilities=randomUUID(),otherFacilities=randomUUID(),inactiveFacilities=randomUUID(),firstTask=randomUUID(),secondTask=randomUUID();
  await run("insert into auth.users(id) values "+[housekeeper,facilities,otherFacilities,inactiveFacilities].map(q).map(id=>"("+id+")").join(',')+

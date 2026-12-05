@@ -97,7 +97,7 @@ test('service tracking returns only status and requires the property-bound recei
   assert.match(token, /^[a-f0-9]{64}$/);
   const lookup = async (url) => {
     const params = new URL(url).searchParams;
-    assert.equal(params.get('select'), 'request_key,status');
+    assert.equal(params.get('select'), 'request_key,status,facility_appointment_state,facility_proposed_date,facility_proposed_time,facility_confirmed_date,facility_confirmed_time');
     assert.equal(params.get('reference'), 'eq.' + reference);
     assert.equal(params.get('kind'), 'eq.service');
     assert.equal(params.has('token'), false);

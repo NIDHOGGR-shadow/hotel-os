@@ -26,12 +26,25 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,49);
+ assert.equal(Object.keys(actions).length,50);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
   assert.ok(a.fields.length>0);
  }
+});
+test('Facility appointment fulfillment validates its explicit manual review inputs and calls the scoped RPC',async()=>{
+ const input={p_property:property,p_enquiry:guest,p_action:'propose',p_note:'Checked by facilities',p_version:2,
+  p_request_key:key,p_proposed_date:'2027-06-01',p_proposed_time:'15:00',p_capacity_checked:true};
+ assert.deepEqual(validateAction('fulfill_facility_appointment',input),{
+  fn:'hotel_fulfill_facility_appointment',params:input
+ });
+ for(const invalid of [{...input,p_action:'reserve_slot'},{...input,p_capacity_checked:'yes'}, {...input,unknown:true}])
+  assert.throws(()=>validateAction('fulfill_facility_appointment',invalid));
+ const calls=[],result=await run({method:'POST',query:{action:'fulfill_facility_appointment'},body:input},remote(calls,'33333333-3333-4333-8333-333333333333'));
+ assert.equal(result.status,200);
+ assert.match(calls[1].url,/rpc\/hotel_fulfill_facility_appointment$/);
+ assert.deepEqual(JSON.parse(calls[1].options.body),input);
 });
 test('Owner staff invitation list and withdrawal actions accept only fixed property and invitation IDs',async()=>{
  const invite='66666666-6666-4666-8666-666666666666';

@@ -17,6 +17,16 @@
     resolved:'The hotel team marked this request as resolved.',
     cancelled:'The hotel team closed this request as cancelled.'
   };
+  const facilityLabels={
+    requested:'Appointment enquiry received. The hotel will review it; no time is confirmed.',
+    checking:'The hotel is checking availability. Your appointment is not confirmed.',
+    proposed:'The hotel proposed a time. Your appointment is not confirmed yet.',
+    confirmed:'Your appointment is confirmed for ',
+    unavailable:'The hotel could not confirm the requested time. Contact the hotel for help.',
+    completed:'The hotel marked the appointment as completed.',
+    cancelled:'The appointment enquiry was cancelled.',
+    closed:'The hotel closed this enquiry. No appointment confirmation was recorded; contact the hotel for details.'
+  };
   const isTrackingReceipt=receipt=>/^HREQ-[A-F0-9]{16}$/.test(receipt?.reference||'')&&
     /^[a-f0-9]{64}$/.test(receipt?.token||'');
   let trackingReceipt=null;
@@ -47,7 +57,11 @@
       });
       const data=await response.json();
       if(trackingReceipt!==receipt)return;
-      output.textContent=response.ok&&data.reference===receipt.reference&&Object.hasOwn(trackingLabels,data.status)
+      if(response.ok&&data.reference===receipt.reference&&Object.hasOwn(facilityLabels,data.facilityState)){
+        const when=data.facilityState==='confirmed'?(data.confirmedDate||'')+(data.confirmedTime?' at '+data.confirmedTime:''):
+          data.facilityState==='proposed'?(data.proposedDate||'')+(data.proposedTime?' at '+data.proposedTime:''):'';
+        output.textContent=facilityLabels[data.facilityState]+when;
+      }else output.textContent=response.ok&&data.reference===receipt.reference&&Object.hasOwn(trackingLabels,data.status)
         ?trackingLabels[data.status]
         :response.status===404
           ?'This request is unavailable. Contact the hotel with your reference.'

@@ -31,3 +31,21 @@ test('Concierge requests have a dedicated role, inbox, and separate unconfirmed 
  assert.match(js,/This is an appointment request only\. Check facility availability before confirming a time/);
  assert.match(page,/<option value="facilities">Facilities<\/option>/);
 });
+test('Facility fulfillment stays manual until staff review and renders guest safe states',()=>{
+ const migration=readFileSync(resolve(root,'supabase/migrations/20261205200000_facility_appointment_fulfillment.sql'),'utf8');
+ const management=readFileSync(resolve(root,'manage.js'),'utf8');
+ const tracking=readFileSync(resolve(root,'guest-enquiries.js'),'utf8');
+ const api=readFileSync(resolve(root,'server/api-core.ts'),'utf8');
+ assert.match(migration,/facility_appointment_state text/);
+ assert.match(migration,/facility_appointment_commands/);
+ assert.match(migration,/Use facility appointment fulfillment controls/);
+ assert.match(migration,/p_capacity_checked/);
+ assert.match(migration,/for update/);
+ assert.match(management,/fulfill_facility_appointment/);
+ assert.match(management,/I manually checked availability and capacity for this time/);
+ assert.match(management,/Time proposed · not confirmed/);
+ assert.match(management,/crypto\.randomUUID\(\)/);
+ assert.match(tracking,/Your appointment is confirmed for/);
+ assert.match(tracking,/The hotel proposed a time\. Your appointment is not confirmed yet/);
+ assert.match(api,/hotel_fulfill_facility_appointment/);
+});

@@ -358,7 +358,8 @@ const ENQUIRY_STATUS={open:'New request',in_progress:'In progress',resolved:'Res
 const ENQUIRY_KINDS={general:'Contact',dining:'Dining',event:'Event',service:'Service'};
 const ENQUIRY_TOPICS={private_feedback:'Private feedback',complaint_follow_up:'Complaint follow-up',facility_appointment:'Facility appointment'};
 const enquiryLoads=new WeakMap();
-function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[],facilityStaff=[]){
+const facilityAppointmentRetries=new Map();
+function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[],facilityStaff=[],rootId='enquiriesList'){
   const card=node('article',undefined,'admin-record enquiry-record');
   const heading=node('div',undefined,'enquiry-heading');
   heading.append(node('strong',record.reference),node('span',ENQUIRY_KINDS[record.kind]||'Request','eyebrow'));
@@ -372,6 +373,48 @@ function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[],facilityStaff=[]
   if(record.kind==='event')card.append(node('p','This is an enquiry only. Check event dates, space and capacity before confirming arrangements.','helper'));
   if(record.kind==='service'&&record.topic==='facility_appointment')card.append(node('p','This is an appointment request only. Check facility availability before confirming a time.','helper'));
   card.append(node('small','Received '+new Date(record.created_at).toLocaleString('en-GB',{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'})+' (Lagos time)'));
+  const facilityRouting=record.kind==='service'&&record.topic==='facility_appointment';
+  if(facilityRouting){
+    const states={requested:'Appointment enquiry',checking:'Availability review in progress',proposed:'Time proposed · not confirmed',confirmed:'Appointment confirmed',unavailable:'Requested time unavailable',completed:'Appointment completed',cancelled:'Appointment cancelled',closed:'Closed · no appointment confirmation recorded'};
+    badge.textContent=states[record.facility_appointment_state]||'Appointment enquiry';
+    const controls=node('div',undefined,'enquiry-update');
+    const noteLabel=node('label','Internal note'),note=document.createElement('textarea');
+    note.value=record.staff_note||'';note.maxLength=2000;note.rows=3;note.setAttribute('aria-label','Internal note for '+record.reference);noteLabel.append(note);controls.append(noteLabel);
+    const dateLabel=node('label','Proposed date'),date=document.createElement('input');date.type='date';date.value=record.facility_proposed_date||record.preferred_date||'';date.setAttribute('aria-label','Proposed appointment date for '+record.reference);dateLabel.append(date);
+    const timeLabel=node('label','Proposed time'),time=document.createElement('input');time.type='time';time.value=(record.facility_proposed_time||record.preferred_time||'').slice(0,5);time.setAttribute('aria-label','Proposed appointment time for '+record.reference);timeLabel.append(time);
+    const checkedLabel=document.createElement('label'),checked=document.createElement('input');checked.type='checkbox';checkedLabel.append(checked,document.createTextNode(' I manually checked availability and capacity for this time.'));
+    if(record.facility_appointment_state==='checking'){controls.append(dateLabel,timeLabel,checkedLabel);}
+    if(record.facility_appointment_state==='proposed'){controls.append(node('p','Proposed: '+record.facility_proposed_date+' at '+String(record.facility_proposed_time||'').slice(0,5)+'. This is not a confirmed appointment.','helper'),checkedLabel);}
+    if(record.facility_appointment_state==='confirmed')controls.append(node('p','Confirmed: '+record.facility_confirmed_date+' at '+String(record.facility_confirmed_time||'').slice(0,5)+'.','helper'));
+    const message=node('p','','form-message');message.setAttribute('role','status');message.setAttribute('aria-live','polite');
+    const buttons=[];
+    const addAction=(label,action,variant='button')=>{const button=node('button',label,variant);button.type='button';button.addEventListener('click',()=>submitFacilityAction(action));buttons.push(button);controls.append(button);};
+    const state=record.facility_appointment_state||'requested';
+    if(state==='requested'||state==='unavailable')addAction(state==='requested'?'Start availability review':'Review availability again','start_review','button outline');
+    if(state==='checking'){addAction('Propose this time','propose');addAction('Mark requested time unavailable','mark_unavailable','button outline');}
+    if(state==='proposed')addAction('Confirm proposed appointment','confirm');
+    if(state==='confirmed'){addAction('Mark appointment completed','complete');addAction('Cancel appointment','cancel','button outline');}
+    if(!['completed','cancelled','closed'].includes(state)&&state!=='unavailable')addAction('Cancel enquiry','cancel','button outline');
+    async function submitFacilityAction(action){
+      if(['propose','mark_unavailable','confirm'].includes(action)&&!checked.checked){message.textContent='Confirm that you checked availability and capacity before saving.';checked.focus();return;}
+      if(action==='propose'&&(!date.value||!time.value)){message.textContent='Enter a proposed date and time.';return;}
+      const proposedDate=action==='propose'?date.value:action==='confirm'?record.facility_proposed_date:null;
+      const proposedTime=action==='propose'?time.value:action==='confirm'?String(record.facility_proposed_time||'').slice(0,5):null;
+      const payload={p_property:config.propertyId,p_enquiry:record.id,p_action:action,p_note:note.value.trim(),p_version:record.version,p_proposed_date:proposedDate,p_proposed_time:proposedTime,p_capacity_checked:['propose','mark_unavailable','confirm'].includes(action)};
+      const signature=JSON.stringify(payload),pending=facilityAppointmentRetries.get(record.id);
+      const requestKey=pending?.signature===signature?pending.key:crypto.randomUUID();
+      facilityAppointmentRetries.set(record.id,{signature,key:requestKey});
+      buttons.forEach(button=>button.disabled=true);note.disabled=date.disabled=time.disabled=checked.disabled=true;message.textContent='Saving appointment update…';
+      try{
+        await operations('fulfill_facility_appointment',{...payload,p_request_key:requestKey});
+        facilityAppointmentRetries.delete(record.id);
+        message.textContent='Saved. Guest status reflects this review; only a confirmed time is shown as an appointment.';
+        void loadEnquiries(rootId);
+      }catch(error){message.textContent=(error.message||'Could not save this update.')+' Your request can be retried safely, or refresh the inbox to load the latest version.';}
+      finally{buttons.forEach(button=>button.disabled=false);note.disabled=date.disabled=time.disabled=checked.disabled=false;}
+    }
+    card.append(controls,message);
+  }else{
   const controls=node('div',undefined,'enquiry-update');
   const statusLabel=node('label','Status'),select=document.createElement('select');
   for(const [value,label] of Object.entries(ENQUIRY_STATUS)){
@@ -397,9 +440,9 @@ function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[],facilityStaff=[]
     finally{save.disabled=false;select.disabled=false;note.disabled=false;}
   });
   controls.append(statusLabel,noteLabel,save);card.append(controls,message);
+  }
   const eventRouting=record.kind==='event';
   const conciergeRouting=record.kind==='service'&&['concierge','transport'].includes(record.topic);
-  const facilityRouting=record.kind==='service'&&record.topic==='facility_appointment';
   if((eventRouting||conciergeRouting||facilityRouting)&&['owner','manager'].includes(currentRole)){
     const staff=eventRouting?frontDeskStaff:conciergeRouting?conciergeStaff:facilityStaff;
     const team=eventRouting?'front desk':conciergeRouting?'concierge':'facilities';
@@ -453,7 +496,7 @@ async function loadEnquiries(rootId,reference){
     const frontDeskStaff=staffRows.filter(person=>person.active&&person.role==='front_desk');
     const conciergeStaff=staffRows.filter(person=>person.active&&person.role==='concierge');
     const facilityStaff=staffRows.filter(person=>person.active&&person.role==='facilities');
-    records.forEach(record=>root.append(enquiryItem(record,frontDeskStaff,conciergeStaff,facilityStaff)));
+    records.forEach(record=>root.append(enquiryItem(record,frontDeskStaff,conciergeStaff,facilityStaff,rootId)));
     if(reference){
       msg(statusId,records.length?'Request found.':'No matching request available for your role.',true);
       return;

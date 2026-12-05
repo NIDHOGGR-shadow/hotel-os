@@ -89,7 +89,7 @@ async function trackService(body,res,base,headers,key,property,request){
   if(Object.keys(body).length!==3||typeof reference!=='string'||!REFERENCE.test(reference)
     ||typeof token!=='string'||!TRACKING_TOKEN.test(token))throw new InputError('Invalid tracking request.');
   const params=new URLSearchParams({
-    select:'request_key,status',property_id:'eq.'+property,kind:'eq.service',reference:'eq.'+reference,limit:'1'
+    select:'request_key,status,facility_appointment_state,facility_proposed_date,facility_proposed_time,facility_confirmed_date,facility_confirmed_time',property_id:'eq.'+property,kind:'eq.service',reference:'eq.'+reference,limit:'1'
   });
   const upstream=await request(base+'/rest/v1/guest_enquiries?'+params,{headers,signal:AbortSignal.timeout(10000)});
   if(!upstream.ok)return reply(res,503,{error:'Request tracking is temporarily unavailable.'});
@@ -100,7 +100,15 @@ async function trackService(body,res,base,headers,key,property,request){
   const matches=timingSafeEqual(Buffer.from(token,'hex'),Buffer.from(expected,'hex'));
   if(!hasRecord||!matches||!SERVICE_STATES.has(record.status))
     return reply(res,404,{error:'This request is not available for tracking. Contact the hotel with your reference.'});
-  return reply(res,200,{reference,status:record.status});
+  const facilityStates=new Set(['requested','checking','proposed','confirmed','unavailable','completed','cancelled','closed']);
+  return reply(res,200,{reference,status:record.status,
+    ...(facilityStates.has(record.facility_appointment_state)?{
+      facilityState:record.facility_appointment_state,
+      proposedDate:record.facility_proposed_date,
+      proposedTime:typeof record.facility_proposed_time==='string'?record.facility_proposed_time.slice(0,5):null,
+      confirmedDate:record.facility_confirmed_date,
+      confirmedTime:typeof record.facility_confirmed_time==='string'?record.facility_confirmed_time.slice(0,5):null
+    }:{})});
 }
 export async function handleGuestEnquiries(req,res,env=process.env,request=fetch){
   if(req.method!=='GET'&&req.method!=='POST'){
