@@ -20,7 +20,7 @@ const env={
 const checkout={reference,property_id:property,reservation_id:reservation,status:'verified'};
 const stay={id:reservation,property_id:property,status:'confirmed',check_in:'2027-03-10',check_out:'2027-03-11'};
 async function lookup({body={checkoutAttemptId:attempt},checkoutRows=[checkout],stayRows=[stay],
- changeRows=[],folioRows=[],entryRows=[],rpcResult=null,transferResults={},config=env,now=Date.parse('2026-12-05T12:00:00Z'),headers={'content-type':'application/json',origin:env.HOTEL_PUBLIC_URL},method='POST'}={}){
+ changeRows=[],folioRows=[],entryRows=[],guestRows=[],rpcResult=null,rpcResults={},transferResults={},config=env,now=Date.parse('2026-12-05T12:00:00Z'),headers={'content-type':'application/json',origin:env.HOTEL_PUBLIC_URL},method='POST'}={}){
  const calls=[],responseHeaders={};
  let code,result;
  const res={setHeader(k,v){responseHeaders[k]=v},status(n){code=n;return this},json(value){result=value}};
@@ -31,11 +31,11 @@ async function lookup({body={checkoutAttemptId:attempt},checkoutRows=[checkout],
    if(action==='hotel_issue_guest_stay_transfer')return Response.json(transferResults.issue??null);
    if(action==='hotel_validate_guest_stay_transfer')return Response.json(transferResults.validate??null);
    if(action==='hotel_revoke_guest_stay_transfer')return Response.json(transferResults.revoke??null);
-   return Response.json(rpcResult);
+   return Response.json(Object.hasOwn(rpcResults,action)?rpcResults[action]:rpcResult);
   }
   const resource=new URL(url).pathname.split('/').at(-1);
   return Response.json({hotel_checkout_sessions:checkoutRows,reservations:stayRows,
-   reservation_change_requests:changeRows,folios:folioRows,folio_entries:entryRows}[resource]||[]);
+   reservation_change_requests:changeRows,folios:folioRows,folio_entries:entryRows,guests:guestRows}[resource]||[]);
  },now);
  return {code,result,calls,responseHeaders};
 }
@@ -70,6 +70,39 @@ test('payment references, unverified stays, and differently scoped records grant
  const crossOrigin=await lookup({headers:{'content-type':'application/json',origin:'https://other.example'}});
  assert.equal(crossOrigin.code,403);
  assert.equal(crossOrigin.calls.length,0);
+});
+
+test('same-tab guest profile is minimized and transferred access cannot read identity',async()=>{
+ const guest='55555555-5555-4555-8555-555555555555';
+ const result=await lookup({body:{checkoutAttemptId:attempt,view:'profile'},stayRows:[{...stay,guest_id:guest}],
+  guestRows:[{id:guest,property_id:property,full_name:'Fixture Guest',email:'guest@example.test',phone:'+234 800 000 0000',staff_note:'never expose'}],
+  rpcResults:{hotel_get_guest_contact_consent:{marketing:false}}});
+ assert.deepEqual(result.result,{name:'Fixture Guest',email:'guest@example.test',phone:'+234 800 000 0000',marketing:false,access:'accountless'});
+ assert.equal(result.calls[2].url.searchParams.get('select'),'id,property_id,full_name,email,phone');
+ assert.match(result.calls[3].url.pathname,/hotel_get_guest_contact_consent$/);
+ const transferred=await lookup({body:{transferCode:'stay2.'+'A'.repeat(43)+'.1796472900000',view:'profile'},transferResults:{validate:reference}});
+ assert.equal(transferred.code,403);assert.equal(transferred.calls.length,0);
+});
+
+test('verified guest can save optional consent and queue bounded privacy actions without changing identity directly',async()=>{
+ const consent=await lookup({body:{checkoutAttemptId:attempt,consent:{marketing:true}},rpcResults:{hotel_set_guest_contact_consent:true}});
+ assert.deepEqual(consent.result,{saved:true,marketing:true});
+ assert.deepEqual(JSON.parse(consent.calls[2].options.body),{p_property:property,p_reference:reference,p_marketing:true});
+ const requestId='55555555-5555-4555-8555-555555555555';
+ const change={requestId,kind:'contact_change',email:'NEW@example.test',phone:'+234 801 000 0000'};
+ const queued=await lookup({body:{checkoutAttemptId:attempt,privacyRequest:change},rpcResults:{hotel_request_guest_privacy_action:requestId}});
+ assert.deepEqual(queued.result,{recorded:true,requestId});
+ assert.deepEqual(JSON.parse(queued.calls[2].options.body),{p_property:property,p_reference:reference,p_request:requestId,
+  p_kind:'contact_change',p_email:'new@example.test',p_phone:'+234 801 000 0000'});
+ for(const privacyRequest of [
+  {...change,email:'not-an-email'},
+  {...change,email:'',phone:''},
+  {requestId,kind:'data_erasure',email:'guest@example.test',phone:null},
+  {requestId,kind:'close_account',email:null,phone:null}
+ ]){
+  const invalid=await lookup({body:{checkoutAttemptId:attempt,privacyRequest}});
+  assert.equal(invalid.code,422);assert.equal(invalid.calls.length,0);
+ }
 });
 
 test('guest change submits only to the pending approval RPC with exact price consent and status excludes staff notes',async()=>{
