@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "chatgpt/guest-experience-20261204": false
+    }
+  },
   "rewrites": [
     {
       "source": "/api/guest-stay",

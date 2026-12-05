@@ -2,13 +2,29 @@
 'use strict';
 const $=id=>document.getElementById(id);
 let report=null,view='all',serial=0,activeRole=null;
-const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2}).format(n/100);
+const validMinor=n=>Number.isSafeInteger(n)&&n>=0;
+const amountFormat=new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2});
+const money=n=>{
+ if(!validMinor(n))return 'Unavailable';
+ const minor=BigInt(n);
+ return amountFormat.formatToParts(minor/100n).map(part=>part.type==='fraction'?String(minor%100n).padStart(2,'0'):part.value).join('');
+};
+const count=n=>validMinor(n)?n:'Unavailable';
 function msg(id,text){$(id).textContent=text}
-function statusName(value){
- return ({reconciled:'Historical ledger match',amount_mismatch:'Amount mismatch',paid_needs_review:'Paid; booking needs review',
-  missing_charge_record:'Payment ledger missing',sandbox_only:'Sandbox · no real income',payment_environment_unknown:'Payment mode unknown',invalid_charge_identity:'Invalid charge identity',awaiting_payment:'Awaiting payment',failed:'Failed',expired:'Expired'})[value]||'Needs review';
+const reconciliationLabels={reconciled:'Historical ledger match',amount_mismatch:'Amount mismatch',paid_needs_review:'Payment recorded; booking needs review',
+ missing_charge_record:'Payment ledger missing',sandbox_only:'Sandbox · no real income',payment_environment_unknown:'Payment mode unknown',invalid_charge_identity:'Invalid charge identity',awaiting_payment:'Awaiting payment',failed:'Checkout failed',expired:'Checkout expired'};
+const localLabels={pending:'Pending',initialized:'Initialized',verified:'Locally verified',failed:'Failed',expired:'Expired',manual_review:'Manual review'};
+function reconciliationState(r){
+ if(!['room','food'].includes(r.kind)||r.currency!=='NGN'||!Object.hasOwn(localLabels,r.status)||!Object.hasOwn(reconciliationLabels,r.reconciliation))return 'unknown';
+ // The historical endpoint can classify a manual-review session without a charge as awaiting_payment.
+ if(r.status==='manual_review'&&r.reconciliation==='awaiting_payment')return 'manual_review';
+ return r.reconciliation;
 }
-function isException(r){return ['amount_mismatch','paid_needs_review','missing_charge_record','payment_environment_unknown','invalid_charge_identity'].includes(r.reconciliation)}
+function statusName(value){
+ if(value==='manual_review')return 'Payment needs staff review';
+ return Object.hasOwn(reconciliationLabels,value)?reconciliationLabels[value]:'Unknown state; needs review';
+}
+function isException(r){return !['reconciled','sandbox_only','awaiting_payment','failed','expired'].includes(reconciliationState(r))}
 function cell(value,klass){
  const td=document.createElement('td');td.textContent=String(value??'—');if(klass)td.className=klass;return td;
 }
@@ -21,20 +37,26 @@ function addCurrentAudit(cell,record){
   button.disabled=true;note.textContent='Checking Paystack, refunds and disputes…';
   try{
    const token=await withToken();
+   if(report!==snapshot||!note.isConnected)return;
    if(typeof token!=='string'||!token)throw Error('Sign in again to audit this payment.');
    const response=await fetch('/api/admin-reconciliation?service=payment-audit&reference='+encodeURIComponent(record.reference),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
    const data=await response.json();
    if(report!==snapshot||!note.isConnected)return;
-   if(!response.ok||data.reference!==record.reference)throw Error(data.error||'Audit could not be verified.');
+   if(!response.ok||data.reference!==record.reference||data.currency!=='NGN')throw Error('Current audit could not be verified.');
    const states={verified_current:'Currently verified; no recorded adjustments',pending:'Payment pending',failed:'Payment unsuccessful',reversed:'Payment reversed',refund_pending:'Refund in progress',refunded:'Refund recorded',disputed:'Dispute requires review',review:'Payment needs staff review',sandbox_only:'Test payment only',unavailable:'Current evidence unavailable'};
-   const parts=[states[data.state]||'Needs review'];
-   if(data.refunds&&Number.isSafeInteger(data.refunds.processedMinor))parts.push('Processed refunds: '+money(data.refunds.processedMinor));
-   if(data.refunds&&Number.isSafeInteger(data.refunds.pendingMinor)&&data.refunds.pendingMinor>0)parts.push('Pending refunds: '+money(data.refunds.pendingMinor));
-   if(data.disputes&&Number.isSafeInteger(data.disputes.count)&&data.disputes.count>0)parts.push('Disputes: '+data.disputes.count);
-   if(Number.isSafeInteger(data.remainingAfterRefundsMinor))parts.push('After refunds, before fees: '+money(data.remainingAfterRefundsMinor));
-   if(!data.adjustmentsComplete)parts.push('Adjustment history not confirmed complete');
+   const complete=data.adjustmentsComplete===true;
+   const known=Object.hasOwn(states,data.state);
+   const parts=[known?(data.state==='verified_current'&&!complete?'Current evidence incomplete; needs review':states[data.state]):'Unknown audit state; needs review'];
+   if(record.status==='manual_review')parts.push('Local checkout requires review');
+   if(complete){
+    parts.push('Processed refunds: '+money(data.refunds?.processedMinor));
+    parts.push('Pending refunds: '+money(data.refunds?.pendingMinor));
+    if(validMinor(data.disputes?.count)&&data.disputes.count>0)parts.push('Disputes: '+data.disputes.count);
+   }else parts.push('Adjustment history not confirmed complete');
+   const remaining=known&&complete&&['verified_current','refunded'].includes(data.state)?data.remainingAfterRefundsMinor:null;
+   parts.push('After refunds, before fees: '+money(remaining));
    note.textContent=parts.join(' · ');
-  }catch(error){if(report===snapshot&&note.isConnected)note.textContent=error.message||'Current audit unavailable. Do not assume settlement.';}
+  }catch(error){if(report===snapshot&&note.isConnected)note.textContent='Current audit unavailable. After refunds, before fees: Unavailable. Do not assume settlement.';}
   finally{button.disabled=false;}
  });
  cell.append(document.createElement('br'),button,note);
@@ -50,26 +72,42 @@ function render(){
  for(const r of shown){
   const tr=document.createElement('tr');
   const ref=cell(r.reference,'reference');
-  const amount=cell(money(r.amountMinor));
-  const booking=cell((r.kind==='food'?'Food · ':'Room · ')+r.status);
-  const payment=cell(r.paidAt?'Recorded':'Not recorded');
-  const recon=cell(statusName(r.reconciliation));
+  const amount=cell(r.currency==='NGN'?money(r.amountMinor):'Unavailable');
+  const booking=cell((r.kind==='food'?'Food · ':r.kind==='room'?'Room · ':'Unknown type · ')+(Object.hasOwn(localLabels,r.status)?localLabels[r.status]:'Unknown local state'));
+  const payment=cell(r.paidAt?'Timestamp recorded; not current proof':'No payment timestamp');
+  const state=reconciliationState(r);
+  const recon=cell(statusName(state));
   const pill=recon.textContent;recon.textContent='';
   const sp=document.createElement('span');sp.textContent=pill;
-  sp.className='state '+(r.reconciliation==='reconciled'?'ok':isException(r)?'review':'');
+  sp.className='state '+(state==='reconciled'?'ok':isException(r)?'review':'');
   recon.append(sp);
   addCurrentAudit(recon,r);
   const date=cell(r.createdAt?new Date(r.createdAt).toLocaleDateString('en-NG'):'—');
   tr.append(ref,amount,booking,payment,recon,date);$('reportRows').append(tr);
  }
- $('reconciled').textContent=report.summary.reconciledCount;
- $('total').textContent=money(report.summary.reconciledMinor);
- $('attention').textContent=report.summary.attentionCount;
+ const historical=report.summaryBasis==='historical_gross_ledger_match'&&report.currency==='NGN';
+ $('reconciled').textContent=historical?count(report.summary.reconciledCount):'Unavailable';
+ $('total').textContent=historical?money(report.summary.reconciledMinor):'Unavailable';
+ // Count visible report exceptions, including local manual review and unknown states.
+ $('attention').textContent=rows.filter(isException).length;
  $('allTab').setAttribute('aria-selected',String(view==='all'));
  $('exceptionsTab').setAttribute('aria-selected',String(view==='exceptions'));
- msg('reportMessage','Last refreshed: '+new Date(report.generatedAt).toLocaleString('en-NG')+' · '+shown.length+' of '+rows.length+' checkout records · Gross historical amounts, not current net revenue.'+(report.coverage?.truncated?' Older records omitted from this view.':''));
+ msg('reportMessage','Last refreshed: '+new Date(report.generatedAt).toLocaleString('en-NG')+' · '+shown.length+' of '+rows.length+' checkout records · Totals cover all loaded records, not just this filter. Gross historical amounts, not current net revenue. Attention includes local review and unknown states.'+(report.coverage?.truncated?' Older records omitted from this view.':''));
 }
-async function fetchReport(){if(!['owner','manager','accountant'].includes(activeRole))return;const run=++serial;msg('reportMessage','Reading historical room and food payment records…');try{const token=await withToken();const res=await fetch('/api/admin-reconciliation?includeFood=1',{headers:{Authorization:'Bearer '+token},cache:'no-store'});const body=await res.json();if(run!==serial)return;if(!res.ok||!Array.isArray(body.records)||!body.summary)throw Error(body.error||'Could not load records.');report=body;render()}catch(e){if(run===serial){report=null;$('reportRows').replaceChildren();msg('reportMessage',e.message||'Unable to load finance records')}}}
+function clearReport(){report=null;$('reportRows').replaceChildren();for(const id of ['reconciled','total','attention'])$(id).textContent='Unavailable'}
+async function fetchReport(){
+ if(!['owner','manager','accountant'].includes(activeRole))return;
+ const run=++serial;clearReport();msg('reportMessage','Reading historical room and food payment records…');
+ try{
+  const token=await withToken();
+  if(run!==serial)return;
+  const res=await fetch('/api/admin-reconciliation?includeFood=1',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  const body=await res.json();
+  if(run!==serial)return;
+  if(!res.ok||!Array.isArray(body.records)||!body.summary||body.currency!=='NGN')throw Error(body.error||'Could not load records.');
+  report=body;render();
+ }catch(e){if(run===serial){clearReport();msg('reportMessage',e.message||'Unable to load finance records')}}
+}
 $('refresh').addEventListener('click',fetchReport);
 $('allTab').addEventListener('click',()=>{view='all';if(report)render()});
 $('exceptionsTab').addEventListener('click',()=>{view='exceptions';if(report)render()});

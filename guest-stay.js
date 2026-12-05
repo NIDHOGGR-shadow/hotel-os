@@ -86,20 +86,25 @@
    if(!response.ok)throw Error('Folio unavailable');
    const data=await response.json();
    if(request!==folioRequest)return;
-   if(data.currency!=='NGN'||!Array.isArray(data.entries))throw Error('Invalid folio');
+   if(data.currency!=='NGN'||!Array.isArray(data.entries)||data.entries.length>50||typeof data.hasMore!=='boolean'||
+    (data.hasMore&&data.entries.length!==50))throw Error('Invalid folio');
    const amount=new Intl.NumberFormat('en-NG',{style:'currency',currency:data.currency});
    const postedDate=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'Africa/Lagos'});
    const entries=data.entries.map(entry=>{
-    if(!Object.hasOwn(folioLabels,entry.kind)||!Number.isSafeInteger(entry.amountMinor))throw Error('Invalid entry');
+    // The API returns nonnegative minor-unit magnitudes for all kinds, including refunds.
+    if(!entry||!Object.hasOwn(folioLabels,entry.kind)||!Number.isSafeInteger(entry.amountMinor)||entry.amountMinor<0||
+     typeof entry.postedAt!=='string'||!Number.isFinite(Date.parse(entry.postedAt)))throw Error('Invalid entry');
+    const minor=BigInt(entry.amountMinor);
+    const formatted=amount.formatToParts(minor/100n).map(part=>part.type==='fraction'?String(minor%100n).padStart(2,'0'):part.value).join('');
     const line=document.createElement('li');
-    line.textContent=folioLabels[entry.kind]+' · '+amount.format(entry.amountMinor/100)+' · '+postedDate.format(new Date(entry.postedAt));
+    line.textContent=folioLabels[entry.kind]+' · '+formatted+' · '+postedDate.format(new Date(entry.postedAt));
     return line;
    });
    folioEntries.replaceChildren(...entries);
-   folioStatus.textContent=entries.length?(data.hasMore?'Showing the latest 50 entries.':'Recent entries loaded.'):
-    'The hotel has not posted any entries for this stay.';
+   folioStatus.textContent=(entries.length?(data.hasMore?'Showing the latest 50 posted entries; older entries omitted.':'Posted entries loaded.'):
+    'No posted entries are available for this stay.')+' Balance unavailable. These entries are not a complete statement.';
   }catch{
-   if(request===folioRequest)folioStatus.textContent='Could not load recent entries. Please try again.';
+   if(request===folioRequest)folioStatus.textContent='Could not load recent entries. Balance unavailable. Please try again.';
   }finally{if(request===folioRequest)folioButton.disabled=false;}
  });
  form.addEventListener('submit',async event=>{
