@@ -84,10 +84,9 @@ Existing `GS-EVT-*`, `GS-FAC-*` and `GE-08-*` route rows were updated for the ne
 
 ### Verification and remaining acceptance
 
-- Feature-branch changes: hosted CI pending until the draft PR is opened. The feature branch is based on the inspected development head above; no code has been pushed to the shared branch.
-- Local tests and local PostgreSQL/Supabase tests: not run, per instruction.
-- GitHub Actions will run isolated regression/typechecking and the repository migration chain plus focused disposable PostgreSQL department tests when the draft PR targets `chatgpt/guest-experience-20261204`.
-- Responsive/accessibility checks in this branch cover labeled form controls and live status regions only. Full browser checks at 390/834/1440 px, keyboard/screen-reader review, visual parity and authenticated hotel acceptance remain open.
+- GitHub Actions run [47559812974](https://github.com/NIDHOGGR-shadow/hotel-os/actions/runs/47559812974) passed on feature commit `f46c7c98c503a78ca84e591475c4e73d11e4312c`: 646/646 regression tests, backend TypeScript typecheck, the complete migration chain on disposable PostgreSQL, and 47/47 PostgreSQL integration/concurrency tests.
+- No local tests or local PostgreSQL/Supabase database were run. The online workflow used only its disposable CI database and synthetic fixtures.
+- Responsive/accessibility checks cover labeled controls and live status regions in source. Full browser checks at 390/834/1440 px, keyboard/screen-reader review, visual parity and authenticated hotel acceptance remain open.
 - No real guest records, live payment, production resource, production database, deployment or live site was used. No notification was sent.
 
 ## Design inventory and route mapping
