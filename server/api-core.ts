@@ -11,7 +11,7 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason';
+type ParamType = 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
@@ -22,7 +22,7 @@ export const resources = new Set([
   'reservations','folios','folio_entries','restaurant_tables','menu_items','stock_items',
   'stock_balances','recipe_ingredients','restaurant_orders','restaurant_order_lines',
   'stock_movements','suppliers','purchase_orders','purchase_order_lines',
-  'housekeeping_tasks','guest_requests','guest_enquiries','payment_transactions','notification_jobs','audit_events'
+  'housekeeping_tasks','guest_requests','guest_enquiries','payment_transactions','notification_jobs','audit_events','reservation_change_policies','reservation_change_requests'
 ]);
 export const actions: Record<string,{fn:string;fields:Field[]}> = {
   create_property:{fn:'create_hotel_property',fields:[['p_name','name'],['p_timezone','timezone',true]]},
@@ -34,6 +34,9 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   create_reservation:{fn:'create_room_reservation',fields:[['p_property','uuid'],['p_guest','uuid'],['p_room_type','uuid'],['p_check_in','date'],['p_check_out','date'],['p_request_key','uuid']]},
   change_reservation:{fn:'change_reservation_status',fields:[['p_property','uuid'],['p_reservation','uuid'],['p_status','status']]},
   close_reservation:{fn:'hotel_close_reservation',fields:[['p_property','uuid'],['p_reservation','uuid'],['p_status','close_status'],['p_note','close_reason']]},
+  publish_reservation_policy:{fn:'hotel_publish_reservation_policy',fields:[['p_property','uuid'],['p_expected_version','policy_version'],['p_arrival_time','clock_time'],['p_cancellation_notice_minutes','notice_minutes'],['p_reschedule_notice_minutes','notice_minutes'],['p_response_minutes','response_minutes'],['p_cancellation_refund_bps','refund_bps']]},
+  request_reservation_change:{fn:'hotel_request_reservation_change',fields:[['p_property','uuid'],['p_reservation','uuid'],['p_request_key','uuid'],['p_kind','change_kind'],['p_reason','close_reason'],['p_replacement_check_in','date',true],['p_replacement_check_out','date',true]]},
+  decide_reservation_change:{fn:'hotel_decide_reservation_change',fields:[['p_property','uuid'],['p_request','uuid'],['p_approve','boolean'],['p_note','close_reason']]},
   set_catalog_image:{fn:'hotel_set_catalog_image',fields:[['p_property','uuid'],['p_kind','catalog_kind'],['p_entity','uuid'],['p_path','image_path']]},
   daily_reconciliation:{fn:'hotel_daily_reconciliation',fields:[['p_property','uuid'],['p_day','date']]},
   update_enquiry:{fn:'hotel_update_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_status','enquiry_status'],['p_note','note'],['p_version','version']]},
@@ -57,6 +60,11 @@ export class ApiError extends Error {
 function onlyString(v: string | string[] | undefined): string | undefined {return Array.isArray(v)?undefined:v;}
 function check(type:ParamType,value:unknown):unknown {
   if(type==='boolean'){if(typeof value!=='boolean')throw new ApiError(422,'Invalid boolean field');return value;}
+  if(type==='policy_version'||type==='notice_minutes'||type==='response_minutes'||type==='refund_bps'){
+    const limits={policy_version:[0,2147483645],notice_minutes:[0,525600],response_minutes:[1,10080],refund_bps:[0,10000]}[type];
+    if(!Number.isSafeInteger(value)||Number(value)<limits[0]||Number(value)>limits[1])throw new ApiError(422,'Invalid reservation policy value');
+    return value;
+  }
   if(type==='version'){
     if(!Number.isSafeInteger(value)||Number(value)<1||Number(value)>2147483646)throw new ApiError(422,'Invalid record version');
     return value;
@@ -84,6 +92,8 @@ function check(type:ParamType,value:unknown):unknown {
   if(type==='text'&&(s.length<1||s.length>120))throw new ApiError(422,'Invalid text field');
   if(type==='note'&&(s.length>2000||s.includes('\u0000')))throw new ApiError(422,'Internal note is too long or invalid');
   if(type==='close_reason'&&(s.length<10||s.length>1000||s.includes('\u0000')))throw new ApiError(422,'Provide a reason between 10 and 1000 characters');
+  if(type==='clock_time'&&!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(s))throw new ApiError(422,'Invalid arrival time');
+  if(type==='change_kind'&&!['cancel','reschedule','no_show'].includes(s))throw new ApiError(422,'Invalid reservation change type');
   if(type==='close_status'&&!['cancelled','no_show'].includes(s))throw new ApiError(422,'Invalid closure status');
   if(type==='catalog_kind'&&!['room-types','menu-items'].includes(s))throw new ApiError(422,'Invalid image category');
   if(type==='image_path'&&(s.length>240||!/^[0-9a-f-]{36}\/(?:room-types|menu-items)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/.test(s)))throw new ApiError(422,'Invalid image reference');
@@ -111,6 +121,13 @@ export function validateAction(action:string,input:unknown):{fn:string;params:Re
       continue;
     }
     params[field]=check(type,body[field]);
+  }
+  if(action==='close_reservation'||(action==='change_reservation'&&['cancelled','no_show'].includes(String(params.p_status))))throw new ApiError(409,'Hotel approval request required for reservation change');
+  if(action==='request_reservation_change'){
+    const start=params.p_replacement_check_in,end=params.p_replacement_check_out;
+    if(params.p_kind==='reschedule'){
+      if(typeof start!=='string'||typeof end!=='string'||end<=start||(Date.parse(end)-Date.parse(start))/86400000>30)throw new ApiError(422,'Choose valid replacement dates (up to 30 nights)');
+    }else if(start!=null||end!=null)throw new ApiError(422,'Replacement dates are only allowed for rescheduling');
   }
   if(action==='create_reservation'&&String(params.p_check_out)<=String(params.p_check_in))throw new ApiError(422,'Departure must follow arrival');
   return {fn:op.fn,params};
@@ -140,7 +157,11 @@ function safeDatabaseError(code:string|undefined,message:string|undefined,status
     'Order is not open','Restaurant disabled','Reservations disabled','Inventory disabled','Required stock item unavailable',
     'Reservation not found','Menu item not found','Unknown feature','Cannot finalize this order','Order has no items','Invalid report date',
     'Cannot mark no-show before check-in date','Please record a reason (at least 10 characters)',
-    'Invalid image reference','Image upload not found','Catalog item not found'];
+    'Invalid image reference','Image upload not found','Catalog item not found',
+    'Invalid reservation policy','Invalid reservation change request','Only a confirmed NGN reservation can be changed',
+    'No original policy snapshot; manual review required','Outside the original reservation change window',
+    'Cannot request no-show before scheduled arrival','Invalid replacement stay','Replacement quote unavailable',
+    'Invalid reservation decision','Reservation change request not found','Invalid property currency'];
   if(message&&known.includes(message))return new ApiError(message.startsWith('No available')?409:422,message);
   return new ApiError(status>=400&&status<500?422:502,'Unable to complete the requested operation');
 }
@@ -173,7 +194,13 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
       if(!Number.isInteger(limit)||limit<1||limit>100)throw new ApiError(422,'Invalid limit');
       const params=new URLSearchParams({select:'*',limit:String(limit)});
       if(resource!=='properties')params.set('property_id','eq.'+property);
-      if(resource==='guest_enquiries'||resource==='reservations')params.set('order','created_at.desc');
+      if(resource==='guest_enquiries'||resource==='reservations'||resource==='reservation_change_requests')params.set('order','created_at.desc');
+      if(resource==='reservation_change_policies')params.set('order','version.desc');
+      if(resource==='reservation_change_requests'){
+        const state=onlyString(req.query?.state);
+        if(req.query?.state!==undefined&&(!state||!['pending','executed','declined','expired','review_required'].includes(state)))throw new ApiError(422,'Invalid reservation request state');
+        if(state)params.set('status','eq.'+state);
+      }
       const upstream=await request(url+'/rest/v1/'+resource+'?'+params,{headers:jsonHeaders(key,token),signal:AbortSignal.timeout(10000)});
       if(!upstream.ok){const error=await upstream.json().catch(()=>({}));throw safeDatabaseError(error.code,error.message,upstream.status);}
       res.status(200).json({data:await upstream.json()});return;

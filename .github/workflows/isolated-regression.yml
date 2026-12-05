@@ -56,7 +56,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.16.0'
-      - name: Apply exact payment-related repository migrations to disposable PostgreSQL
+      - name: Apply the complete repository migration chain to disposable PostgreSQL
         env:
           HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
         shell: bash
@@ -68,7 +68,6 @@ jobs:
           for file in supabase/migrations/*.sql; do
             psql_ci < "$file"
           done
-          psql_ci < scripts/reservation-approval-candidate.sql
       - name: Emulate Supabase service-role ledger grants in CI only
         env:
           HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -78,15 +77,3 @@ jobs:
           HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
         run: node --test tests/postgres-payment-concurrency.pg.mjs tests/postgres-reservation-approval.pg.mjs
 
-      - name: Create migration filename using pinned Supabase CLI (local only)
-        shell: bash
-        run: |
-          set -euo pipefail
-          tmp="$(mktemp -d)"
-          curl --fail --silent --show-error --location --retry 2 -o "$tmp/cli.tar.gz" https://github.com/supabase/cli/releases/download/v3.5.0/supabase_3.5.0_linux_amd64.tar.gz
-          printf '%s  %s\n' bde26c74b368a8f564e931fd2094c1549405ed62e047e42238eb8e38a9fa869c "$tmp/cli.tar.gz" | sha256sum -c -
-          tar -xzf "$tmp/cli.tar.gz" -C "$tmp"
-          "$tmp/supabase" --version
-          "$tmp/supabase" migration new --help
-          "$tmp/supabase" migration new reservation_change_approvals
-          find supabase/migrations -maxdepth 1 -name '*_reservation_change_approvals.sql' -print

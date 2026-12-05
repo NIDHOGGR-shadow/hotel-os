@@ -26,7 +26,7 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,23);
+ assert.equal(Object.keys(actions).length,26);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
@@ -122,4 +122,34 @@ test('Database overlap errors map to 409 without exposing SQL internals',async()
 test('Unsupported mutation HTTP methods are rejected immediately',async()=>{
  const calls=[];const res=await run({method:'DELETE'},remote(calls));
  assert.equal(res.status,405);assert.equal(calls.length,0);
+});
+
+const reservationRequest={p_property:property,p_reservation:roomType,p_request_key:key,p_kind:'cancel',p_reason:'Guest confirmed cancellation',p_replacement_check_in:null,p_replacement_check_out:null};
+test('R14 API keeps request and decision separate; exact key and caller token reach vetted RPC',async()=>{
+ const calls=[];const r=await run({method:'POST',query:{action:'request_reservation_change'},body:reservationRequest},remote(calls,key));
+ assert.equal(r.status,200);assert.equal(calls[1].url,env.SUPABASE_URL+'/rest/v1/rpc/hotel_request_reservation_change');assert.deepEqual(JSON.parse(calls[1].options.body),reservationRequest);
+ assert.equal(calls[1].options.headers.Authorization,'Bearer valid-jwt');
+ const decision={p_property:property,p_request:key,p_approve:true,p_note:'Reviewed original reservation terms'};
+ const d=await run({method:'POST',query:{action:'decide_reservation_change'},body:decision},remote(calls,'executed'));
+ assert.equal(d.status,200);assert.equal(calls[3].url,env.SUPABASE_URL+'/rest/v1/rpc/hotel_decide_reservation_change');
+});
+test('R15 HTTP legacy closure paths cannot invoke SQL directly',async()=>{
+ for(const [action,body] of [['close_reservation',{p_property:property,p_reservation:roomType,p_status:'cancelled',p_note:'Guest requests cancellation'}],['change_reservation',{p_property:property,p_reservation:roomType,p_status:'cancelled'}],['change_reservation',{p_property:property,p_reservation:roomType,p_status:'no_show'}]]){
+  const calls=[];const r=await run({method:'POST',query:{action},body},remote(calls));assert.equal(r.status,409);assert.equal(calls.length,1);
+ }
+});
+test('R16 request boundary matrix rejects unsafe dates, kind and extra approval fields',()=>{
+ for(const change of [{p_kind:'reschedule'},{p_kind:'reschedule',p_replacement_check_in:'2030-01-02',p_replacement_check_out:'2030-01-01'},{p_kind:'reschedule',p_replacement_check_in:'2030-01-01',p_replacement_check_out:'2030-02-01'},{p_replacement_check_in:'2030-01-01'},{p_kind:'refund'},{p_reason:'short'},{p_approve:true}]){
+  assert.throws(()=>validateAction('request_reservation_change',{...reservationRequest,...change}),e=>e.statusCode===422);
+ }
+});
+test('R17 explicit policy ranges and time format are validated before RPC',()=>{
+ const p={p_property:property,p_expected_version:0,p_arrival_time:'14:00',p_cancellation_notice_minutes:0,p_reschedule_notice_minutes:525600,p_response_minutes:10080,p_cancellation_refund_bps:10000};
+ assert.equal(validateAction('publish_reservation_policy',p).fn,'hotel_publish_reservation_policy');
+ for(const change of [{p_expected_version:-1},{p_expected_version:2147483646},{p_arrival_time:'24:00'},{p_cancellation_notice_minutes:-1},{p_reschedule_notice_minutes:525601},{p_response_minutes:0},{p_response_minutes:10081},{p_cancellation_refund_bps:10001},{p_cancellation_refund_bps:1.5}])assert.throws(()=>validateAction('publish_reservation_policy',{...p,...change}),e=>e.statusCode===422);
+});
+test('R18 pending queue is property scoped, bounded and separately filterable',async()=>{
+ const calls=[];const r=await run({method:'GET',query:{resource:'reservation_change_requests',property_id:property,state:'pending'}},remote(calls));
+ assert.equal(r.status,200);const query=new URL(calls[1].url).searchParams;assert.equal(query.get('status'),'eq.pending');assert.equal(query.get('property_id'),'eq.'+property);assert.equal(query.get('order'),'created_at.desc');assert.equal(query.get('limit'),'50');
+ for(const state of [['pending'],'in.(pending,executed)','executing'])assert.equal((await run({method:'GET',query:{resource:'reservation_change_requests',property_id:property,state}})).status,422);
 });

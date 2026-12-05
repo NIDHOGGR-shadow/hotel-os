@@ -87,6 +87,7 @@
     <p class="helper" id="staffWorkspaceDescription">Only records permitted for your role are shown here.</p>
     <p class="form-message" id="staffWorkspaceStatus" role="status" aria-live="polite"></p>
     <div id="staffWorkspaceRecords" class="admin-list"></div>
+    <div class="admin-card reservation-approval-workspace" id="staffReservationApprovals" hidden></div>
   </div>
   <div id="staffFinanceMount"></div><div class="admin-card" id="staffEnquiriesCard" hidden>
     <div class="section-caption"><div><span class="eyebrow">Guest requests</span><h2>Requests for your team</h2></div>
@@ -180,7 +181,7 @@
   <section id="reservationsTab" class="manage-pane" hidden>
     <div class="admin-card">
       <div class="section-caption"><div><span class="eyebrow">FRONT DESK</span><h2>Reservations</h2></div><span class="helper">Most recent 100 records</span></div>
-      <p class="helper">Search bookings, check guests in or out, and close confirmed bookings after contacting the guest. Cancellation and no-show actions release availability but preserve payments and audit history.</p>
+      <p class="helper">Search bookings and check guests in or out. Cancellation, date changes and no-show requests require an authorized hotel decision. A request never releases a room or sends a refund.</p>
       <div class="reservation-filters">
         <label for="reservationSearch">Search booking or guest<input id="reservationSearch" type="search" placeholder="Name, email, reference or dates" autocomplete="off"></label>
         <label for="reservationStatusFilter">Status<select id="reservationStatusFilter"><option value="all">All bookings</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="checked_out">Checked out</option><option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
@@ -188,6 +189,7 @@
       <div id="reservationStats" class="reservation-stats" aria-label="Booking counts"></div>
       <div id="reservationList" class="admin-list"></div>
     </div>
+    <div class="admin-card reservation-approval-workspace" id="reservationApprovalWorkspace"></div>
   </section>
   <section id="enquiriesTab" class="manage-pane" hidden>
     <div class="admin-card">
@@ -257,5 +259,5 @@
 </section>
 </main>
 <footer class="admin-footer"><div class="wrap">Hotel · Protected management workspace. <a href="/">Return to guest site</a></div></footer>
-<script src="/manage.js?v=operations-20261113" defer></script><script src="/hotel-media.js?v=admin-operations-20261112" defer></script><script src="/daily-records.js?v=staff-login-fix-20261112" defer></script><script src="/catalog-admin.js?v=operations-20261113" defer></script>
+<script src="/reservation-approvals.js" defer></script><script src="/manage.js?v=reservation-approval-20261205" defer></script><script src="/hotel-media.js?v=admin-operations-20261112" defer></script><script src="/daily-records.js?v=staff-login-fix-20261112" defer></script><script src="/catalog-admin.js?v=operations-20261113" defer></script>
 <script src="/admin-charts.js" defer></script><script src="/manage-finance.js" defer></script><script src="/staff-receipt.js" defer></script></body></html>

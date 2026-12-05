@@ -41,11 +41,11 @@ async function withToken(){
   if(Date.now()>session.expiresAt-60000)await refreshSession();
   return session.access_token;
 }
-async function operations(resourceOrAction,body){
+async function operations(resourceOrAction,body,query={}){
   const token=await withToken();
   const post=body!==undefined;
   const url=post?'/api/operations?action='+encodeURIComponent(resourceOrAction):
-    '/api/operations?'+new URLSearchParams({resource:resourceOrAction,property_id:config.propertyId,limit:'100'});
+    '/api/operations?'+new URLSearchParams({resource:resourceOrAction,property_id:config.propertyId,limit:'100',...(resourceOrAction==='reservation_change_requests'&&query.state?{state:query.state}:{})});
   return jsonFetch(url,{method:post?'POST':'GET',headers:{
     Authorization:'Bearer '+token,...(post?{'Content-Type':'application/json'}:{})
   },...(post?{body:JSON.stringify(body)}:{})});
@@ -231,6 +231,11 @@ const RESERVATION_STATES=Object.freeze({
   confirmed:'Confirmed',checked_in:'Checked in',checked_out:'Checked out',
   cancelled:'Cancelled',no_show:'No-show'
 });
+function approvalContext(refresh){
+  const property=config?.propertyId,actor=identity?.id,role=currentRole;
+  return {property,actor,role,request:operations,refresh,
+    isCurrent:()=>!!session&&config?.propertyId===property&&identity?.id===actor&&currentRole===role};
+}
 function renderReservations(){
   const root=el('reservationList'),stats=maybeEl('reservationStats');
   root.replaceChildren();
@@ -283,34 +288,8 @@ function renderReservations(){
     }
     if(item.status==='confirmed')statusButton('Check in','checked_in');
     if(item.status==='checked_in')statusButton('Check out','checked_out');
-    if(item.status==='confirmed'){
-      const close=node('details',undefined,'reservation-close'),title=node('summary','Close reservation (cancel / no-show)');
-      const copy=node('p','Contact the guest first. Closing releases the room for other bookings, but does not initiate a refund or delete financial records.','helper');
-      const label=node('label','Reason or contact outcome'),reason=node('textarea');
-      reason.rows=2;reason.minLength=10;reason.maxLength=1000;reason.required=true;
-      reason.placeholder='e.g. Called twice; guest confirmed they will not arrive.';
-      label.append(reason);close.append(title,copy,label);
-      const buttons=node('div',undefined,'admin-actions'),status=node('p','','form-message');
-      status.setAttribute('role','status');
-      for(const [next,labelText] of [['cancelled','Cancel reservation'],['no_show','Mark no-show']]){
-        if(next==='no_show'&&item.check_in>new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Lagos'}))continue;
-        const btn=node('button',labelText,next==='cancelled'?'button outline':'button');btn.type='button';
-        btn.addEventListener('click',async()=>{
-          const note=reason.value.trim();
-          if(note.length<10){status.textContent='Record at least 10 characters explaining the contact outcome.';reason.focus();return;}
-          if(!window.confirm('Confirm '+labelText.toLowerCase()+'? The booking will be released. Payments and audit history stay recorded.'))return;
-          btn.disabled=true;status.textContent='Saving reason and status…';
-          try{
-            await operations('close_reservation',{p_property:config.propertyId,p_reservation:item.id,p_status:next,p_note:note});
-            await loadData();
-            msg('actionStatus','Reservation '+(RESERVATION_STATES[next]||next).toLowerCase()+'. The contact reason was recorded in the audit trail. Review payments separately.',true);
-            void window.HotelDailyRecords?.load(true);
-          }catch(error){status.textContent=error.message||'Could not close reservation.';}
-          finally{btn.disabled=false;}
-        });
-        buttons.append(btn);
-      }
-      close.append(buttons,status);controls.append(close);
+    if(item.status==='confirmed'&&window.HotelReservationApprovals){
+      controls.append(window.HotelReservationApprovals.requestForm(item,approvalContext(loadData)));
     }
     if(controls.childElementCount)card.append(controls);
     root.append(card);
@@ -329,6 +308,7 @@ async function loadData(){
     metric('Active reservations',String(reservations.filter(r=>r.status==='confirmed'||r.status==='checked_in').length))
   );
   renderRates();renderInventory();renderReservations();
+  void window.HotelReservationApprovals?.load(maybeEl('reservationApprovalWorkspace'),approvalContext(loadData));
   window.HotelAdminCharts?.overview(rooms,reservations);
   const hasCategory=roomTypes.some(type=>type.active&&type.nightly_rate_minor>0);
   const hasPublishedRoom=rooms.some(room=>room.active&&roomTypes.some(type=>type.id===room.room_type_id&&type.active&&type.nightly_rate_minor>0));
@@ -419,6 +399,7 @@ function loggedIn(view){
   }
   if(view==='login'){
     window.HotelFinance?.clear();
+    window.HotelReservationApprovals?.clear();
     // A stale or incomplete dashboard must not break the staff login form.
     try{window.HotelDailyRecords?.clear();}catch(error){console.warn('Could not clear daily workspace',error);}
     try{window.HotelCatalogAdmin?.clear();}catch(error){console.warn('Could not clear catalog workspace',error);}
@@ -448,7 +429,15 @@ async function loadStaffWorkspace(){
   try{
     const data=await operations(view.resource);
     const rows=Array.isArray(data.data)?data.data:[];
-    rows.slice(0,100).forEach((record,i)=>root.append(simpleStaffItem(record,i)));
+    rows.slice(0,100).forEach((record,i)=>{
+      const card=simpleStaffItem(record,i);
+      if(currentRole==='front_desk'&&record.status==='confirmed'&&window.HotelReservationApprovals){
+        card.append(window.HotelReservationApprovals.requestForm(record,approvalContext(loadStaffWorkspace)));
+      }
+      root.append(card);
+    });
+    const approvalRoot=maybeEl('staffReservationApprovals');
+    if(approvalRoot){approvalRoot.hidden=currentRole!=='front_desk';if(currentRole==='front_desk')void window.HotelReservationApprovals?.load(approvalRoot,approvalContext(loadStaffWorkspace));}
     msg('staffWorkspaceStatus',rows.length?rows.length+' records loaded.':'No records are currently assigned to this role.',true);
   }catch(err){msg('staffWorkspaceStatus',err.message||'Unable to load these records.');}
 }
@@ -661,6 +650,7 @@ function openManagementTab(tab){
   }
   if(tab==='finance')window.HotelFinance?.open(currentRole);else window.HotelFinance?.clear();
   if(tab==='daily')void window.HotelDailyRecords?.load();
+  if(tab==='reservations')void window.HotelReservationApprovals?.load(maybeEl('reservationApprovalWorkspace'),approvalContext(loadData));
   if(tab==='menu'||tab==='stock')void window.HotelCatalogAdmin?.load();
   const titles={daily:'Your hotel, at a glance.',rates:'Rooms & pricing.',inventory:'Room status.',reservations:'Reservations.',enquiries:'Guest requests.',menu:'Food & menu.',stock:'Stock & supplies.',finance:'Payments & receipts.',staff:'Your team.'};
   el('dashboardHeading').textContent=titles[tab];
