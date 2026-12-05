@@ -303,3 +303,25 @@ test('Owner staff administration identifies members, audits role/access changes,
  assert.equal(await user(x.desk,"select public.has_staff_role("+q(x.p)+",array['concierge'])"),'t');
  assert.equal(await run("select action||':'||count(*) from public.audit_events where property_id="+q(x.p)+" and action='staff.access_updated' group by action"),'staff.access_updated:2');
 });
+
+test('Owner can withdraw a pending invitation and a withdrawn email cannot claim hotel access',async()=>{
+ const x=await seed(),invitee=randomUUID(),foreignOwner=randomUUID(),foreignProperty=randomUUID();
+ await run("insert into auth.users(id,email,email_confirmed_at) values ("+q(invitee)+",'invitee@example.invalid',now()),("+q(foreignOwner)+",'foreign-owner@example.invalid',now()); insert into public.properties(id,name) values ("+q(foreignProperty)+",'Foreign invite property'); insert into public.staff_memberships(property_id,user_id,role) values ("+q(foreignProperty)+","+q(foreignOwner)+",'owner')");
+ await user(x.owner,"select public.hotel_invite_staff("+[x.p,'invitee@example.invalid','concierge'].map(q).join(',')+")");
+ await user(foreignOwner,"select public.hotel_invite_staff("+[foreignProperty,'foreign-invitee@example.invalid','inventory'].map(q).join(',')+")");
+ const foreignInvite=await run("select id from hotel_private.staff_invites where property_id="+q(foreignProperty));
+ const listed=await user(x.owner,"select id::text||'|'||email||'|'||role||'|'||expired from public.hotel_list_staff_invites("+q(x.p)+")");
+ const actualId=listed.split('|')[0];assert.match(listed,/invitee@example\.invalid\|concierge\|false/);
+ await fail(user(x.manager,"select * from public.hotel_list_staff_invites("+q(x.p)+")"),/42501/);
+ await fail(user(x.owner,"select public.hotel_revoke_staff_invite("+[x.p,foreignInvite].map(q).join(',')+")"),/Staff invitation not found/);
+ assert.equal(await user(x.owner,"select public.hotel_revoke_staff_invite("+[x.p,actualId].map(q).join(',')+")"),'t');
+ assert.equal(await user(invitee,"select public.hotel_claim_staff_invite("+q(x.p)+")"),'f');
+ assert.equal(await run("select count(*) from public.staff_memberships where property_id="+q(x.p)+" and user_id="+q(invitee)),'0');
+ assert.equal(await user(x.owner,"select count(*) from public.hotel_list_staff_invites("+q(x.p)+")"),'0');
+ assert.equal(await user(x.owner,"select public.hotel_revoke_staff_invite("+[x.p,actualId].map(q).join(',')+")"),'f');
+ await user(x.owner,"select public.hotel_invite_staff("+[x.p,'invitee@example.invalid','facilities'].map(q).join(',')+")");
+ assert.equal(await user(invitee,"select public.hotel_claim_staff_invite("+q(x.p)+")"),'t');
+ assert.equal(await run("select role from public.staff_memberships where property_id="+q(x.p)+" and user_id="+q(invitee)),'facilities');
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='staff.invitation_revoked'"),'1');
+ assert.equal(await run("select has_function_privilege('anon','public.hotel_revoke_staff_invite(uuid,uuid)','EXECUTE')"),'f');
+});

@@ -30,6 +30,8 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   add_staff:{fn:'add_hotel_staff',fields:[['p_property','uuid'],['p_user','uuid'],['p_role','role']]},
   list_staff_access:{fn:'hotel_list_staff_access',fields:[['p_property','uuid']]},
   update_staff_access:{fn:'hotel_update_staff_access',fields:[['p_property','uuid'],['p_user','uuid'],['p_expected_role','staff_role'],['p_expected_active','boolean'],['p_role','staff_role'],['p_active','boolean']]},
+  list_staff_invites:{fn:'hotel_list_staff_invites',fields:[['p_property','uuid']]},
+  revoke_staff_invite:{fn:'hotel_revoke_staff_invite',fields:[['p_property','uuid'],['p_invite','uuid']]},
   create_room_type:{fn:'create_hotel_room_type',fields:[['p_property','uuid'],['p_name','name'],['p_rate_minor','money'],['p_capacity','count']]},
   create_room:{fn:'create_hotel_room',fields:[['p_property','uuid'],['p_room_type','uuid'],['p_room_number','text']]},
   create_guest:{fn:'create_hotel_guest',fields:[['p_property','uuid'],['p_name','name'],['p_email','email',true],['p_phone','phone',true]]},

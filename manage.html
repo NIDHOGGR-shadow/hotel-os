@@ -296,6 +296,11 @@
       <p class="form-message" id="inviteStaffStatus" role="status" aria-live="polite"></p>
     </div>
     <div class="admin-card">
+      <div class="section-caption"><div><h2>Pending invitations</h2><p class="helper">Withdraw hotel access for an unaccepted invitation. This does not remove an email already sent or delete its sign-in identity; a withdrawn invitation cannot grant access.</p></div><button class="button outline" type="button" id="refreshStaffInvites">Refresh invitations</button></div>
+      <p id="staffInvitesStatus" class="form-message" role="status" aria-live="polite"></p>
+      <div class="admin-list" id="staffInvitesList" aria-live="polite"></div>
+    </div>
+    <div class="admin-card">
       <div class="section-caption"><div><h2>Granted staff access</h2><p class="helper">Only the owner can change a non-owner account's role or access. Changes are enforced by the database and recorded in the audit log.</p></div><button class="button outline" type="button" id="refreshStaffMembers">Refresh staff</button></div>
       <p id="staffMembersStatus" class="form-message" role="status" aria-live="polite"></p>
       <div class="role-access-table"><table><thead><tr><th>Role</th><th>Workspace</th><th>Payment access</th></tr></thead><tbody><tr><td>Owner</td><td>All departments and staff invitations</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Manager</td><td>All operational departments</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Accountant</td><td>Financial records</td><td>All receipts, read only</td></tr><tr><td>Front desk</td><td>Reservations and guest requests</td><td>Room receipts and redemption</td></tr><tr><td>Concierge</td><td>Concierge and transport enquiries</td><td>None</td></tr><tr><td>Facilities</td><td>Facility appointment enquiries</td><td>None</td></tr><tr><td>Restaurant</td><td>Restaurant orders and dining requests</td><td>Food receipts and redemption</td></tr><tr><td>Inventory</td><td>Stock records</td><td>None</td></tr><tr><td>Housekeeping</td><td>Housekeeping records and requests</td><td>None</td></tr></tbody></table></div>
@@ -307,5 +312,5 @@
 </section>
 </main>
 <footer class="admin-footer"><div class="wrap">Hotel · Protected management workspace. <a href="/">Return to guest site</a></div></footer>
-<script src="/reservation-approvals.js?v=guest-request-source-20261205" defer></script><script src="/manage.js?v=staff-room-turnover-20261205" defer></script><script src="/hotel-media.js?v=admin-operations-20261112" defer></script><script src="/daily-records.js?v=staff-login-fix-20261112" defer></script><script src="/catalog-admin.js?v=operations-20261113" defer></script>
+<script src="/reservation-approvals.js?v=guest-request-source-20261205" defer></script><script src="/manage.js?v=staff-invitation-withdrawal-20261206" defer></script><script src="/hotel-media.js?v=admin-operations-20261112" defer></script><script src="/daily-records.js?v=staff-login-fix-20261112" defer></script><script src="/catalog-admin.js?v=operations-20261113" defer></script>
 <script src="/admin-charts.js" defer></script><script src="/manage-finance.js" defer></script><script src="/staff-receipt.js?v=food-preparation-20261205" defer></script></body></html>

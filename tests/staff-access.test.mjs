@@ -14,6 +14,16 @@ test('Owner staff access screen has accessible refresh and status controls',()=>
  assert.match(page,/Ownership changes require a separate process/);
 });
 
+test('Owner staff invitation area explains withdrawal and provides live status controls',()=>{
+ assert.match(page,/id="refreshStaffInvites"/);
+ assert.match(page,/id="staffInvitesStatus"[^>]*role="status"[^>]*aria-live="polite"/);
+ assert.match(page,/a withdrawn invitation cannot grant access/i);
+ assert.match(script,/operations\('list_staff_invites',\{p_property:config\.propertyId\}\)/);
+ assert.match(script,/operations\('revoke_staff_invite'/);
+ assert.match(script,/window\.confirm\('Withdraw hotel access for '/);
+ assert.match(script,/void loadStaffInvites\(\)/);
+});
+
 test('Staff directory and mutations are hidden behind an owner-only view and use database actions',()=>{
  assert.match(script,/if\(currentRole!=='owner'\)return;/);
  assert.match(script,/operations\('list_staff_access',\{p_property:config\.propertyId\}\)/);

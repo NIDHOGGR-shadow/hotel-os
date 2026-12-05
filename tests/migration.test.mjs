@@ -13,7 +13,16 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,47);
+ assert.equal(Object.keys(actions).length,49);
+});
+test('Pending staff invitations can only be listed or withdrawn by their property owner',()=>{
+ assert.match(allMigrations,/add column revoked_at timestamptz/);
+ assert.match(allMigrations,/create function public\.hotel_list_staff_invites\(p_property uuid\)/);
+ assert.match(allMigrations,/create function public\.hotel_revoke_staff_invite\(p_property uuid,p_invite uuid\)/);
+ assert.match(allMigrations,/i\.claimed_by is null and i\.revoked_at is null/);
+ assert.match(allMigrations,/staff\.invitation_revoked/);
+ assert.match(allMigrations,/grant execute on function public\.hotel_list_staff_invites\(uuid\) to authenticated/);
+ assert.match(allMigrations,/grant execute on function public\.hotel_revoke_staff_invite\(uuid,uuid\) to authenticated/);
 });
 test('Staff access directory and updates are owner-only, optimistic, property-scoped, and audited',()=>{
  assert.match(allMigrations,/create function public\.hotel_list_staff_access\(p_property uuid\)/);

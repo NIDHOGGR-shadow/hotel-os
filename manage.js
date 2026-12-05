@@ -1037,6 +1037,38 @@ async function loadStaffMembers(){
     status.textContent='Staff access loaded. Role and active status changes are audited.';
   }catch(err){status.textContent=err.message||'Unable to load staff access.';}
 }
+async function loadStaffInvites(){
+  if(currentRole!=='owner')return;
+  const root=maybeEl('staffInvitesList'),status=maybeEl('staffInvitesStatus'),account=identity?.id;
+  if(!root||!status)return;
+  root.replaceChildren();status.textContent='Loading pending invitations…';
+  try{
+    const result=await operations('list_staff_invites',{p_property:config.propertyId});
+    if(!session||identity?.id!==account||currentRole!=='owner')return;
+    const rows=Array.isArray(result.data)?result.data:[];
+    if(!rows.length){status.textContent='No unaccepted invitations.';return;}
+    for(const invite of rows){
+      const card=node('article',undefined,'admin-record');
+      const info=node('div');
+      info.append(node('h3',String(invite.email||'Staff email')));
+      const expiry=invite.expired?'Invitation expired · resend to issue a new link':
+        'Expires '+new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(invite.expires_at));
+      info.append(node('p',String(invite.role||'').replaceAll('_',' ')+' · '+expiry,'helper'));
+      const revoke=node('button',undefined,'button outline');revoke.type='button';revoke.textContent='Withdraw access';
+      revoke.addEventListener('click',async()=>{
+        if(currentRole!=='owner'||revoke.disabled)return;
+        if(!window.confirm('Withdraw hotel access for '+String(invite.email||'this invitation')+'?'))return;
+        revoke.disabled=true;status.textContent='Withdrawing invitation…';
+        try{
+          await operations('revoke_staff_invite',{p_property:config.propertyId,p_invite:invite.id});
+          await loadStaffInvites();
+        }catch(error){status.textContent=error.message||'Could not withdraw this invitation. Refresh before trying again.';revoke.disabled=false;}
+      });
+      card.append(info,revoke);root.append(card);
+    }
+    status.textContent=rows.length+' unaccepted invitation'+(rows.length===1?'':'s')+'.';
+  }catch(error){status.textContent=error.message||'Could not load invitations.';root.replaceChildren(node('p','Invitations are unavailable. Refresh to try again.','helper'));}
+}
 async function enterDashboard(){
   const role=await validateStaff();
   if(role==='owner'||role==='manager'){
@@ -1048,7 +1080,7 @@ async function enterDashboard(){
     openManagementTab(new URLSearchParams(location.search).get('view')==='finance'?'finance':'daily');
     msg('actionStatus','Welcome to HOTEL.',true);
     void loadEnquiries('enquiriesList');
-    if(role==='owner')void loadStaffMembers();
+    if(role==='owner'){void loadStaffMembers();void loadStaffInvites();}
   }else{
     loggedIn('staff');
     await loadStaffWorkspace();
@@ -1123,11 +1155,12 @@ el('inviteStaffForm').addEventListener('submit',async e=>{
     });
     form.reset();
     msg('inviteStaffStatus',data.message||'Staff access invitation sent.',true);
-    await loadStaffMembers();
+    await Promise.all([loadStaffMembers(),loadStaffInvites()]);
   }catch(err){msg('inviteStaffStatus',err.message||'Could not invite staff.');}
   finally{button.disabled=false;}
 });
 el('refreshStaffMembers').addEventListener('click',()=>void loadStaffMembers());
+el('refreshStaffInvites').addEventListener('click',()=>void loadStaffInvites());
 // Supabase sends one-time recovery links; this never creates a new staff account.
 el('forgotPasswordButton').addEventListener('click',()=>{
   el('resetPasswordEmail').value=el('loginEmail').value.trim();

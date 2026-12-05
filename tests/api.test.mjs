@@ -26,12 +26,25 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,47);
+ assert.equal(Object.keys(actions).length,49);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
   assert.ok(a.fields.length>0);
  }
+});
+test('Owner staff invitation list and withdrawal actions accept only fixed property and invitation IDs',async()=>{
+ const invite='66666666-6666-4666-8666-666666666666';
+ assert.deepEqual(validateAction('list_staff_invites',{p_property:property}),{
+  fn:'hotel_list_staff_invites',params:{p_property:property}
+ });
+ const input={p_property:property,p_invite:invite};
+ assert.deepEqual(validateAction('revoke_staff_invite',input),{fn:'hotel_revoke_staff_invite',params:input});
+ for(const invalid of [{...input,p_invite:'nope'},{...input,admin:true},{p_property:property}])assert.throws(()=>validateAction('revoke_staff_invite',invalid));
+ const calls=[],result=await run({method:'POST',query:{action:'revoke_staff_invite'},body:input},remote(calls,true));
+ assert.equal(result.status,200);assert.deepEqual(result.body,{data:true});
+ assert.equal(calls[1].url,env.SUPABASE_URL+'/rest/v1/rpc/hotel_revoke_staff_invite');
+ assert.deepEqual(JSON.parse(calls[1].options.body),input);
 });
 test('Owner staff-access actions validate supported roles and compare the saved access state',async()=>{
  const target='66666666-6666-4666-8666-666666666666';
