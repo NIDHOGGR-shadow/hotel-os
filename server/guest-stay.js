@@ -34,6 +34,26 @@ function transferCredential(code,now){
  return {tokenHash:createHash('sha256').update(token).digest('hex'),expiry};
 }
 const STATES=new Set(['confirmed','checked_in','checked_out','cancelled','no_show']);
+const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE=/^\+?[0-9][0-9 ()-]{6,24}$/;
+function readPrivacyRequest(input){
+ if(!input||typeof input!=='object'||Array.isArray(input)||
+    Object.keys(input).some(key=>!['requestId','kind','email','phone'].includes(key))||
+    !UUID.test(input.requestId||'')||!['contact_change','data_access','data_erasure'].includes(input.kind))return null;
+ const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
+ const phone=typeof input.phone==='string'?input.phone.trim():'';
+ if(input.kind==='contact_change'){
+  if(!email&&!phone)return null;
+  if(email&&(!EMAIL.test(email)||email.length>254))return null;
+  if(phone&&!PHONE.test(phone))return null;
+ }else if(email||phone)return null;
+ return {requestId:input.requestId,kind:input.kind,email:email||null,phone:phone||null};
+}
+function readConsent(input){
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(key=>!['marketing'].includes(key))||
+    typeof input.marketing!=='boolean')return null;
+ return {marketing:input.marketing};
+}
 
 export async function handleGuestStay(req,res,env=process.env,request=fetch,now=Date.now()){
  res.setHeader('Cache-Control','no-store');
@@ -61,7 +81,7 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
  }
  const property=env.HOTEL_PROPERTY_ID?.toLowerCase(),admin=supabaseAdminConfig(env);
  if(!UUID.test(property||'')||!admin)return reply(503,{error:'Stay access is temporarily unavailable.'});
- if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['checkoutAttemptId','transferCode','change','view','handoff','revokeTransfer','quote'].includes(key)))
+ if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['checkoutAttemptId','transferCode','change','view','handoff','revokeTransfer','quote','privacyRequest','consent'].includes(key)))
   return reply(422,{error:'Invalid stay request'});
  const transferred=body.transferCode!==undefined;
  if(transferred&&body.checkoutAttemptId!==undefined)return reply(422,{error:'Use one stay credential.'});
@@ -71,15 +91,15 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
  if(!transferred&&!reference)return reply(422,{error:'Invalid stay request'});
  if(body.revokeTransfer!==undefined&&body.revokeTransfer!==true)return reply(422,{error:'Invalid stay request'});
  const revoking=body.revokeTransfer===true;
- const wantsFolio=body.view==='folio',wantsTransfer=body.view==='transfer',wantsQuote=body.view==='quote';
+ const wantsFolio=body.view==='folio',wantsTransfer=body.view==='transfer',wantsQuote=body.view==='quote',wantsProfile=body.view==='profile';
  const quote=wantsQuote?readQuote(body.quote):null;
  if(wantsQuote&&!quote)return reply(422,{error:'Choose valid replacement dates to see the room-price estimate.'});
  if(body.quote!==undefined&&!wantsQuote)return reply(422,{error:'Invalid room-price estimate request.'});
- if(transferred&&(body.change!==undefined||body.handoff!==undefined||wantsTransfer||wantsQuote||wantsFolio&&!revoking))
+ if(transferred&&(body.change!==undefined||body.handoff!==undefined||body.privacyRequest!==undefined||body.consent!==undefined||wantsTransfer||wantsQuote||wantsProfile||wantsFolio&&!revoking))
   return reply(403,{error:'Transferred access can view the stay only.'});
  if(revoking&&(!transferred||body.view!==undefined||body.change!==undefined||body.handoff!==undefined))
   return reply(422,{error:'Invalid access-code revocation request.'});
- if(body.view!==undefined&&((!wantsFolio&&!wantsTransfer&&!wantsQuote)||body.change!==undefined||body.handoff!==undefined))
+ if(body.view!==undefined&&((!wantsFolio&&!wantsTransfer&&!wantsQuote&&!wantsProfile)||body.change!==undefined||body.handoff!==undefined||body.privacyRequest!==undefined||body.consent!==undefined))
   return reply(422,{error:'Invalid stay request'});
  const handoff=body.handoff;
  if(handoff!==undefined&&(!handoff||typeof handoff!=='object'||Array.isArray(handoff)
@@ -89,6 +109,12 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
   return reply(422,{error:'Invalid arrival or departure request.'});
  const change=body.change===undefined?null:readChange(body.change);
  if(body.change!==undefined&&!change)return reply(422,{error:'Check the request reason and dates, then review and accept the replacement total.'});
+ const privacyRequest=body.privacyRequest===undefined?null:readPrivacyRequest(body.privacyRequest);
+ if(body.privacyRequest!==undefined&&!privacyRequest)return reply(422,{error:'Check the privacy request details and try again.'});
+ const consent=body.consent===undefined?null:readConsent(body.consent);
+ if(body.consent!==undefined&&!consent)return reply(422,{error:'Choose a valid contact preference.'});
+ if((privacyRequest||consent)&&(body.change!==undefined||body.handoff!==undefined||body.view!==undefined)||privacyRequest&&consent)
+  return reply(422,{error:'Send one stay request at a time.'});
 
  const one=async(resource,filters)=>{
   const query=new URLSearchParams({...filters,property_id:'eq.'+property,limit:'2'});
@@ -149,11 +175,45 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
    return reply(200,{recorded:true});
   }
   const stay=await one('reservations',{
-   id:'eq.'+checkout.reservation_id,select:'id,property_id,status,check_in,check_out'+(wantsFolio?',currency':'')
+   id:'eq.'+checkout.reservation_id,select:'id,property_id,guest_id,status,check_in,check_out'+(wantsFolio?',currency':'')
   });
   if(!stay||stay.id!==checkout.reservation_id||stay.property_id!==property||
      !STATES.has(stay.status)||!DATE.test(stay.check_in)||!DATE.test(stay.check_out)||
      stay.check_out<=stay.check_in)return unavailable();
+  if(privacyRequest){
+   const response=await request(admin.url+'/rest/v1/rpc/hotel_request_guest_privacy_action',{
+    method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000),
+    body:JSON.stringify({p_property:property,p_reference:reference,p_request:privacyRequest.requestId,p_kind:privacyRequest.kind,
+     p_email:privacyRequest.email,p_phone:privacyRequest.phone})
+   });
+   const value=await response.json().catch(()=>null);
+   if(!response.ok&&value?.code==='42501')return unavailable();
+   if(!response.ok&&value?.code==='23505')return reply(409,{error:'A matching privacy request is already open. Contact the hotel if you need help.'});
+   if(!response.ok||value!==privacyRequest.requestId)return reply(503,{error:'Could not record the privacy request. Please retry.'});
+   return reply(200,{recorded:true,requestId:value});
+  }
+  if(consent){
+   const response=await request(admin.url+'/rest/v1/rpc/hotel_set_guest_contact_consent',{
+    method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000),
+    body:JSON.stringify({p_property:property,p_reference:reference,p_marketing:consent.marketing})
+   });
+   const value=await response.json().catch(()=>null);
+   if(!response.ok&&value?.code==='42501')return unavailable();
+   if(!response.ok||value!==true)return reply(503,{error:'Could not save the contact preference. Please retry.'});
+   return reply(200,{saved:true,marketing:consent.marketing});
+  }
+  if(wantsProfile){
+   const guest=await one('guests',{id:'eq.'+stay.guest_id,select:'id,property_id,full_name,email,phone'});
+   if(!guest||guest.id!==stay.guest_id||guest.property_id!==property||typeof guest.full_name!=='string')return unavailable();
+   const response=await request(admin.url+'/rest/v1/rpc/hotel_get_guest_contact_consent',{
+    method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000),
+    body:JSON.stringify({p_property:property,p_reference:reference})
+   });
+   const preference=await response.json().catch(()=>null);
+   if(!response.ok||!preference||typeof preference.marketing!=='boolean')throw Error('Preference unavailable');
+   return reply(200,{name:guest.full_name,email:typeof guest.email==='string'?guest.email:null,
+    phone:typeof guest.phone==='string'?guest.phone:null,marketing:preference.marketing,access:'accountless'});
+  }
   if(wantsQuote){
    if(stay.status!=='confirmed')return reply(422,{error:'Only a confirmed stay can request different dates.'});
    const response=await request(admin.url+'/rest/v1/rpc/hotel_quote_guest_reschedule',{

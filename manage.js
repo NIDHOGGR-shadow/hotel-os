@@ -312,6 +312,7 @@ async function loadData(){
   void loadAuditReview();
   void loadStockCountApprovals();
   void loadStayHandoffs('adminStayHandoffs',loadData);
+  void loadPrivacyRequests('adminPrivacyRequests',loadData);
   void window.HotelReservationApprovals?.load(maybeEl('reservationApprovalWorkspace'),approvalContext(loadData));
   window.HotelAdminCharts?.overview(rooms,reservations);
   const hasCategory=roomTypes.some(type=>type.active&&type.nightly_rate_minor>0);
@@ -625,6 +626,42 @@ async function loadStayHandoffs(rootId,reload){
    card.append(info,controls);list.append(card);
   }
  }catch(error){if(current())status.textContent=error.message||'Requests are temporarily unavailable.';}
+}
+const privacyReviewRoles=new Set(['owner','manager','front_desk']);
+const privacyLoads=new WeakMap();
+async function loadPrivacyRequests(rootId,reload){
+ const root=maybeEl(rootId);if(!root)return;
+ const role=currentRole,person=identity?.id,property=config?.propertyId,marker={};privacyLoads.set(root,marker);
+ const current=()=>session&&currentRole===role&&identity?.id===person&&config.propertyId===property&&privacyLoads.get(root)===marker;
+ root.hidden=!privacyReviewRoles.has(role);root.replaceChildren();if(root.hidden)return;
+ const status=node('p','Loading privacy requests…','form-message');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ const list=node('div',undefined,'admin-list');root.append(node('h2','Guest privacy and contact requests'),
+  node('p','Front desk may identify and route requests. Only owners or managers can record a privacy decision. Contact changes are not applied automatically.','helper'),status,list);
+ try{
+  const response=await operations('list_guest_privacy_requests',{p_property:property});if(!current())return;
+  const rows=Array.isArray(response.data)?response.data:[],labels={contact_change:'Contact change',data_access:'Data access',data_erasure:'Data deletion'};
+  status.textContent=rows.length?rows.length+' recent privacy requests.':'No privacy requests awaiting review.';
+  for(const row of rows){
+   if(!Object.hasOwn(labels,row.kind)||!['open','in_progress','completed','declined'].includes(row.status))continue;
+   const card=node('article',undefined,'admin-record'),info=node('div');
+   info.append(node('h3',labels[row.kind]),node('p','Reservation '+row.reservation_id+' · '+row.status.replace('_',' ')));
+   if(row.requested_email)info.append(node('p','Requested email: '+row.requested_email,'helper'));
+   if(row.requested_phone)info.append(node('p','Requested phone: '+row.requested_phone,'helper'));
+   card.append(info);
+   if(['owner','manager'].includes(role)&&!['completed','declined'].includes(row.status)){
+    const controls=node('div',undefined,'reservation-controls');
+    for(const [label,next] of [['Start review','in_progress'],['Record completed','completed'],['Decline request','declined']]){
+     const button=node('button',label,'button outline');button.type='button';button.disabled=row.status===next;
+     button.addEventListener('click',async()=>{if(!current()||button.disabled)return;button.disabled=true;status.textContent='Saving privacy decision…';
+      try{await operations('decide_guest_privacy_request',{p_property:property,p_request:row.id,p_status:next});if(current())await reload();}
+      catch(error){if(current())status.textContent=error.message||'Could not save the privacy decision.';}finally{button.disabled=false;}});
+     controls.append(button);
+    }
+    card.append(controls);
+   }
+   list.append(card);
+  }
+ }catch(error){if(current())status.textContent=error.message||'Privacy requests are temporarily unavailable.';}
 }
 const housekeepingDispatchLoads=new WeakMap();
 function maintenanceIssueCard(issue,facilitiesStaff=[],reload=loadHousekeepingDispatch){
@@ -1074,6 +1111,7 @@ async function loadStaffWorkspace(){
   const root=el('staffWorkspaceRecords');
   root.replaceChildren();msg('staffWorkspaceStatus','Loading your records…',true);
   void loadStayHandoffs('staffStayHandoffs',loadStaffWorkspace);
+  void loadPrivacyRequests('staffPrivacyRequests',loadStaffWorkspace);
   const enquiriesCard=maybeEl('staffEnquiriesCard');
   if(enquiriesCard)enquiriesCard.hidden=!ENQUIRY_ROLES.has(currentRole);
   if(ENQUIRY_ROLES.has(currentRole)&&maybeEl('staffEnquiriesList'))void loadEnquiries('staffEnquiriesList');
@@ -1361,7 +1399,7 @@ async function signOut(){
   }
   setSession(null);identity=null;currentRole=null;loggedIn('login');
   el('enquiriesList').replaceChildren();el('staffEnquiriesList').replaceChildren();
-  for(const id of ['staffStayHandoffs','adminStayHandoffs'])maybeEl(id)?.replaceChildren();
+  for(const id of ['staffStayHandoffs','adminStayHandoffs','staffPrivacyRequests','adminPrivacyRequests'])maybeEl(id)?.replaceChildren();
   document.querySelectorAll('[data-find-enquiry]').forEach(form=>form.reset());
   msg('loginStatus','Signed out.',true);
 }

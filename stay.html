@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/hotel.css">
   <script src="/appearance-init.js"></script>
   <link rel="stylesheet" href="/site-shell.css?v=stay-visibility-20261205">
-  <script src="/guest-stay.js?v=stay-price-consent-20261206" defer></script>
+  <script src="/guest-stay.js?v=guest-privacy-20261206" defer></script>
 </head>
 <body>
   <header class="masthead"><div class="wrap nav"><a class="brand" href="/">Hotel<span>.</span></a></div></header>
@@ -59,6 +59,38 @@
           <button id="stay-folio-button" type="button" class="button outline">View recent entries</button>
           <p id="stay-folio-status" role="status" aria-live="polite"></p>
           <ul id="stay-folio-entries"></ul>
+        </section>
+        <section id="stay-profile" aria-labelledby="stay-profile-title" hidden>
+          <h3 id="stay-profile-title">Profile and privacy</h3>
+          <p>This is accountless access for this verified checkout tab. It is not a password account. Personal details are never available through a transferred access code.</p>
+          <button id="stay-profile-button" type="button" class="button outline">View my profile</button>
+          <p id="stay-profile-status" role="status" aria-live="polite"></p>
+          <dl id="stay-profile-details" hidden>
+            <dt>Name</dt><dd id="stay-profile-name"></dd>
+            <dt>Email</dt><dd id="stay-profile-email"></dd>
+            <dt>Phone</dt><dd id="stay-profile-phone"></dd>
+          </dl>
+          <form id="stay-consent" hidden>
+            <label for="stay-marketing-consent"><input id="stay-marketing-consent" type="checkbox"> I agree to optional hotel news and offers. Essential stay messages are unaffected.</label>
+            <button type="submit" class="button outline">Save contact preference</button>
+            <p id="stay-consent-status" role="status" aria-live="polite"></p>
+          </form>
+          <form id="stay-contact-change" hidden>
+            <h4>Request a contact change</h4>
+            <p>For your protection, the hotel reviews the request before changing reservation contact details.</p>
+            <div class="field"><label for="stay-profile-new-email">New email (optional)</label><input id="stay-profile-new-email" type="email" maxlength="254" autocomplete="email"></div>
+            <div class="field"><label for="stay-profile-new-phone">New phone (optional)</label><input id="stay-profile-new-phone" type="tel" minlength="7" maxlength="25" autocomplete="tel"></div>
+            <button type="submit" class="button outline">Request contact change</button>
+            <p id="stay-contact-status" role="status" aria-live="polite"></p>
+          </form>
+          <div id="stay-data-actions" hidden>
+            <h4>Your data</h4>
+            <p>Ask the hotel for a copy of your data or request deletion where retention law and active stay obligations permit. A request does not immediately erase booking or financial records.</p>
+            <button id="stay-data-access" type="button" class="button outline">Request my data</button>
+            <button id="stay-data-erasure" type="button" class="button outline">Request deletion</button>
+            <p id="stay-data-status" role="status" aria-live="polite"></p>
+          </div>
+          <button id="stay-end-access" type="button" class="button outline">End access on this tab</button>
         </section>
         <p id="stay-change-status" role="status" aria-live="polite" hidden></p>
         <form id="stay-change" method="post" action="/api/guest-stay" hidden>
