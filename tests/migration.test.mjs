@@ -13,7 +13,7 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,35);
+ assert.equal(Object.keys(actions).length,36);
 });
 test('Every domain table enables property-scoped RLS',()=>{
  const names=[...schema.matchAll(/create table public\.([a-z_]+)\s*\(/g)].map(m=>m[1]);

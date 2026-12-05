@@ -58,6 +58,7 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   create_restaurant_table:{fn:'create_hotel_restaurant_table',fields:[['p_property','uuid'],['p_label','text'],['p_seats','seats']]},
   update_food_preparation:{fn:'hotel_update_food_preparation',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_preparation']]},
   update_turnover:{fn:'hotel_update_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_status','turnover_status']]},
+  assign_turnover:{fn:'hotel_assign_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_assignee','uuid',true]]},
   set_room_condition:{fn:'set_hotel_room_condition',fields:[['p_property','uuid'],['p_room','uuid'],['p_condition','condition']]},
   finalize_restaurant_order:{fn:'finalize_restaurant_order',fields:[['p_property','uuid'],['p_order','uuid']]}
 };
@@ -197,7 +198,8 @@ function safeDatabaseError(code:string|undefined,message:string|undefined,status
     'Duplicate stock item line','Invalid purchase order quantity or cost','Stock item not found',
     'Invalid delivery receipt','Invalid delivery receipt line','Duplicate delivery line','Purchase order not found',
     'Purchase order cannot be submitted','Purchase order is not awaiting manager approval','Purchase order is not receiving deliveries','Delivery exceeds outstanding quantity',
-    'Only an unsent draft order may be cancelled','Provide a cancellation reason'];
+    'Only an unsent draft order may be cancelled','Provide a cancellation reason','Housekeeping disabled',
+    'Housekeeping staff member unavailable','Turnover unavailable','Turnover unavailable for assignment'];
   if(message&&known.includes(message))return new ApiError(message.startsWith('No available')?409:422,message);
   return new ApiError(status>=400&&status<500?422:502,'Unable to complete the requested operation');
 }

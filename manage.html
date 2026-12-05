@@ -146,6 +146,13 @@
     </nav>
   <div class="workspace-content"><p class="form-message" id="actionStatus" role="status" aria-live="polite"></p>
   <section id="dailyTab" class="manage-pane"><div class="overview-charts" id="overviewCharts" hidden><section class="admin-card chart-card"><span class="eyebrow">ROOM OPERATIONS</span><h2>Room condition</h2><div id="roomChart"></div></section><section class="admin-card chart-card"><span class="eyebrow">FRONT DESK</span><h2>Reservation status</h2><div id="reservationChart"></div></section></div>
+    <section class="admin-card" id="housekeepingDispatch" hidden aria-labelledby="housekeepingDispatchHeading">
+      <div class="section-caption"><div><span class="eyebrow">HOUSEKEEPING DISPATCH</span><h2 id="housekeepingDispatchHeading">Assign room turnover</h2></div>
+        <button class="button outline" type="button" id="refreshHousekeepingDispatch">Refresh tasks</button></div>
+      <p class="helper">Assign pending checkout cleaning to an active housekeeping team member. Assignment does not mark a room clean or change its readiness.</p>
+      <p id="housekeepingDispatchStatus" class="form-message" role="status" aria-live="polite"></p>
+      <div id="housekeepingDispatchList" class="admin-list"></div>
+    </section>
     <div class="admin-card">
       <div class="section-caption"><div><span class="eyebrow">Daily reconciliation</span><h2>Rooms, receipts &amp; stock</h2></div>
         <form id="dailyDateForm" class="daily-date-controls"><button type="button" id="dailyPrevious" aria-label="Previous day">&larr;</button><label for="dailyDate">Date<input id="dailyDate" type="date" min="2000-01-01" max="2100-12-31" required></label><button type="button" id="dailyNext" aria-label="Next day">&rarr;</button><button type="submit" class="button">View day</button></form>

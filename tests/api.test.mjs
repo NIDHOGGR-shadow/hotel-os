@@ -26,7 +26,7 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,35);
+ assert.equal(Object.keys(actions).length,36);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
@@ -210,6 +210,10 @@ test('housekeeping turnover lists active checkout tasks and accepts only explici
  assert.equal(calls[1].options.headers.Authorization,headers.authorization);
  assert.equal(validateAction('update_turnover',{p_property:property,p_task:key,p_status:'completed'}).fn,'hotel_update_turnover');
  assert.throws(()=>validateAction('update_turnover',{p_property:property,p_task:key,p_status:'ready'}),/housekeeping status/);
+ const assignment=validateAction('assign_turnover',{p_property:property,p_task:key,p_assignee:user});
+ assert.equal(assignment.fn,'hotel_assign_turnover');assert.equal(assignment.params.p_assignee,user);
+ assert.equal(validateAction('assign_turnover',{p_property:property,p_task:key,p_assignee:null}).params.p_assignee,null);
+ assert.throws(()=>validateAction('assign_turnover',{p_property:property,p_task:key,p_assignee:'not-a-user'}),/identifier/);
 });
 
 test('kitchen preparation action cannot accept fulfillment as a transition',()=>{

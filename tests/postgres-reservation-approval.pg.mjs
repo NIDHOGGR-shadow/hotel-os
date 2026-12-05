@@ -34,6 +34,21 @@ test('R01 property owner publishes explicit immutable version; unauthorized role
  assert.equal(await run("select policy_version from hotel_private.reservation_policy_snapshots where reservation_id="+q(x.res)),'1');
  await fail(user(x.owner,"update public.reservation_change_policies set cancellation_refund_bps=10000 where property_id="+q(x.p)),/42501/);
 });
+test('Housekeeping dispatch is property and role scoped, validates active assignees, and leaves room condition unchanged',async()=>{
+ const x=await seed(),housekeeper=randomUUID(),inactive=randomUUID(),foreignHousekeeper=randomUUID(),otherProperty=randomUUID(),task=randomUUID();
+ await run("insert into auth.users(id) values "+[housekeeper,inactive,foreignHousekeeper,otherProperty].map(q).map(id=>"("+id+")").join(',')+
+  "; insert into public.properties(id,name) values ("+q(otherProperty)+",'Other hotel'); insert into public.staff_memberships(property_id,user_id,role,active) values ("+q(x.p)+","+q(housekeeper)+",'housekeeping',true),("+q(x.p)+","+q(inactive)+",'housekeeping',false),("+q(otherProperty)+","+q(foreignHousekeeper)+",'housekeeping',true); insert into public.property_features(property_id,feature) values ("+q(x.p)+",'housekeeping'); insert into public.housekeeping_tasks(id,property_id,room_id,reservation_id) values ("+q(task)+","+q(x.p)+","+q(x.r)+","+q(x.res)+")");
+ await fail(user(x.desk,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+","+q(housekeeper)+")"),/42501/);
+ await fail(user(x.manager,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+","+q(inactive)+")"),/Housekeeping staff member unavailable/);
+ await fail(user(x.manager,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+","+q(foreignHousekeeper)+")"),/Housekeeping staff member unavailable/);
+ assert.equal(await user(x.owner,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+","+q(housekeeper)+")"),task);
+ assert.equal(await run("select assignee_id from public.housekeeping_tasks where property_id="+q(x.p)+" and id="+q(task)),housekeeper);
+ assert.equal(await run("select condition from public.rooms where property_id="+q(x.p)+" and id="+q(x.r)), 'ready');
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='housekeeping.turnover_assigned' and entity_id="+q(task)), '1');
+ await run("update public.housekeeping_tasks set status='in_progress' where property_id="+q(x.p)+" and id="+q(task));
+ await fail(user(x.manager,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+",null)"),/Turnover unavailable for assignment/);
+ assert.equal(await run("select has_table_privilege('authenticated','public.housekeeping_tasks','UPDATE')"),'f');
+});
 test('R02 request is durable, idempotent and cannot cancel or send a refund',async()=>{
  const x=await seed(),id=randomUUID();assert.equal(await request(x,{id}),id);assert.equal(await request(x,{id}),id);
  await fail(request(x,{id,reason:'Different guest instructions'}),/23505/);

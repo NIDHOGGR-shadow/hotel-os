@@ -441,6 +441,54 @@ async function loadStayHandoffs(rootId,reload){
   }
  }catch(error){if(current())status.textContent=error.message||'Requests are temporarily unavailable.';}
 }
+const housekeepingDispatchLoads=new WeakMap();
+async function loadHousekeepingDispatch(){
+ const section=maybeEl('housekeepingDispatch'),root=maybeEl('housekeepingDispatchList'),status=maybeEl('housekeepingDispatchStatus');
+ if(!section||!root||!status)return;
+ section.hidden=!['owner','manager'].includes(currentRole);root.replaceChildren();
+ if(section.hidden)return;
+ const role=currentRole,person=identity?.id,property=config?.propertyId,marker={};housekeepingDispatchLoads.set(root,marker);
+ const current=()=>session&&currentRole===role&&identity?.id===person&&config?.propertyId===property&&housekeepingDispatchLoads.get(root)===marker;
+ status.textContent='Loading pending room turnover…';
+ try{
+  const [taskData,staffData,roomData]=await Promise.all([
+   operations('housekeeping_tasks',undefined,{lane:'turnover'}),operations('staff_memberships'),operations('rooms')
+  ]);
+  if(!current())return;
+  const staff=(Array.isArray(staffData.data)?staffData.data:[]).filter(row=>row.active&&row.role==='housekeeping');
+  const rooms=new Map((Array.isArray(roomData.data)?roomData.data:[]).map(row=>[row.id,row.room_number]));
+  const tasks=(Array.isArray(taskData.data)?taskData.data:[]).filter(row=>row.reservation_id&&row.status!=='completed'&&row.status!=='cancelled');
+  if(!tasks.length){status.textContent='No active checkout turnover tasks.';return;}
+  for(const task of tasks){
+   const room=rooms.get(task.room_id)||String(task.room_id).slice(0,8),card=node('article',undefined,'admin-record'),info=node('div');
+   info.append(node('h3','Room '+room),node('p',task.status==='pending'?'Pending cleaning':'Cleaning in progress','helper'));
+   const assignee=staff.find(row=>row.user_id===task.assignee_id);
+   info.append(node('p',assignee?'Assigned to housekeeping staff · '+String(assignee.user_id).slice(-6):task.assignee_id?'Assigned to unavailable staff · '+String(task.assignee_id).slice(-6):'Unassigned','helper'));card.append(info);
+   if(task.status==='pending'){
+    const form=node('form',undefined,'enquiry-update'),label=node('label','Assign to housekeeping'),select=document.createElement('select');
+    select.setAttribute('aria-label','Assign room '+room+' to housekeeping');
+    const unassigned=node('option','Unassigned');unassigned.value='';select.append(unassigned);
+    if(task.assignee_id&&!assignee){const unavailable=node('option','Unavailable staff · '+String(task.assignee_id).slice(-6));unavailable.value=task.assignee_id;select.append(unavailable);}
+    for(const member of staff){const option=node('option','Housekeeping staff · '+String(member.user_id).slice(-6));option.value=member.user_id;select.append(option);}
+    select.value=task.assignee_id||'';label.append(select);
+    const save=node('button','Save assignment','button outline');save.type='submit';
+    const result=node('p','','form-message');result.setAttribute('role','status');result.setAttribute('aria-live','polite');form.append(label,save);card.append(form,result);
+    form.addEventListener('submit',async event=>{
+     event.preventDefault();if(!current()||save.disabled)return;
+     if(select.value===task.assignee_id&&task.assignee_id&&!assignee){result.textContent='Choose an active housekeeper or select Unassigned.';return;}
+     save.disabled=select.disabled=true;result.textContent='Saving assignment…';
+     try{
+      await operations('assign_turnover',{p_property:property,p_task:task.id,p_assignee:select.value||null});
+      if(current()){result.textContent='Assignment saved. Room condition is unchanged.';await loadHousekeepingDispatch();}
+     }catch(error){if(current())result.textContent=error.message||'Could not save this assignment. Refresh tasks and try again.';}
+     finally{save.disabled=select.disabled=false;}
+    });
+   }
+   root.append(card);
+  }
+  status.textContent=tasks.length+' active checkout turnover task'+(tasks.length===1?'':'s')+'.'+(staff.length?'':' No active housekeeping team members are available.');
+ }catch(error){if(current())status.textContent=error.message||'Housekeeping tasks are temporarily unavailable.';}
+}
 const STAFF_VIEWS={
   front_desk:{resource:'reservations',title:'Reservations',description:'View the reservation records assigned to HOTEL front desk.'},
   restaurant:{resource:'restaurant_orders',title:'Restaurant orders',description:'Review restaurant orders authorized for your role.'},
@@ -928,6 +976,7 @@ for(const field of ['roomSearch','roomConditionFilter'])maybeEl(field)?.addEvent
 el('logoutButton').addEventListener('click',signOut);
 el('staffLogoutButton').addEventListener('click',signOut);
 el('staffRefreshButton').addEventListener('click',loadStaffWorkspace);
+maybeEl('refreshHousekeepingDispatch')?.addEventListener('click',loadHousekeepingDispatch);
 el('refreshButton').addEventListener('click',async()=>{
   el('refreshButton').disabled=true;msg('actionStatus','Refreshing records…');
   try{await loadData();await loadEnquiries('enquiriesList');if(el('dailyTab').hidden===false)await window.HotelDailyRecords?.load(true);if(!el('financeTab').hidden)window.HotelFinance?.open(currentRole);if(!el('menuTab').hidden||!el('stockTab').hidden)await window.HotelCatalogAdmin?.load();msg('actionStatus','Up to date.',true);}catch(e){msg('actionStatus',e.message);}
@@ -941,7 +990,7 @@ function openManagementTab(tab){
     if(pane)pane.hidden=tab!==value;
   }
   if(tab==='finance')window.HotelFinance?.open(currentRole);else window.HotelFinance?.clear();
-  if(tab==='daily')void window.HotelDailyRecords?.load();
+  if(tab==='daily'){void window.HotelDailyRecords?.load();void loadHousekeepingDispatch();}
   if(tab==='reservations')void window.HotelReservationApprovals?.load(maybeEl('reservationApprovalWorkspace'),approvalContext(loadData));
   if(tab==='menu'||tab==='stock')void window.HotelCatalogAdmin?.load();
   if(tab==='stock')void loadInventoryPurchasing('adminInventoryPurchasing','adminInventoryPurchasingContent');
