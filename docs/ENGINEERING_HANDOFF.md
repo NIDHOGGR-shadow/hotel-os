@@ -86,10 +86,11 @@ Existing `GS-EVT-*`, `GS-FAC-*` and `GE-08-*` route rows were updated for the ne
 
 ### Verification and remaining acceptance
 
-- GitHub Actions run [47559812974](https://github.com/NIDHOGGR-shadow/hotel-os/actions/runs/47559812974) passed on feature commit `f46c7c98c503a78ca84e591475c4e73d11e4312c`: 646/646 regression tests, backend TypeScript typecheck, the complete migration chain on disposable PostgreSQL, and 47/47 PostgreSQL integration/concurrency tests.
-- No local tests or local PostgreSQL/Supabase database were run. The online workflow used only its disposable CI database and synthetic fixtures.
+- GitHub Actions run [47560264887](https://github.com/NIDHOGGR-shadow/hotel-os/actions/runs/47560264887) passed on feature code commit `ec2af6bd65650595c4f65fd5fcb0ae3eeaf1b108`: 646/646 regression tests, backend TypeScript typecheck, the complete migration chain on disposable PostgreSQL, and 47/47 PostgreSQL integration/concurrency tests.
+- Supabase verification used only the restored, empty disposable project `hotel-os-current5-disposable-20261205` (`uxjpfcgllbsgnrzxiowb`). The department resource calendar migration applied successfully. A synthetic transaction verified event assignment visibility, front-desk and wrong-property denial, stale-version rejection, explicit confirmation and retry idempotency, exception/resume/completion, and capacity rejection. The transaction rolled back; follow-up counts showed zero fixture properties/users and zero service resources, slots or bookings. The active Hotel project was not touched. No local database tests were run.
+- Supabase Advisor returned a critical `rls_disabled` finding for `hotel_private.owner_invites`, `hotel_private.staff_invites` and `hotel_private.reservation_policy_snapshots`. Its generic enable-RLS SQL was not applied; review the private schema exposure and intended function access before choosing a policy-safe remediation.
 - Responsive/accessibility checks cover labeled controls and live status regions in source. Full browser checks at 390/834/1440 px, keyboard/screen-reader review, visual parity and authenticated hotel acceptance remain open.
-- No real guest records, live payment, production resource, production database, deployment or live site was used. No notification was sent.
+- No real guest records, live payment, production resource, production database or production deployment was used. The PR's Vercel preview build failed with `exceeded_serverless_functions_per_deployment` (Hobby limit: 12 functions). No notification was sent.
 
 ## Design inventory and route mapping
 
