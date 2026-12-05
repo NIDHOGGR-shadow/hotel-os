@@ -26,7 +26,7 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,26);
+ assert.equal(Object.keys(actions).length,29);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
@@ -152,4 +152,41 @@ test('R18 pending queue is property scoped, bounded and separately filterable',a
  const calls=[];const r=await run({method:'GET',query:{resource:'reservation_change_requests',property_id:property,state:'pending'}},remote(calls));
  assert.equal(r.status,200);const query=new URL(calls[1].url).searchParams;assert.equal(query.get('status'),'eq.pending');assert.equal(query.get('property_id'),'eq.'+property);assert.equal(query.get('order'),'created_at.desc');assert.equal(query.get('limit'),'50');
  for(const state of [['pending'],'in.(pending,executed)','executing'])assert.equal((await run({method:'GET',query:{resource:'reservation_change_requests',property_id:property,state}})).status,422);
+});
+
+test('guest request lookup keeps exact reference, property, and caller identity together', async () => {
+ const reference='HREQ-0123456789ABCDEF';
+ const calls=[];
+ const query={resource:'guest_enquiries',property_id:property,reference};
+ const result=await run({method:'GET',query},remote(calls));
+ assert.equal(result.status,200);
+ const uri=new URL(calls[1].url);
+ assert.equal(uri.pathname,'/rest/v1/guest_enquiries');
+ assert.equal(uri.searchParams.get('reference'),'eq.'+reference);
+ assert.equal(uri.searchParams.get('property_id'),'eq.'+property);
+ assert.equal(calls[1].options.headers.Authorization,headers.authorization);
+ for(const invalid of ['', 'HREQ-0123456789ABCDEX', [reference]]){
+  const invalidCalls=[];
+  const denied=await run({method:'GET',query:{...query,reference:invalid}},remote(invalidCalls));
+  assert.equal(denied.status,422);
+  assert.equal(invalidCalls.length,1);
+ }
+});
+
+test('housekeeping turnover lists active checkout tasks and accepts only explicit task transitions',async()=>{
+ const calls=[];
+ const response=await run({method:'GET',query:{resource:'housekeeping_tasks',property_id:property,lane:'turnover'}},remote(calls));
+ assert.equal(response.status,200);
+ const params=new URL(calls[1].url).searchParams;
+ assert.equal(params.get('property_id'),'eq.'+property);
+ assert.equal(params.get('or'),'(reservation_id.is.null,status.in.(pending,in_progress))');
+ assert.equal(calls[1].options.headers.Authorization,headers.authorization);
+ assert.equal(validateAction('update_turnover',{p_property:property,p_task:key,p_status:'completed'}).fn,'hotel_update_turnover');
+ assert.throws(()=>validateAction('update_turnover',{p_property:property,p_task:key,p_status:'ready'}),/housekeeping status/);
+});
+
+test('kitchen preparation action cannot accept fulfillment as a transition',()=>{
+ const data={p_property:property,p_reference:'food-'+key,p_status:'preparing'};
+ assert.equal(validateAction('update_food_preparation',data).fn,'hotel_update_food_preparation');
+ assert.throws(()=>validateAction('update_food_preparation',{...data,p_status:'delivered'}),/Invalid preparation status/);
 });

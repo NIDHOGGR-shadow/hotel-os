@@ -11,7 +11,7 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind';
+type ParamType = 'food_reference' | 'food_preparation' | 'turnover_status' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
@@ -33,6 +33,7 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   create_guest:{fn:'create_hotel_guest',fields:[['p_property','uuid'],['p_name','name'],['p_email','email',true],['p_phone','phone',true]]},
   create_reservation:{fn:'create_room_reservation',fields:[['p_property','uuid'],['p_guest','uuid'],['p_room_type','uuid'],['p_check_in','date'],['p_check_out','date'],['p_request_key','uuid']]},
   change_reservation:{fn:'change_reservation_status',fields:[['p_property','uuid'],['p_reservation','uuid'],['p_status','status']]},
+  decide_stay_handoff:{fn:'hotel_decide_stay_handoff',fields:[['p_property','uuid'],['p_request','uuid'],['p_approve','boolean']]},
   close_reservation:{fn:'hotel_close_reservation',fields:[['p_property','uuid'],['p_reservation','uuid'],['p_status','close_status'],['p_note','close_reason']]},
   publish_reservation_policy:{fn:'hotel_publish_reservation_policy',fields:[['p_property','uuid'],['p_expected_version','policy_version'],['p_arrival_time','clock_time'],['p_cancellation_notice_minutes','notice_minutes'],['p_reschedule_notice_minutes','notice_minutes'],['p_response_minutes','response_minutes'],['p_cancellation_refund_bps','refund_bps']]},
   request_reservation_change:{fn:'hotel_request_reservation_change',fields:[['p_property','uuid'],['p_reservation','uuid'],['p_request_key','uuid'],['p_kind','change_kind'],['p_reason','close_reason'],['p_replacement_check_in','date',true],['p_replacement_check_out','date',true]]},
@@ -49,6 +50,8 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   open_restaurant_order:{fn:'open_restaurant_order',fields:[['p_property','uuid'],['p_table','uuid',true],['p_folio','uuid',true],['p_request_key','uuid']]},
   add_restaurant_item:{fn:'add_restaurant_item',fields:[['p_property','uuid'],['p_order','uuid'],['p_menu_item','uuid'],['p_quantity','quantity']]},
   create_restaurant_table:{fn:'create_hotel_restaurant_table',fields:[['p_property','uuid'],['p_label','text'],['p_seats','seats']]},
+  update_food_preparation:{fn:'hotel_update_food_preparation',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_preparation']]},
+  update_turnover:{fn:'hotel_update_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_status','turnover_status']]},
   set_room_condition:{fn:'set_hotel_room_condition',fields:[['p_property','uuid'],['p_room','uuid'],['p_condition','condition']]},
   finalize_restaurant_order:{fn:'finalize_restaurant_order',fields:[['p_property','uuid'],['p_order','uuid']]}
 };
@@ -97,6 +100,9 @@ function check(type:ParamType,value:unknown):unknown {
   if(type==='close_status'&&!['cancelled','no_show'].includes(s))throw new ApiError(422,'Invalid closure status');
   if(type==='catalog_kind'&&!['room-types','menu-items'].includes(s))throw new ApiError(422,'Invalid image category');
   if(type==='image_path'&&(s.length>240||!/^[0-9a-f-]{36}\/(?:room-types|menu-items)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/.test(s)))throw new ApiError(422,'Invalid image reference');
+  if(type==='food_reference'&&!/^food-[a-f0-9-]{36}$/.test(s))throw new ApiError(422,'Invalid food order reference');
+  if(type==='food_preparation'&&!['preparing','ready'].includes(s))throw new ApiError(422,'Invalid preparation status');
+  if(type==='turnover_status'&&!['in_progress','completed'].includes(s))throw new ApiError(422,'Invalid housekeeping status');
   if(type==='enquiry_status'&&!['open','in_progress','resolved','cancelled'].includes(s))throw new ApiError(422,'Invalid enquiry status');
   if(type==='timezone'&&(s.length<2||s.length>80))throw new ApiError(422,'Invalid timezone');
   if(type==='role'&&!['manager','front_desk','restaurant','inventory','housekeeping','accountant'].includes(s))throw new ApiError(422,'Invalid role');
@@ -195,6 +201,22 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
       const params=new URLSearchParams({select:'*',limit:String(limit)});
       if(resource!=='properties')params.set('property_id','eq.'+property);
       if(resource==='guest_enquiries'||resource==='reservations'||resource==='reservation_change_requests')params.set('order','created_at.desc');
+      if(resource==='housekeeping_tasks'&&req.query?.lane!==undefined){
+        if(req.query.lane!=='turnover')throw new ApiError(422,'Invalid housekeeping lane');
+        params.set('or','(reservation_id.is.null,status.in.(pending,in_progress))');
+        params.set('order','created_at.desc');
+      }
+      if(resource==='guest_requests'&&req.query?.lane!==undefined){
+        if(req.query.lane!=='stay_handoff')throw new ApiError(422,'Invalid guest request lane');
+        params.set('category','in.(arrival_handoff,departure_handoff)');
+        params.set('status','eq.open');
+        params.set('order','created_at.desc');
+      }
+      if(resource==='guest_enquiries'&&req.query?.reference!==undefined){
+        const reference=onlyString(req.query.reference);
+        if(!reference||!/^HREQ-[A-F0-9]{16}$/.test(reference))throw new ApiError(422,'Invalid guest request reference');
+        params.set('reference','eq.'+reference);
+      }
       if(resource==='reservation_change_policies')params.set('order','version.desc');
       if(resource==='reservation_change_requests'){
         const state=onlyString(req.query?.state);

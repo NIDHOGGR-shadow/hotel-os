@@ -20,7 +20,8 @@ export async function verifyWebhookCharge(payment,env,base,headers,request){
  if(verified?.status!==true||!charge||
     (payment.amount!==undefined&&(!Number.isSafeInteger(payment.amount)||payment.amount!==charge.amount_minor))||
     (payment.currency!==undefined&&payment.currency!==charge.currency))return fail(422,'Payment details did not match Paystack verification');
- if(!await persistVerifiedCharge(base,headers,charge,request))return fail(409,'Stored payment identity conflicts with provider verification');
+ // Food settlement owns its ledger insert in the same transaction as the order.
+ if(!/^food-[a-f0-9-]{36}$/.test(charge.reference)&&!await persistVerifiedCharge(base,headers,charge,request))return fail(409,'Stored payment identity conflicts with provider verification');
  return {status:200,charge,transaction:tx};
 }
 

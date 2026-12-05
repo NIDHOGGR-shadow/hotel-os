@@ -87,13 +87,18 @@
     <p class="helper" id="staffWorkspaceDescription">Only records permitted for your role are shown here.</p>
     <p class="form-message" id="staffWorkspaceStatus" role="status" aria-live="polite"></p>
     <div id="staffWorkspaceRecords" class="admin-list"></div>
+    <section class="admin-card" id="staffStayHandoffs" hidden></section>
     <div class="admin-card reservation-approval-workspace" id="staffReservationApprovals" hidden></div>
   </div>
   <div id="staffFinanceMount"></div><div class="admin-card" id="staffEnquiriesCard" hidden>
     <div class="section-caption"><div><span class="eyebrow">Guest requests</span><h2>Requests for your team</h2></div>
       <button class="button outline" type="button" data-refresh-enquiries="staffEnquiriesList">Refresh requests</button></div>
     <p class="helper">The latest 100 requests permitted for your role. A request needs staff follow-up; it is not a confirmed booking.</p>
-    <p class="form-message" id="staffEnquiriesListStatus" role="status" aria-live="polite"></p>
+    <form class="catalog-form" data-find-enquiry="staffEnquiriesList">
+        <label>Request reference<input name="reference" placeholder="HREQ-0000000000000001" maxlength="21" autocapitalize="characters" spellcheck="false" required></label>
+        <button class="button outline" type="submit">Find request</button>
+      </form>
+      <p class="form-message" id="staffEnquiriesListStatus" role="status" aria-live="polite"></p>
     <div class="admin-list" id="staffEnquiriesList"></div>
   </div>
 </section>
@@ -189,6 +194,7 @@
       <div id="reservationStats" class="reservation-stats" aria-label="Booking counts"></div>
       <div id="reservationList" class="admin-list"></div>
     </div>
+    <section class="admin-card" id="adminStayHandoffs" hidden></section>
     <div class="admin-card reservation-approval-workspace" id="reservationApprovalWorkspace"></div>
   </section>
   <section id="enquiriesTab" class="manage-pane" hidden>
@@ -196,6 +202,10 @@
       <div class="section-caption"><div><span class="eyebrow">GUEST COMMUNICATIONS</span><h2>Guest inbox</h2></div>
         <button class="button outline" type="button" data-refresh-enquiries="enquiriesList">Refresh inbox</button></div>
       <p class="helper">Messages from your hotel website: contact questions, dining requests, event enquiries and guest services. These are enquiries, not confirmed reservations. Contact each guest, update their status and keep internal notes here.</p>
+      <form class="catalog-form" data-find-enquiry="enquiriesList">
+        <label>Request reference<input name="reference" placeholder="HREQ-0000000000000001" maxlength="21" autocapitalize="characters" spellcheck="false" required></label>
+        <button class="button outline" type="submit">Find request</button>
+      </form>
       <p class="form-message" id="enquiriesListStatus" role="status" aria-live="polite"></p>
       <div class="admin-list" id="enquiriesList"></div>
     </div>
@@ -259,5 +269,5 @@
 </section>
 </main>
 <footer class="admin-footer"><div class="wrap">Hotel · Protected management workspace. <a href="/">Return to guest site</a></div></footer>
-<script src="/reservation-approvals.js" defer></script><script src="/manage.js?v=reservation-approval-20261205" defer></script><script src="/hotel-media.js?v=admin-operations-20261112" defer></script><script src="/daily-records.js?v=staff-login-fix-20261112" defer></script><script src="/catalog-admin.js?v=operations-20261113" defer></script>
-<script src="/admin-charts.js" defer></script><script src="/manage-finance.js" defer></script><script src="/staff-receipt.js" defer></script></body></html>
+<script src="/reservation-approvals.js?v=guest-request-source-20261205" defer></script><script src="/manage.js?v=staff-room-turnover-20261205" defer></script><script src="/hotel-media.js?v=admin-operations-20261112" defer></script><script src="/daily-records.js?v=staff-login-fix-20261112" defer></script><script src="/catalog-admin.js?v=operations-20261113" defer></script>
+<script src="/admin-charts.js" defer></script><script src="/manage-finance.js" defer></script><script src="/staff-receipt.js?v=food-preparation-20261205" defer></script></body></html>

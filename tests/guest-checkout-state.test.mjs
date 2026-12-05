@@ -36,7 +36,7 @@ function harness(execute){
   throw Error('Unexpected request: '+url);
  };
  const storage=new Map();
- execute({document,window:{},location,fetch,URLSearchParams,crypto:{randomUUID},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
+ execute({document,window:{},location,fetch,URLSearchParams,AbortSignal,crypto:{randomUUID},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
  const fire=(node,k)=>Promise.all((node.listeners[k]??[]).map(fn=>fn({preventDefault(){}})));
  const ready=async()=>{for(let i=0;i<10;i++)await Promise.resolve()};
  const search=async()=>{const pending=fire(form,'submit');availability.resolve({ok:true,json:async()=>({rooms:[room]})});await pending;await ready()};
@@ -76,7 +76,7 @@ test('Unconfirmed checkout restores controls and warns before retry',async()=>{
  const pending=h.fire(h.payForm,'submit');h.checkout.reject(Error('Connection lost'));await pending;
  assert.equal(h.arrival.disabled,false);assert.equal(h.payButton.disabled,false);
  assert.equal(h.payForm.attrs['aria-busy'],'false');assert.equal(h.location.redirect,null);
- assert.match(h.ids.paymentStatus.children[0].textContent,/Check any existing payment or receipt before retrying/);
+ assert.match(h.ids.paymentStatus.children[0].textContent,/Check any existing payment or receipt before starting another booking/);
 });
 
 test('B03 retry preserves the client attempt ID and displayed quote',async()=>{

@@ -17,28 +17,25 @@ function storage(options={}){
  const calls=[];
  const request=async(url,opts)=>{
   calls.push({url,opts});const u=new URL(url);const method=opts.method;const path=u.pathname;
-  if(path.endsWith('/paystack_verified_charges')){
-   if(method==='POST'){
-    if(options.insertFailure)return new Response(null,{status:503});
-    ledger??=JSON.parse(opts.body);return new Response(null,{status:201});
-   }
-   if(options.ledgerFailure)return new Response(null,{status:503});
-   return Response.json(ledger?[ledger]:[]);
+  if(path.endsWith('/rpc/hotel_settle_food_payment')){
+   assert.equal(method,'POST');
+   const input=JSON.parse(opts.body);
+   assert.deepEqual(input,{p_property:property,p_reference:reference,p_transaction_id:'123',
+    p_amount_minor:30000,p_currency:'NGN',p_environment:'live',p_paid_at:tx.paid_at});
+   if(options.rpcFailure)return new Response(null,{status:503});
+   if(!row)return Response.json({state:'unknown'});
+   if(row.property_id!==property||row.amount_minor!==charge.amount_minor||
+      (row.paid_at&&row.paid_at!==tx.paid_at)||ledger&&[
+      'reference','paystack_transaction_id','amount_minor','currency','environment'
+     ].some(key=>ledger[key]!==charge[key]))return Response.json({state:'review'});
+   if(options.badResult)return Response.json({state:'settled',order:{...paid,reference:'other'}});
+   ledger??=charge;
+   if(!row.paid_at){row=paid;patches++;}
+   return Response.json({state:'settled',order:row});
   }
   if(path.endsWith('/hotel_food_purchases')){
-   assert.equal(u.searchParams.get('property_id'),'eq.'+property);assert.equal(u.searchParams.get('reference'),'eq.'+reference);
-   if(method==='PATCH'){
-    assert.equal(u.searchParams.get('paid_at'),'is.null');assert.equal(u.searchParams.get('amount_minor'),'eq.30000');assert.equal(opts.headers.Prefer,'return=representation');
-    assert.ok(ledger);assert.equal(JSON.parse(opts.body).paid_at,tx.paid_at);
-    if(options.patchFailure)return new Response(null,{status:503});
-    if(options.badPatch)return Response.json([{...paid,reference:'other'}]);
-    if(options.emptyPatch)return Response.json([]);
-    if(row.paid_at!==null)return Response.json([]);
-    row={...row,...JSON.parse(opts.body)};patches++;
-    return Response.json([row]);
-   }
-   if(options.lookupFailure)return new Response(null,{status:503});
-   if(options.duplicateOrder)return Response.json([order,order]);
+   assert.equal(method,'GET');
+   assert.equal(u.searchParams.get('property_id'),'eq.'+property);
    return Response.json(row?[row]:[]);
   }
   if(path.endsWith('/hotel_receipt_redemptions')){
@@ -52,26 +49,22 @@ function storage(options={}){
   throw Error('Unexpected request '+url);
  };return {request,calls,counts:()=>({patches,deliveries}),ledger:()=>ledger};
 }
-const settle=(s,c=charge,options)=>settleFoodCharge(base,headers,property,c,s.request,options);
-test('B08 exact ledger and conditional paid update settle food',async()=>{const s=storage();assert.deepEqual(await settle(s),{state:'settled',order:paid});assert.equal(s.counts().patches,1);assert.equal(s.calls.length,4);assert.deepEqual(s.ledger(),charge)});
+const settle=(s,c=charge)=>settleFoodCharge(base,headers,property,c,s.request);
+test('B08 a single RPC settles the exact verified food charge',async()=>{const s=storage();assert.deepEqual(await settle(s),{state:'settled',order:paid});assert.equal(s.counts().patches,1);assert.equal(s.calls.length,1);assert.deepEqual(s.ledger(),charge)});
 test('B08 duplicate callback is safe and preserves paid timestamp',async()=>{const s=storage();await settle(s);assert.deepEqual(await settle(s),{state:'settled',order:paid});assert.equal(s.counts().patches,1)});
-test('B08 webhook already recorded ledger still verifies its exact identity',async()=>{const s=storage({ledger:charge});assert.equal((await settle(s,charge,{ledgerRecorded:true})).state,'settled');assert.equal(s.calls.filter(c=>c.opts.method==='POST').length,0)});
-test('B08 callback plus webhook concurrent settlement changes order only once',async()=>{const s=storage({ledger:charge});const results=await Promise.all(Array.from({length:100},(_,i)=>settle(s,charge,{ledgerRecorded:i%2===0})));assert.equal(results.filter(r=>r.state==='settled').length,100);assert.equal(s.counts().patches,1)});
+test('B08 a matching historical ledger can recover an unpaid order',async()=>{const s=storage({ledger:charge});assert.equal((await settle(s)).state,'settled');assert.equal(s.calls.length,1)});
+test('B08 concurrent settlement converges on one order write',async()=>{const s=storage();const results=await Promise.all(Array.from({length:100},()=>settle(s)));assert.equal(results.filter(r=>r.state==='settled').length,100);assert.equal(s.counts().patches,1)});
 for(const [name,change] of [['test environment',{environment:'test'}],['wrong currency',{currency:'USD'}],['negative amount',{amount_minor:-1}],['fractional amount',{amount_minor:1.5}],['missing provider ID',{paystack_transaction_id:undefined}],['missing payment date',{paid_at:null}],['invalid date',{paid_at:'not-a-date'}],['wrong reference',{reference:'hotel-abc'}]]){
  test('B08 rejects '+name+' without storage calls',async()=>{const s=storage();assert.deepEqual(await settle(s,{...charge,...change}),{state:'review'});assert.equal(s.calls.length,0)});
 }
-test('B08 foreign or unknown order never gets marked paid',async()=>{const s=storage({order:null});assert.deepEqual(await settle(s),{state:'unknown'});assert.equal(s.calls.length,1);const f=storage({order:{...order,property_id:staff}});await assert.rejects(()=>settle(f));assert.equal(f.calls.length,1)});
+test('B08 foreign or unknown order never gets marked paid',async()=>{const s=storage({order:null});assert.deepEqual(await settle(s),{state:'unknown'});assert.equal(s.calls.length,1);const f=storage({order:{...order,property_id:staff}});assert.equal((await settle(f)).state,'review');assert.equal(f.calls.length,1)});
 test('B08 changed amount is review, before any ledger write',async()=>{const s=storage({order:{...order,amount_minor:1}});assert.equal((await settle(s)).state,'review');assert.equal(s.calls.length,1)});
 for(const [name,change] of [['transaction ID',{paystack_transaction_id:'124'}],['amount',{amount_minor:1}],['currency',{currency:'USD'}],['environment',{environment:'test'}],['reference',{reference:'other'}]]){
  test('B08 conflicting ledger '+name+' prevents food settlement',async()=>{const s=storage({ledger:{...charge,...change}});assert.equal((await settle(s)).state,'review');assert.equal(s.counts().patches,0)});
 }
 test('B08 mismatched historical paid timestamp requires review',async()=>{const s=storage({order:{...paid,paid_at:'2030-11-13T08:00:00Z'}});assert.equal((await settle(s)).state,'review');assert.equal(s.counts().patches,0)});
-test('B08 empty conditional update without a matching paid row cannot produce a receipt',async()=>{const s=storage({emptyPatch:true});assert.equal((await settle(s)).state,'review');assert.equal(s.calls.at(-1).opts.method,'GET')});
-test('B08 wrong returned patch identity cannot produce a receipt',async()=>{const s=storage({badPatch:true});assert.equal((await settle(s)).state,'review')});
-for(const option of ['lookupFailure','duplicateOrder','insertFailure','ledgerFailure','patchFailure']){
- test('B08 '+option+' fails closed with no successful paid update',async()=>{const s=storage({[option]:true});await assert.rejects(()=>settle(s));assert.equal(s.counts().patches,0)});
-}
-test('B08 ledger survives failed order update and supports later recovery',async()=>{const first=storage({patchFailure:true});await assert.rejects(()=>settle(first));assert.deepEqual(first.ledger(),charge);const retry=storage({ledger:first.ledger()});assert.equal((await settle(retry)).state,'settled')});
+test('B08 wrong returned RPC identity cannot produce a receipt',async()=>{const s=storage({badResult:true});assert.equal((await settle(s)).state,'review')});
+test('B08 failed settlement RPC grants no receipt and can be retried',async()=>{const s=storage({rpcFailure:true});await assert.rejects(()=>settle(s));assert.equal(s.ledger(),null);assert.equal(s.counts().patches,0);assert.equal((await settle(storage())).state,'settled')});
 test('B09 exact live provider and ledger evidence permits fulfillment',()=>assert.equal(fulfillmentVerified(paid,charge,reference,property,tx,env),true));
 for(const [name,row,ledger,transaction,settings] of [['unpaid order',order,charge,tx,env],['wrong property',{...paid,property_id:staff},charge,tx,env],['amount mismatch',paid,charge,{...tx,amount:1},env],['provider ID conflict',paid,charge,{...tx,id:124},env],['reversed',paid,charge,{...tx,status:'reversed'},env],['unknown domain',paid,charge,{...tx,domain:undefined},env],['missing ledger',paid,null,tx,env],['preview live key',paid,charge,tx,{...env,VERCEL_ENV:'preview'}],['test key',paid,charge,tx,{PAYSTACK_SECRET_KEY:'sk_test_fixture'}]]){
  test('B09 blocks fulfillment for '+name,()=>assert.equal(fulfillmentVerified(row,ledger,reference,property,transaction,settings),false));

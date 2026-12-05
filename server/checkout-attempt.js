@@ -13,9 +13,14 @@ export function checkoutAttempt(body,property,nights){
  const id=body.checkoutAttemptId,rate=body.quotedRateMinor;
  if(typeof id!=='string'||!UUID4.test(id)||!Number.isSafeInteger(rate)||rate<=0||
     !Number.isInteger(nights)||nights<1||nights>30||rate*nights>MAX_AMOUNT)return null;
+ return {legacy:false,reference:checkoutReference(property,id),quotedRateMinor:rate,amountMinor:rate*nights};
+}
+
+export function checkoutReference(property,id){
+ if(typeof id!=='string'||!UUID4.test(id))return null;
  const h=createHash('sha256').update('hotel-os:checkout:v1:'+property.toLowerCase()+':'+id.toLowerCase()).digest('hex').slice(0,32);
  const uuid=h.slice(0,8)+'-'+h.slice(8,12)+'-8'+h.slice(13,16)+'-a'+h.slice(17,20)+'-'+h.slice(20,32);
- return {legacy:false,reference:'hotel-'+uuid,quotedRateMinor:rate,amountMinor:rate*nights};
+ return 'hotel-'+uuid;
 }
 
 export async function findCheckoutAttempt(db,reference,request){

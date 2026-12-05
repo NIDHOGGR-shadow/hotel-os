@@ -1,0 +1,176 @@
+'use strict';
+(() => {
+ const status=document.getElementById('stay-status');
+ const dates=document.getElementById('stay-dates');
+ const retry=document.getElementById('stay-refresh');
+ const form=document.getElementById('stay-change'),changeStatus=document.getElementById('stay-change-status');
+ const replacement=document.getElementById('stay-replacement'),message=document.getElementById('stay-change-message');
+ const handoff=document.getElementById('stay-handoff'),handoffButton=document.getElementById('stay-handoff-button');
+ const handoffStatus=document.getElementById('stay-handoff-status');
+ let handoffCategory=null,handoffKey=null;
+ const folio=document.getElementById('stay-folio'),folioButton=document.getElementById('stay-folio-button');
+ const folioStatus=document.getElementById('stay-folio-status'),folioEntries=document.getElementById('stay-folio-entries');
+ const folioLabels={room_charge:'Room charge',restaurant_charge:'Restaurant charge',adjustment:'Adjustment',
+  payment:'Payment',refund:'Refund',reversal:'Reversal'};
+ let folioRequest=0;
+ const submit=form.querySelector('button[type="submit"]');
+ const changeLabels={pending:'Awaiting hotel approval',executing:'Approved and being processed',executed:'Completed by the hotel',
+  declined:'Declined by the hotel',expired:'Response window elapsed',review_required:'Hotel review required'};
+ const showDates=()=>{replacement.hidden=form.elements.kind.value==='cancel';replacement.disabled=replacement.hidden;};
+ form.elements.kind.addEventListener('change',showDates);
+ let submittedFingerprint=null,requestId=null;
+ const labels={confirmed:'Confirmed',checked_in:'Checked in',checked_out:'Checked out',cancelled:'Cancelled',no_show:'Marked as no-show'};
+ const transferForm=document.getElementById('stay-transfer-open'),transferInput=document.getElementById('stay-transfer-input');
+ const transferCreate=document.getElementById('stay-transfer-create'),transferButton=document.getElementById('stay-transfer-button');
+ const transferStatus=document.getElementById('stay-transfer-status'),transferOutput=document.getElementById('stay-transfer-output');
+ const transferValue=document.getElementById('stay-transfer-value');
+ const transferClose=document.getElementById('stay-transfer-close');
+ const transferKey='hotel-os.read-only-stay-transfer.v1';
+ let attempt=null,transferCode=null;
+ try{
+  attempt=sessionStorage.getItem('hotel-os.room-checkout-attempt.v1');
+  if(!attempt)transferCode=sessionStorage.getItem(transferKey);
+ }catch{}
+ transferForm.hidden=!!attempt;
+ transferClose.addEventListener('click',()=>{
+  try{sessionStorage.removeItem(transferKey);}catch{}
+  location.reload();
+ });
+ transferForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(retry.disabled)return;
+  transferCode=transferInput.value.trim();
+  transferInput.value='';
+  await load();
+ });
+ transferButton.addEventListener('click',async()=>{
+  transferButton.disabled=true;
+  transferOutput.hidden=true;
+  transferValue.value='';
+  transferStatus.textContent='Creating access code…';
+  try{
+   const response=await send({view:'transfer'}),data=await response.json();
+   if(!response.ok||typeof data.code!=='string'||!Number.isSafeInteger(data.expiresAt))throw Error('Unavailable');
+   transferValue.value=data.code;
+   transferOutput.hidden=false;
+   transferStatus.textContent='Open My Stay on the other device and paste this code. It expires in 15 minutes.';
+   transferValue.focus();
+   transferValue.select();
+  }catch{transferStatus.textContent='Could not create an access code. Please try again.';}
+  finally{transferButton.disabled=false;}
+ });
+ const displayDate=value=>new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
+ const send=fields=>fetch('/api/guest-stay',{
+  method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},
+  body:JSON.stringify({...(attempt?{checkoutAttemptId:attempt}:{transferCode}),...fields}),signal:AbortSignal.timeout(20000)
+ });
+ handoffButton.addEventListener('click',async()=>{
+  if(!attempt||!handoffCategory||handoffButton.disabled)return;
+  if(handoffKey?.category!==handoffCategory)handoffKey={category:handoffCategory,requestId:crypto.randomUUID()};
+  handoffButton.disabled=true;retry.disabled=true;
+  handoffStatus.textContent='Sending request to front desk…';
+  try{
+   const response=await send({handoff:handoffKey}),data=await response.json();
+   if(!response.ok||data.recorded!==true)throw Error(data.error||'Could not confirm receipt. Please try again.');
+   await load();
+  }catch(error){handoffStatus.textContent=error.message||'Could not confirm receipt. Please try again.';}
+  finally{handoffButton.disabled=false;retry.disabled=false;}
+ });
+ folioButton.addEventListener('click',async()=>{
+  const request=++folioRequest;
+  folioButton.disabled=true;
+  folioEntries.replaceChildren();
+  folioStatus.textContent='Checking recent entries…';
+  try{
+   const response=await send({view:'folio'});
+   if(!response.ok)throw Error('Folio unavailable');
+   const data=await response.json();
+   if(request!==folioRequest)return;
+   if(data.currency!=='NGN'||!Array.isArray(data.entries))throw Error('Invalid folio');
+   const amount=new Intl.NumberFormat('en-NG',{style:'currency',currency:data.currency});
+   const postedDate=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'Africa/Lagos'});
+   const entries=data.entries.map(entry=>{
+    if(!Object.hasOwn(folioLabels,entry.kind)||!Number.isSafeInteger(entry.amountMinor))throw Error('Invalid entry');
+    const line=document.createElement('li');
+    line.textContent=folioLabels[entry.kind]+' · '+amount.format(entry.amountMinor/100)+' · '+postedDate.format(new Date(entry.postedAt));
+    return line;
+   });
+   folioEntries.replaceChildren(...entries);
+   folioStatus.textContent=entries.length?(data.hasMore?'Showing the latest 50 entries.':'Recent entries loaded.'):
+    'The hotel has not posted any entries for this stay.';
+  }catch{
+   if(request===folioRequest)folioStatus.textContent='Could not load recent entries. Please try again.';
+  }finally{if(request===folioRequest)folioButton.disabled=false;}
+ });
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!attempt||submit.disabled||!form.reportValidity())return;
+  const fields=new FormData(form);
+  const change={kind:fields.get('kind'),reason:fields.get('reason').trim(),
+   checkIn:fields.get('checkIn')||null,checkOut:fields.get('checkOut')||null};
+  const fingerprint=JSON.stringify(change);
+  if(fingerprint!==submittedFingerprint){submittedFingerprint=fingerprint;requestId=crypto.randomUUID();}
+  submit.disabled=true;retry.disabled=true;
+  message.textContent='Sending request for review…';
+  try{
+   const response=await send({change:{...change,requestId}});
+   const data=await response.json();
+   if(!response.ok||data.recorded!==true)throw Error(data.error||'Could not confirm receipt. Please retry.');
+   message.textContent='Request sent. Your original stay remains in place during review.';
+   form.reset();showDates();
+   await load();
+  }catch(error){message.textContent=error.message||'Could not confirm receipt. Please retry.';}
+  finally{submit.disabled=false;retry.disabled=false;}
+ });
+ async function load(){
+  retry.hidden=false;
+  retry.disabled=true;
+  dates.hidden=true;form.hidden=true;changeStatus.hidden=true;folio.hidden=true;handoff.hidden=true;transferCreate.hidden=true;transferOutput.hidden=true;transferValue.value='';transferStatus.textContent='';
+  folioRequest++;folioButton.disabled=false;folioEntries.replaceChildren();folioStatus.textContent='';
+  status.textContent='Checking your reservation…';
+  try{
+   const response=await send();
+   if(response.status===404){
+    if(!attempt){
+     transferCode=null;transferClose.hidden=true;
+     transferForm.hidden=false;
+     try{sessionStorage.removeItem(transferKey);}catch{}
+    }
+    status.textContent=attempt?'No verified stay is available yet. Check your payment status or contact the hotel.':
+     'This access code is invalid or expired. Create a new code in the checkout tab.';
+    return;
+   }
+   if(!response.ok)throw Error('Unavailable');
+   const stay=await response.json();
+   if(!Object.hasOwn(labels,stay.status))throw Error('Invalid stay status');
+   document.getElementById('stay-check-in').textContent=displayDate(stay.checkIn);
+   document.getElementById('stay-check-out').textContent=displayDate(stay.checkOut);
+   status.textContent=labels[stay.status];
+   dates.hidden=false;folio.hidden=false;
+   transferCreate.hidden=!attempt;
+   transferClose.hidden=!!attempt;
+   transferForm.hidden=true;
+   if(!attempt)try{sessionStorage.setItem(transferKey,transferCode);}catch{}
+   const handoffRecord=stay.handoffStatus;
+   handoffCategory=stay.status==='confirmed'?'arrival_handoff':stay.status==='checked_in'?'departure_handoff':null;
+   const pending=handoffRecord?.status==='open';
+   handoff.hidden=!handoffCategory&&!handoffRecord;
+   handoffButton.hidden=!attempt||!handoffCategory||pending||(handoffRecord?.status==='cancelled'&&handoffRecord.category===handoffCategory);
+   handoffButton.textContent=handoffCategory==='arrival_handoff'?'Request check-in':'Request check-out';
+   if(pending)handoffStatus.textContent='Awaiting front desk confirmation.';
+   else if(handoffRecord?.status==='resolved')handoffStatus.textContent='Front desk confirmed your '+(handoffRecord.category==='arrival_handoff'?'arrival.':'departure.');
+   else if(handoffRecord?.status==='cancelled')handoffStatus.textContent='Front desk could not confirm this request. Contact the hotel for assistance.';
+   else handoffStatus.textContent='';
+   const change=stay.changeStatus;
+   changeStatus.hidden=!change||!Object.hasOwn(changeLabels,change.status);
+   if(!changeStatus.hidden)changeStatus.textContent=(change.kind==='cancel'?'Cancellation: ':'Date change: ')+changeLabels[change.status];
+   form.hidden=!attempt||stay.status!=='confirmed'||['pending','executing','review_required'].includes(change?.status);
+   showDates();
+  }catch{
+   status.textContent='Could not check your stay right now. Please try again.';
+  }finally{retry.disabled=false;}
+ }
+ retry.addEventListener('click',load);
+ if(attempt||transferCode)void load();
+ else status.textContent='No checkout is saved in this tab. Enter an access code or contact the hotel.';
+})();

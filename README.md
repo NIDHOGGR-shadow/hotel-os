@@ -1,37 +1,44 @@
 # Hotel OS
 
-Hotel OS is an all-in-one hospitality platform under development, combining a guest website, room reservations, front desk, restaurant and room service, stock control, housekeeping, payments, guest communications, staff permissions and management reporting.
+Hotel OS is an in-progress multi-property hospitality platform: guest web journeys and staff operations backed by server-side JavaScript/TypeScript APIs and Supabase PostgreSQL. It is **not release-ready**. Public routes, staff operations, and payment endpoints have different evidence levels; a passing local suite does not establish production integration or operational acceptance. Sales remain paused.
 
-## Current server boundary (implemented, not a production release)
+## Current engineering handoff
 
-The code in `server/public-booking.js` provides a server-only public room availability API and a Paystack checkout adapter gated by configured Supabase property credentials and payment enablement. Availability data is accepted only if every returned room type has a unique valid UUID, a bounded name and capacity, an integer NGN minor-unit nightly rate, and a nonnegative integer available-room count. Malformed or duplicate inventories fail closed with HTTP 503 instead of presenting invented availability or pricing. These are runtime checks with synthetic API regression tests, **not** proof that real hotel inventory is connected or concurrency-safe.
-
-## Current implementation
-
-**`index.html` is an interactive, responsive frontend showcase**, designed to illustrate the intended operational workflows. It contains synthetic room, guest, order, payment and inventory records for demonstration purposes. It is not yet a production-connected property management system: there is no authenticated staff backend, persistent bookings database or live payment processing. Do not enter real guest or payment data.
-
-The project is intended to become a production system, not remain a static showcase. See [architecture](docs/ARCHITECTURE.md), [roadmap](docs/ROADMAP.md) and [data policy](docs/DATA_POLICY.md).
-
-## Preview the current frontend
-
-Open `index.html` in a browser, or deploy the root of this repository to a static host. On Vercel, import the repository, select **Other** as the framework preset, leave build command unset, and use the repository root as output. Static hosting does not enable genuine bookings or payments.
-
-Explore the guest experience, send a local demonstration enquiry, then choose **Staff demo** to see how reservations, restaurant orders, stock and management views interact.
-
-## Product principles
-
-- One application and connected source of truth for owners and authorised staff, with role-specific screens.
-- Every property can enable or disable relevant modules.
-- PostgreSQL as the future authoritative record store; optional Sheets import/export only.
-- Property-scoped records from the beginning to support later branches.
-- Auditable room prices, reservations, staff changes, payments and stock movements.
-- Secure, database-enforced booking protections and verified gateway payment events.
-- Separate `showcase`, `staging` and `production` datasets. Fictional showcase data is **never** treated as real hotel records.
+- Repository: https://github.com/NIDHOGGR-shadow/hotel-os
+- Development branch: `chatgpt/guest-experience-20261204`
+- Current known base before this handoff: `e17afd0b126ff1d673cce673b9dfc329d1d029b4`
+- The local checkout at handoff preparation contained uncommitted guest journey, reservation recovery, service, folio, operations, payment recovery and database migration work. Review `git status` and preserve it before continuing.
+- Feature branch must not be merged to `main` or deployed as part of ordinary development. Do not use the production host `hotel-os-livid.vercel.app`, production database or live payment credentials for tests.
+- Full engineering status, evidence, architecture decisions and acceptance gaps: [docs/ENGINEERING_HANDOFF.md](docs/ENGINEERING_HANDOFF.md).
+- Complete 260-screen inventory and screen-to-route implementation/verification map: [docs/DESIGN_SCREEN_ROUTE_MAP.csv](docs/DESIGN_SCREEN_ROUTE_MAP.csv). The source designs and portable HTML boards are in the separate local archive `Hotel-OS-Design-Handoff-260-Screens.zip`, not this repository. Archive manifest includes source links and per-asset checksums.
 
 ## Development
 
-Current stage: **production planning and frontend prototype**. Subsequent commits will add the authenticated app, database migrations, backend services, API validation and tests. No real hotel operations should run until their end-to-end workflows have passed acceptance tests.
+Requires Node.js 22 or later and npm. The repository currently provides:
 
-## Security
+```sh
+npm install
+npm test
+npm run typecheck
+```
 
-Never commit `.env` files, credentials, guest records or payment information. Keep test keys in the hosting provider's secure environment and use a separately configured database per environment.
+`npm test` runs Node's built-in test runner; two production HTTP smoke checks are intentionally skipped by the current local configuration. Do not enable them against production or add mutating production checks. `npm run typecheck` runs `tsc --noEmit`.
+
+There is no configured ESLint/linter or application build script in `package.json`. Vercel configuration serves the repository's static HTML and serverless API files directly; this is not a bundled build. Use `node --check` for JavaScript syntax checks. Before changing toolchain/build setup, record the reason and keep checks isolated.
+
+## Architecture and environment
+
+- Guest pages: root HTML files and browser JavaScript. Main staff workspace: `manage.html`/`manage.js`; finance/reconciliation: `admin-reconciliation.html` and related scripts.
+- API adapters: `api/`; domain handlers: `server/`; TypeScript core: `server/api-core.ts`.
+- Database schema and permission boundaries: `supabase/migrations/`. Apply migrations only to a confirmed disposable or explicitly authorized staging database.
+- Static routes/rewrites: `vercel.json`.
+- Environment variable names and setup: `.env.example`, `docs/SERVER_SETUP.md`, `docs/PAYSTACK_SETUP.md`. Never commit `.env*` files or disclose secret values. Keep `SUPABASE_SERVICE_ROLE_KEY`, Paystack secrets and webhook secret server-side. Use distinct isolated preview/staging database and Paystack sandbox credentials. A configured preview label alone does not establish database isolation.
+- Do not enter real guest data or payment details into local/demo fixtures.
+
+## Product and safety invariants
+
+- Every read and mutation must be authenticated as appropriate, property scoped, least-privilege and auditable.
+- Reservations, folios, stock and money use database-enforced constraints/transactions and stable idempotency; browser state alone is not authoritative.
+- A hotel-authorized staff approval is mandatory before reservation cancellation, rescheduling or refund. Retain the original reservation until its replacement has been confirmed. A cancellation estimate is not proof of a captured payment, and cancellation does not automatically issue a refund.
+- Never fulfill from a browser redirect or uncertain gateway result. Reconcile verified provider evidence before fulfillment; retry using the same reference/key after an ambiguous result.
+- Keep sales paused. Do not publish, deploy, merge, buy resources, initiate live payments, alter production or touch `hotel-os-livid.vercel.app` without separate explicit authorization.

@@ -1,0 +1,156 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handleGuestStay } from '../server/guest-stay.js';
+import { checkoutReference } from '../server/checkout-attempt.js';
+
+const property='22222222-2222-4222-8222-222222222222';
+const attempt='33333333-3333-4333-8333-333333333333';
+const reservation='44444444-4444-4444-8444-444444444444';
+const reference=checkoutReference(property,attempt);
+const env={
+ HOTEL_PROPERTY_ID:property,HOTEL_PUBLIC_URL:'https://hotel.example',
+ SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_fixture_only_0123456789'
+};
+const checkout={reference,property_id:property,reservation_id:reservation,status:'verified'};
+const stay={id:reservation,property_id:property,status:'confirmed',check_in:'2027-03-10',check_out:'2027-03-11'};
+async function lookup({body={checkoutAttemptId:attempt},checkoutRows=[checkout],stayRows=[stay],
+ changeRows=[],folioRows=[],entryRows=[],rpcResult=null,config=env,now=Date.parse('2026-12-05T12:00:00Z'),headers={'content-type':'application/json',origin:env.HOTEL_PUBLIC_URL},method='POST'}={}){
+ const calls=[],responseHeaders={};
+ let code,result;
+ const res={setHeader(k,v){responseHeaders[k]=v},status(n){code=n;return this},json(value){result=value}};
+ await handleGuestStay({method,headers,body},res,config,async (url,options)=>{
+  calls.push({url:new URL(url),options});
+  if(options.method==='POST')return Response.json(rpcResult);
+  const resource=new URL(url).pathname.split('/').at(-1);
+  return Response.json({hotel_checkout_sessions:checkoutRows,reservations:stayRows,
+   reservation_change_requests:changeRows,folios:folioRows,folio_entries:entryRows}[resource]||[]);
+ },now);
+ return {code,result,calls,responseHeaders};
+}
+test('a same-tab checkout attempt reads only the verified property stay summary',async()=>{
+ const r=await lookup({stayRows:[{...stay,guest_name:'Excluded fixture identity',total_minor:10}]});
+ assert.equal(r.code,200);
+ assert.deepEqual(r.result,{status:'confirmed',checkIn:'2027-03-10',checkOut:'2027-03-11',changeStatus:null,handoffStatus:null});
+ assert.equal(r.responseHeaders['Cache-Control'],'no-store');
+ assert.equal(r.calls[0].url.searchParams.get('reference'),'eq.'+reference);
+ assert.equal(r.calls[0].url.searchParams.get('status'),'eq.verified');
+ assert.equal(r.calls[1].url.searchParams.get('id'),'eq.'+reservation);
+ for(const {url,options} of r.calls){
+  assert.equal(url.searchParams.get('property_id'),'eq.'+property);
+  assert.equal(url.href.includes(attempt),false);
+  assert.equal(options.method,undefined);
+ }
+});
+test('payment references, unverified stays, and differently scoped records grant no stay access',async()=>{
+ const invalid=await lookup({body:{reference}});
+ assert.equal(invalid.code,422);
+ assert.equal(invalid.calls.length,0);
+ const missing=await lookup({checkoutRows:[]});
+ assert.equal(missing.code,404);
+ for(const bad of [{...checkout,status:'pending'},{...checkout,property_id:attempt},{...checkout,reference:reservation}]){
+  const r=await lookup({checkoutRows:[bad]});
+  assert.equal(r.calls.length,1);
+  assert.deepEqual(r.result,missing.result);
+ }
+ const crossProperty=await lookup({stayRows:[{...stay,property_id:attempt}]});
+ assert.equal(crossProperty.code,404);
+ assert.deepEqual(crossProperty.result,missing.result);
+ const crossOrigin=await lookup({headers:{'content-type':'application/json',origin:'https://other.example'}});
+ assert.equal(crossOrigin.code,403);
+ assert.equal(crossOrigin.calls.length,0);
+});
+
+test('guest change submits only to the pending approval RPC and status excludes staff notes',async()=>{
+ const change={requestId:'55555555-5555-4555-8555-555555555555',kind:'reschedule',reason:'Fixture travel change.',checkIn:'2027-03-15',checkOut:'2027-03-18'};
+ const result=await lookup({body:{checkoutAttemptId:attempt,change},rpcResult:change.requestId});
+ assert.deepEqual(result.result,{recorded:true});
+ assert.equal(result.calls.length,2);
+ const {url,options}=result.calls[1];
+ assert.match(url.pathname,/hotel_request_guest_reservation_change$/);
+ assert.deepEqual(JSON.parse(options.body),{
+  p_property:property,p_reference:reference,p_request_key:change.requestId,p_kind:change.kind,
+  p_reason:change.reason,p_replacement_check_in:change.checkIn,p_replacement_check_out:change.checkOut
+ });
+ const invalid=await lookup({body:{checkoutAttemptId:attempt,change:{...change,kind:'refund'}}});
+ assert.equal(invalid.code,422);
+ assert.equal(invalid.calls.length,0);
+ const status=await lookup({changeRows:[{kind:'reschedule',status:'pending',decision_note:'Private staff note'}]});
+ assert.deepEqual(status.result.changeStatus,{kind:'reschedule',status:'pending'});
+ assert.equal(status.calls[2].url.searchParams.get('requested_by'),'is.null');
+});
+
+test('guest folio is bounded, property-scoped, and returns only posted entry fields',async()=>{
+ const folio='55555555-5555-4555-8555-555555555555';
+ const body={checkoutAttemptId:attempt,view:'folio'};
+ const options={body,stayRows:[{...stay,currency:'NGN'}],folioRows:[{id:folio,property_id:property,reservation_id:reservation}]};
+ const payment={kind:'payment',amount_minor:150000,created_at:'2027-03-10T12:00:00Z',description:'Internal fixture note'};
+ const result=await lookup({...options,entryRows:Array(51).fill(payment)});
+ assert.equal(result.code,200);
+ assert.equal(result.result.hasMore,true);
+ assert.equal(result.result.entries.length,50);
+ assert.deepEqual(result.result.entries[0],{kind:'payment',amountMinor:150000,postedAt:payment.created_at});
+ assert.equal(result.calls[2].url.searchParams.get('reservation_id'),'eq.'+reservation);
+ assert.equal(result.calls[3].url.searchParams.get('folio_id'),'eq.'+folio);
+ for(const {url,options:requestOptions} of result.calls){
+  assert.equal(url.searchParams.get('property_id'),'eq.'+property);
+  assert.equal(requestOptions.method,undefined);
+ }
+ const empty=await lookup({...options,folioRows:[]});
+ assert.deepEqual(empty.result,{currency:'NGN',entries:[],hasMore:false});
+ const wrong=await lookup({...options,folioRows:[{id:folio,property_id:attempt,reservation_id:reservation}]});
+ assert.equal(wrong.code,503);
+ assert.equal(wrong.calls.length,3);
+ const unverified=await lookup({...options,checkoutRows:[]});
+ assert.equal(unverified.code,404);
+ assert.equal(unverified.calls.length,1);
+});
+
+test('verified guest handoff queues only an arrival or departure request',async()=>{
+ const handoff={requestId:'55555555-5555-4555-8555-555555555555',category:'arrival_handoff'};
+ const result=await lookup({body:{checkoutAttemptId:attempt,handoff},rpcResult:handoff.requestId});
+ assert.deepEqual(result.result,{recorded:true});
+ assert.equal(result.calls.length,2);
+ const {url,options}=result.calls[1];
+ assert.match(url.pathname,/hotel_request_stay_handoff$/);
+ assert.deepEqual(JSON.parse(options.body),{p_property:property,p_reference:reference,p_request:handoff.requestId,p_category:handoff.category});
+ const invalid=await lookup({body:{checkoutAttemptId:attempt,handoff:{...handoff,category:'cancel'}}});
+ assert.equal(invalid.code,422);
+ assert.equal(invalid.calls.length,0);
+ const unverified=await lookup({body:{checkoutAttemptId:attempt,handoff},checkoutRows:[]});
+ assert.equal(unverified.code,404);
+ assert.equal(unverified.calls.length,1);
+});
+
+test('transfer code binds to one verified stay, expires, and cannot submit mutations or renew itself',async()=>{
+ const now=Date.parse('2026-12-05T12:00:00Z');
+ const issued=await lookup({now,body:{checkoutAttemptId:attempt,view:'transfer'}});
+ assert.equal(issued.code,200);
+ assert.equal(issued.result.expiresAt,now+900000);
+ assert.match(issued.result.code,/^stay1\./);
+ assert.equal(issued.result.code.includes(attempt),false);
+ assert.equal(issued.calls.length,2);
+ const transferCode=issued.result.code;
+
+ const view=await lookup({now:now+1,body:{transferCode}});
+ assert.equal(view.code,200);
+ assert.equal(view.result.status,'confirmed');
+ assert.equal(view.calls[0].url.searchParams.get('reference'),'eq.'+reference);
+ assert.ok(view.calls.every(({url})=>!url.href.includes(transferCode)));
+
+ for(const fields of [{view:'transfer'},{change:{}},{handoff:{}}]){
+  const denied=await lookup({now,body:{transferCode,...fields}});
+  assert.equal(denied.code,403);
+  assert.equal(denied.calls.length,0);
+ }
+
+ const expired=await lookup({now:issued.result.expiresAt,body:{transferCode}});
+ const tampered=await lookup({now,body:{transferCode:transferCode.slice(0,-1)+(transferCode.endsWith('0')?'1':'0')}});
+ const foreign=await lookup({now,body:{transferCode},config:{...env,HOTEL_PROPERTY_ID:reservation}});
+ for(const denied of [expired,tampered,foreign]){
+  assert.equal(denied.code,404);
+  assert.equal(denied.calls.length,0);
+ }
+ const unverified=await lookup({now,body:{checkoutAttemptId:attempt,view:'transfer'},checkoutRows:[]});
+ assert.equal(unverified.code,404);
+ assert.equal(unverified.result.code,undefined);
+});

@@ -1,0 +1,182 @@
+import {createHmac,timingSafeEqual} from 'node:crypto';
+import {checkoutReference} from './checkout-attempt.js';
+import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
+
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+const DATE=/^\d{4}-\d{2}-\d{2}$/;
+const CHANGE_STATES=new Set(['pending','executing','executed','declined','expired','review_required']);
+const validDate=value=>typeof value==='string'&&DATE.test(value)&&
+ new Date(value+'T00:00:00Z').toJSON()?.slice(0,10)===value;
+function readChange(input){
+ if(!input||typeof input!=='object'||Array.isArray(input)||
+    Object.keys(input).some(key=>!['requestId','kind','reason','checkIn','checkOut'].includes(key)))return null;
+ const {requestId,kind,checkIn,checkOut}=input,reason=typeof input.reason==='string'?input.reason.trim():'';
+ if(!UUID.test(requestId||'')||!['cancel','reschedule'].includes(kind)||reason.length<10||reason.length>1000)return null;
+ if(kind==='cancel')return checkIn==null&&checkOut==null?{requestId,kind,reason,checkIn:null,checkOut:null}:null;
+ if(!validDate(checkIn)||!validDate(checkOut)||checkOut<=checkIn||
+    Date.parse(checkOut)-Date.parse(checkIn)>30*86400000)return null;
+ return {requestId,kind,reason,checkIn,checkOut};
+}
+const FOLIO_KINDS=new Set(['room_charge','restaurant_charge','adjustment','payment','refund','reversal']);
+const FOLIO_LIMIT=50;
+const TRANSFER_TTL=15*60*1000;
+const TRANSFER_PATTERN=/^stay1\.(hotel-[a-f0-9-]{36})\.(\d{13})\.([a-f0-9]{64})$/;
+function transferSignature(key,property,reference,expires){
+ return createHmac('sha256',key).update('hotel-os:read-only-stay-transfer:v1:'+property+':'+reference+':'+expires).digest('hex');
+}
+function transferReference(key,property,code,now){
+ const match=typeof code==='string'&&TRANSFER_PATTERN.exec(code);
+ if(!match)return null;
+ const [,reference,expires,signature]=match,expiry=Number(expires);
+ if(expiry<=now||expiry>now+TRANSFER_TTL)return null;
+ const expected=transferSignature(key,property,reference,expires);
+ return timingSafeEqual(Buffer.from(signature,'hex'),Buffer.from(expected,'hex'))?reference:null;
+}
+const STATES=new Set(['confirmed','checked_in','checked_out','cancelled','no_show']);
+
+export async function handleGuestStay(req,res,env=process.env,request=fetch,now=Date.now()){
+ res.setHeader('Cache-Control','no-store');
+ res.setHeader('X-Content-Type-Options','nosniff');
+ res.setHeader('Referrer-Policy','no-referrer');
+ const reply=(status,body)=>res.status(status).json(body);
+ const unavailable=()=>reply(404,{error:'No stay is available in this tab. Check your payment status or contact the hotel.'});
+ if(req.method!=='POST'){
+  res.setHeader('Allow','POST');
+  return reply(405,{error:'Method not allowed'});
+ }
+ if(req.headers?.['sec-fetch-site']==='cross-site')return reply(403,{error:'Please use the hotel website.'});
+ const origin=req.headers?.origin;
+ if(origin){
+  try{if(origin!==new URL(env.HOTEL_PUBLIC_URL).origin)return reply(403,{error:'Please use the hotel website.'});}
+  catch{return reply(403,{error:'Please use the hotel website.'});}
+ }
+ const contentType=req.headers?.['content-type'];
+ if(typeof contentType!=='string'||contentType.split(';')[0].trim().toLowerCase()!=='application/json')
+  return reply(415,{error:'JSON required'});
+ let body=req.body;
+ if(typeof body==='string'){
+  if(body.length>4000)return reply(422,{error:'Invalid stay request'});
+  try{body=JSON.parse(body);}catch{return reply(422,{error:'Invalid stay request'});}
+ }
+ const property=env.HOTEL_PROPERTY_ID?.toLowerCase(),admin=supabaseAdminConfig(env);
+ if(!UUID.test(property||'')||!admin)return reply(503,{error:'Stay access is temporarily unavailable.'});
+ if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['checkoutAttemptId','transferCode','change','view','handoff'].includes(key)))
+  return reply(422,{error:'Invalid stay request'});
+ const transferred=body.transferCode!==undefined;
+ if(transferred&&body.checkoutAttemptId!==undefined)return reply(422,{error:'Use one stay credential.'});
+ const reference=transferred?transferReference(admin.key,property,body.transferCode,now):
+  checkoutReference(property,body.checkoutAttemptId);
+ if(!reference)return transferred?unavailable():reply(422,{error:'Invalid stay request'});
+ const wantsFolio=body.view==='folio',wantsTransfer=body.view==='transfer';
+ if(transferred&&(body.change!==undefined||body.handoff!==undefined||wantsTransfer))
+  return reply(403,{error:'Transferred access can view the stay only.'});
+ if(body.view!==undefined&&((!wantsFolio&&!wantsTransfer)||body.change!==undefined))
+  return reply(422,{error:'Invalid stay request'});
+ const handoff=body.handoff;
+ if(handoff!==undefined&&(!handoff||typeof handoff!=='object'||Array.isArray(handoff)
+   ||Object.keys(handoff).length!==2||!UUID.test(handoff.requestId||'')
+   ||!['arrival_handoff','departure_handoff'].includes(handoff.category)
+   ||body.view!==undefined||body.change!==undefined))
+  return reply(422,{error:'Invalid arrival or departure request.'});
+ const change=body.change===undefined?null:readChange(body.change);
+ if(body.change!==undefined&&!change)return reply(422,{error:'Check the request reason and any replacement dates.'});
+
+ const one=async(resource,filters)=>{
+  const query=new URLSearchParams({...filters,property_id:'eq.'+property,limit:'2'});
+  const response=await request(admin.url+'/rest/v1/'+resource+'?'+query,{
+   headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000)
+  });
+  if(!response.ok)throw Error('Stay data unavailable');
+  const rows=await response.json();
+  if(!Array.isArray(rows)||rows.length>1)throw Error('Invalid stay data');
+  return rows[0]??null;
+ };
+ try{
+  const checkout=await one('hotel_checkout_sessions',{
+   reference:'eq.'+reference,status:'eq.verified',select:'reference,property_id,reservation_id,status'
+  });
+  if(!checkout||checkout.status!=='verified'||checkout.reference!==reference||
+     checkout.property_id!==property||!UUID.test(checkout.reservation_id||''))return unavailable();
+  if(handoff){
+   const response=await request(admin.url+'/rest/v1/rpc/hotel_request_stay_handoff',{
+    method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(15000),
+    body:JSON.stringify({p_property:property,p_reference:reference,p_request:handoff.requestId,p_category:handoff.category})
+   });
+   const result=await response.json().catch(()=>null);
+   if(!response.ok&&result?.code==='42501')return unavailable();
+   if(!response.ok&&result?.code==='22023')return reply(422,{error:'This stay cannot request that handoff now. Contact front desk for help.'});
+   if(!response.ok||typeof result!=='string'||!UUID.test(result))return reply(503,{error:'Could not confirm receipt. Please retry.'});
+   return reply(200,{recorded:true});
+  }
+  if(change){
+   const response=await request(admin.url+'/rest/v1/rpc/hotel_request_guest_reservation_change',{
+    method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(15000),
+    body:JSON.stringify({p_property:property,p_reference:reference,p_request_key:change.requestId,
+     p_kind:change.kind,p_reason:change.reason,p_replacement_check_in:change.checkIn,p_replacement_check_out:change.checkOut})
+   });
+   const result=await response.json().catch(()=>null);
+   if(!response.ok){
+    if(result?.code==='42501')return unavailable();
+    if(result?.code==='23505')return reply(409,{error:'A change request already exists. Check its status before trying again.'});
+    if(result?.code==='22023')return reply(422,{error:'This change could not be requested under the booking terms. Contact the hotel for help.'});
+    return reply(503,{error:'Could not confirm receipt. Retry this request or check your stay.'});
+   }
+   if(result!==change.requestId)return reply(503,{error:'Could not confirm receipt. Retry this request or check your stay.'});
+   return reply(200,{recorded:true});
+  }
+  const stay=await one('reservations',{
+   id:'eq.'+checkout.reservation_id,select:'id,property_id,status,check_in,check_out'+(wantsFolio?',currency':'')
+  });
+  if(!stay||stay.id!==checkout.reservation_id||stay.property_id!==property||
+     !STATES.has(stay.status)||!DATE.test(stay.check_in)||!DATE.test(stay.check_out)||
+     stay.check_out<=stay.check_in)return unavailable();
+  if(wantsTransfer){
+   const expiresAt=now+TRANSFER_TTL;
+   const signature=transferSignature(admin.key,property,reference,expiresAt);
+   return reply(200,{code:'stay1.'+reference+'.'+expiresAt+'.'+signature,expiresAt});
+  }
+  if(wantsFolio){
+   if(stay.currency!=='NGN')throw Error('Invalid folio currency');
+   const folio=await one('folios',{reservation_id:'eq.'+stay.id,select:'id,property_id,reservation_id'});
+   if(!folio)return reply(200,{currency:stay.currency,entries:[],hasMore:false});
+   if(!UUID.test(folio.id||'')||folio.property_id!==property||folio.reservation_id!==stay.id)
+    throw Error('Folio does not match stay');
+   const query=new URLSearchParams({property_id:'eq.'+property,folio_id:'eq.'+folio.id,
+    select:'kind,amount_minor,created_at',order:'created_at.desc,id.desc',limit:String(FOLIO_LIMIT+1)});
+   const response=await request(admin.url+'/rest/v1/folio_entries?'+query,{
+    headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000)
+   });
+   if(!response.ok)throw Error('Folio unavailable');
+   const rows=await response.json();
+   if(!Array.isArray(rows)||rows.length>FOLIO_LIMIT+1||rows.some(row=>!FOLIO_KINDS.has(row?.kind)||
+      !Number.isSafeInteger(row.amount_minor)||row.amount_minor<0||
+      typeof row.created_at!=='string'||!Number.isFinite(Date.parse(row.created_at))))
+    throw Error('Invalid folio entries');
+   return reply(200,{currency:stay.currency,hasMore:rows.length>FOLIO_LIMIT,
+    entries:rows.slice(0,FOLIO_LIMIT).map(row=>({kind:row.kind,amountMinor:row.amount_minor,postedAt:row.created_at}))});
+  }
+  const changes=new URLSearchParams({
+   property_id:'eq.'+property,reservation_id:'eq.'+stay.id,requested_by:'is.null',
+   select:'kind,status',order:'created_at.desc',limit:'1'
+  });
+  const upstream=await request(admin.url+'/rest/v1/reservation_change_requests?'+changes,{
+   headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000)
+  });
+  if(!upstream.ok)throw Error('Change status unavailable');
+  const records=await upstream.json();
+  const latest=Array.isArray(records)?records[0]:null;
+  const changeStatus=latest&&['cancel','reschedule'].includes(latest.kind)&&CHANGE_STATES.has(latest.status)
+   ?{kind:latest.kind,status:latest.status}:null;
+  const handoffs=new URLSearchParams({property_id:'eq.'+property,reservation_id:'eq.'+stay.id,
+   category:'in.(arrival_handoff,departure_handoff)',select:'category,status',order:'created_at.desc,id.desc',limit:'1'});
+  const handoffResult=await request(admin.url+'/rest/v1/guest_requests?'+handoffs,{
+   headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000)
+  });
+  if(!handoffResult.ok)throw Error('Arrival or departure status unavailable');
+  const handoffRows=await handoffResult.json(),lastHandoff=Array.isArray(handoffRows)?handoffRows[0]:null;
+  const handoffStatus=lastHandoff&&['arrival_handoff','departure_handoff'].includes(lastHandoff.category)
+   &&['open','resolved','cancelled'].includes(lastHandoff.status)
+   ?{category:lastHandoff.category,status:lastHandoff.status}:null;
+  return reply(200,{status:stay.status,checkIn:stay.check_in,checkOut:stay.check_out,changeStatus,handoffStatus});
+ }catch{return reply(503,{error:'Stay access is temporarily unavailable. Please try again.'});}
+}

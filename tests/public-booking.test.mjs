@@ -136,3 +136,60 @@ test('Availability upstream failures are private and never interpreted as a room
  assert.equal(res.get().code,503);
  assert.ok(!JSON.stringify(res.get().body).includes('SQL stack trace'));
 });
+
+test('B04 a verified settlement racing initialization returns the same reference without a stale authorization link',async()=>{
+ const body={...data,checkoutAttemptId:'00000000-0000-4000-8000-000000000003',quotedRateMinor:3900000};
+ const now=Date.parse('2030-11-12T12:00:00Z');
+ let reference,session=null,initializations=0;
+ const adapter=async(url,options)=>{
+  const target=new URL(url);
+  if(target.pathname.endsWith('/hotel_create_quoted_checkout')){
+   reference=JSON.parse(options.body).p_reference;
+   session={reference,status:'pending'};
+   return Response.json([{reference,amount_minor:7800000,currency:'NGN'}]);
+  }
+  if(target.pathname.endsWith('/transaction/initialize')){
+   initializations++;
+   session.status='verified';
+   return Response.json({status:true,data:{reference,authorization_url:'https://checkout.paystack.com/fixture'}});
+  }
+  if(target.pathname.endsWith('/hotel_checkout_sessions')){
+   if(options.method==='PATCH'){
+    assert.equal(target.searchParams.get('status'),'eq.pending');
+    assert.equal(target.searchParams.get('property_id'),'eq.'+env.HOTEL_PROPERTY_ID);
+    assert.equal(session.status,'verified');
+    return Response.json([]);
+   }
+   return Response.json(session?[session]:[]);
+  }
+  throw Error('Unexpected checkout adapter request');
+ };
+ const first=response(),retry=response();
+ await handlePaystackCheckout({method:'POST',body},first,env,adapter,now);
+ await handlePaystackCheckout({method:'POST',body},retry,env,adapter,now);
+ assert.deepEqual(first.get(),retry.get());
+ assert.equal(first.get().code,409);
+ assert.equal(first.get().body.checkoutState,'verified');
+ assert.equal(first.get().body.reference,reference);
+ assert.equal(first.get().body.authorizationUrl,undefined);
+ assert.equal(initializations,1);
+});
+
+test('B04 ambiguous initialization with unavailable storage retains the existing attempt',async()=>{
+ const body={...data,checkoutAttemptId:'00000000-0000-4000-8000-000000000004',quotedRateMinor:3900000};
+ let reference;
+ const adapter=async(url,options)=>{
+  if(url.endsWith('/hotel_create_quoted_checkout')){
+   reference=JSON.parse(options.body).p_reference;
+   return Response.json([{reference,amount_minor:7800000,currency:'NGN'}]);
+  }
+  if(url.includes('/transaction/initialize'))throw new DOMException('Fixture timeout','TimeoutError');
+  return reference?new Response(null,{status:503}):Response.json([]);
+ };
+ const out=response();
+ await handlePaystackCheckout({method:'POST',body},out,env,adapter,Date.parse('2030-11-12T12:00:00Z'));
+ assert.equal(out.get().code,503);
+ assert.equal(out.get().body.checkoutState,'unknown');
+ assert.equal(out.get().body.reference,reference);
+ assert.equal(out.get().body.authorizationUrl,undefined);
+});

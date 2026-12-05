@@ -1,4 +1,4 @@
-import {transactionId,validPaidAt,persistVerifiedCharge,sameCharge,verifiedCharge,isNonProduction} from './payment-integrity.js';
+import {transactionId,validPaidAt,sameCharge,verifiedCharge,isNonProduction} from './payment-integrity.js';
 
 const FOOD=/^food-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const RECEIPT=/^(hotel|food)-[a-f0-9-]{36}$/;
@@ -25,29 +25,20 @@ export async function readFoodOrder(base,headers,property,reference,request){
 const matchesOrder=(row,property,charge)=>!!row&&row.reference===charge.reference&&row.property_id===property&&row.amount_minor===charge.amount_minor;
 const acceptedCharge=charge=>!!charge&&typeof charge.reference==='string'&&FOOD.test(charge.reference)&&transactionId(charge.paystack_transaction_id)===charge.paystack_transaction_id&&positive(charge.amount_minor)&&charge.currency==='NGN'&&charge.environment==='live'&&!!validPaidAt(charge.paid_at);
 
-// Ledger first, then a guarded order update. This is retry-safe but not one
-// cross-table transaction. A crash between writes is recovered by the next
-// authenticated webhook or independently verified receipt request.
-export async function settleFoodCharge(base,headers,property,charge,request,{ledgerRecorded=false}={}){
- if(!acceptedCharge(charge))return {state:'review'};
- const order=await readFoodOrder(base,headers,property,charge.reference,request);
- if(!order)return {state:'unknown'};
- if(!matchesOrder(order,property,charge))return {state:'review'};
- let matched;
- if(ledgerRecorded){
-  const rows=await rowsOf(base,headers,'paystack_verified_charges?reference=eq.'+encodeURIComponent(charge.reference)+'&select=reference,paystack_transaction_id,amount_minor,currency,environment,paid_at&limit=2',request);
-  if(!rows.length)throw Error('Verified payment record missing');
-  matched=sameCharge(rows[0],charge);
- }else matched=await persistVerifiedCharge(base,headers,charge,request);
- if(!matched)return {state:'review'};
- if(order.paid_at!=null)return sameTime(order.paid_at,charge.paid_at)?{state:'settled',order}:{state:'review'};
- const rows=await rowsOf(base,headers,'hotel_food_purchases?'+scope(property,charge.reference)+'&amount_minor=eq.'+charge.amount_minor+'&paid_at=is.null&select='+orderFields,request,{
-  method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({paid_at:charge.paid_at})
+// A single database transaction records the verified charge and paid order.
+export async function settleFoodCharge(base,headers,property,charge,request){
+ if(!UUID.test(property||'')||!acceptedCharge(charge))return {state:'review'};
+ const response=await request(base+'/rest/v1/rpc/hotel_settle_food_payment',{
+  method:'POST',headers,signal:AbortSignal.timeout(10000),
+  body:JSON.stringify({p_property:property,p_reference:charge.reference,p_transaction_id:charge.paystack_transaction_id,
+   p_amount_minor:charge.amount_minor,p_currency:charge.currency,p_environment:charge.environment,p_paid_at:charge.paid_at})
  });
- // A zero-row CAS can mean a concurrent worker completed this order. Only
- // return success if durable readback proves the exact same paid order.
- const settled=rows[0]??await readFoodOrder(base,headers,property,charge.reference,request);
- return matchesOrder(settled,property,charge)&&sameTime(settled.paid_at,charge.paid_at)?{state:'settled',order:settled}:{state:'review'};
+ if(!response.ok)throw Error('Food settlement unavailable');
+ const result=await response.json();
+ if(result?.state==='unknown'||result?.state==='review')return {state:result.state};
+ const order=result?.order;
+ return result?.state==='settled'&&matchesOrder(order,property,charge)&&sameTime(order.paid_at,charge.paid_at)
+  ?{state:'settled',order}:{state:'review'};
 }
 
 export function fulfillmentVerified(row,ledger,reference,property,tx,env){

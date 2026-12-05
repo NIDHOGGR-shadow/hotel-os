@@ -1,10 +1,10 @@
-import {createHmac} from 'node:crypto';
+import {createHmac,timingSafeEqual} from 'node:crypto';
 import {isIP} from 'node:net';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KINDS=new Set(['general','dining','event','service']);
-const SERVICE_TOPICS=new Set(['housekeeping','laundry','room_service','transport','concierge','other']);
+const SERVICE_TOPICS=new Set(['housekeeping','laundry','room_service','transport','concierge','facility_appointment','other']);
 const FIELDS=new Set(['requestKey','kind','topic','guestName','email','phone','preferredDate','preferredTime','partySize','detail','website']);
 class InputError extends Error{}
 const stringHeader=(req,key)=>typeof req.headers?.[key]==='string'?req.headers[key]:'';
@@ -22,14 +22,18 @@ function textField(body,key,min,max,{optional=false,multiline=false}={}){
     throw new InputError('Check your '+key.replace(/([A-Z])/g,' $1').toLowerCase()+'.');
   return clean;
 }
-function parseInput(raw){
+function readInput(raw){
   let body=raw;
   if(typeof body==='string'){
     if(Buffer.byteLength(body,'utf8')>12000)throw new InputError('Your request is too long.');
     try{body=JSON.parse(body);}catch{throw new InputError('Invalid request.');}
   }
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!FIELDS.has(key))||Buffer.byteLength(JSON.stringify(body),'utf8')>12000)
+  if(!body||typeof body!=='object'||Array.isArray(body)||Buffer.byteLength(JSON.stringify(body),'utf8')>12000)
     throw new InputError('Invalid request.');
+  return body;
+}
+function parseInput(body){
+  if(Object.keys(body).some(key=>!FIELDS.has(key)))throw new InputError('Invalid request.');
   if(body.website)throw new InputError('Unable to accept this request.');
   if(!UUID.test(body.requestKey||'')||!KINDS.has(body.kind))throw new InputError('Invalid request.');
   const payload={
@@ -56,6 +60,9 @@ function parseInput(raw){
     throw new InputError('Enter a valid number of guests.');
   if(payload.kind==='dining'&&(!payload.preferredDate||!payload.preferredTime||!payload.partySize||payload.partySize>50))
     throw new InputError('Choose a dining date, time and party size up to 50.');
+  if(payload.kind==='service'&&payload.topic==='facility_appointment'
+    &&(!payload.preferredDate||!payload.preferredTime||!payload.partySize))
+    throw new InputError('Choose a preferred date, time and number of participants.');
   if(payload.kind==='event'&&(!payload.preferredDate||!payload.partySize))throw new InputError('Choose an event date and number of guests.');
   return {requestKey:body.requestKey,payload};
 }
@@ -70,6 +77,30 @@ function clientKey(req,env,key){
   const value=env.VERCEL==='1'?stringHeader(req,'x-vercel-forwarded-for')||stringHeader(req,'x-forwarded-for'):req.socket?.remoteAddress||'';
   const first=value.split(',')[0].trim();
   return createHmac('sha256',key).update('hotel-enquiry-ip:'+ (isIP(first)?first:'unknown')).digest('hex');
+}
+const REFERENCE=/^HREQ-[A-F0-9]{16}$/;
+const TRACKING_TOKEN=/^[a-f0-9]{64}$/;
+const SERVICE_STATES=new Set(['open','in_progress','resolved','cancelled']);
+function trackingToken(key,property,reference,requestKey){
+  return createHmac('sha256',key).update('hotel-service-tracking:'+property+':'+reference+':'+requestKey.toLowerCase()).digest('hex');
+}
+async function trackService(body,res,base,headers,key,property,request){
+  const {reference,token}=body;
+  if(Object.keys(body).length!==3||typeof reference!=='string'||!REFERENCE.test(reference)
+    ||typeof token!=='string'||!TRACKING_TOKEN.test(token))throw new InputError('Invalid tracking request.');
+  const params=new URLSearchParams({
+    select:'request_key,status',property_id:'eq.'+property,kind:'eq.service',reference:'eq.'+reference,limit:'1'
+  });
+  const upstream=await request(base+'/rest/v1/guest_enquiries?'+params,{headers,signal:AbortSignal.timeout(10000)});
+  if(!upstream.ok)return reply(res,503,{error:'Request tracking is temporarily unavailable.'});
+  const rows=await upstream.json();
+  const record=Array.isArray(rows)?rows[0]:null;
+  const hasRecord=typeof record?.request_key==='string'&&UUID.test(record.request_key);
+  const expected=trackingToken(key,property,reference,hasRecord?record.request_key:'00000000-0000-4000-8000-000000000000');
+  const matches=timingSafeEqual(Buffer.from(token,'hex'),Buffer.from(expected,'hex'));
+  if(!hasRecord||!matches||!SERVICE_STATES.has(record.status))
+    return reply(res,404,{error:'This request is not available for tracking. Contact the hotel with your reference.'});
+  return reply(res,200,{reference,status:record.status});
 }
 export async function handleGuestEnquiries(req,res,env=process.env,request=fetch){
   if(req.method!=='GET'&&req.method!=='POST'){
@@ -95,7 +126,9 @@ export async function handleGuestEnquiries(req,res,env=process.env,request=fetch
     if(!allowedOrigin(req,env))return reply(res,403,{error:'Please submit from the HOTEL website.'});
     if(stringHeader(req,'content-type').split(';')[0].trim().toLowerCase()!=='application/json')
       return reply(res,415,{error:'Please use the HOTEL enquiry form with JavaScript enabled.'});
-    const {requestKey,payload}=parseInput(req.body);
+    const input=readInput(req.body);
+    if(input.action==='track')return await trackService(input,res,base,headers,key,property,request);
+    const {requestKey,payload}=parseInput(input);
     const response=await request(base+'/rest/v1/rpc/hotel_submit_enquiry',{
       method:'POST',headers:{...headers,'Content-Type':'application/json'},
       body:JSON.stringify({p_property:property,p_request_key:requestKey,p_payload:payload,
@@ -116,6 +149,7 @@ export async function handleGuestEnquiries(req,res,env=process.env,request=fetch
     if(data.recorded!==true||typeof data.reference!=='string'||!/^HREQ-[A-F0-9]{16}$/.test(data.reference))
       throw new Error('Invalid receipt');
     return reply(res,200,{recorded:true,reference:data.reference,status:'received',
+      ...(payload.kind==='service'?{trackingToken:trackingToken(key,property,data.reference,requestKey)}:{}),
       message:'Your request has been received for staff review. Arrangements are not confirmed yet.'});
   }catch(error){
     if(error instanceof InputError)return reply(res,422,{error:error.message});

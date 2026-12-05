@@ -205,7 +205,7 @@ payForm.addEventListener('submit',async(event)=>{
   if(attribution)payload.attribution=attribution;
   const response=await fetch('/api/paystack-checkout',{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify(payload)
+   body:JSON.stringify(payload),signal:AbortSignal.timeout(55000)
   });
   const data=await response.json();
   if(!response.ok){if(data?.recoveryRequired===true)recoveryReference=data.reference;throw Error(data.error||'Secure checkout is unavailable.');}
@@ -216,7 +216,10 @@ payForm.addEventListener('submit',async(event)=>{
   checkoutInFlight=false;
   controls.forEach((control,index)=>{control.disabled=prior[index]});
   payForm.setAttribute('aria-busy','false');
-  note(payStatus,(error.message||'We could not confirm checkout initiation.')+' Check any existing payment or receipt before retrying.',true);
+  const message=error.name==='TimeoutError'
+   ?'Checkout could not be confirmed. Retry this same checkout to check whether a payment attempt already exists.'
+   :error.message||'We could not confirm checkout initiation.';
+  note(payStatus,recoveryReference?message:message+' Check any existing payment or receipt before starting another booking.',true);
   if(recoveryReference)showCheckoutRecovery(recoveryReference);
   payButton.disabled=!checkoutReady;
  }

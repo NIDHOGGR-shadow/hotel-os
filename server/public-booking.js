@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
-import {checkoutAttempt,allocateCheckoutAttempt,recoveryResponse} from './checkout-attempt.js';
+import {checkoutAttempt,allocateCheckoutAttempt,findCheckoutAttempt,recoveryResponse} from './checkout-attempt.js';
 import {isNonProduction} from './payment-integrity.js';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
@@ -219,7 +219,13 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
  }catch(error){
   // Holds expire automatically after 60 minutes. Never attempt to release a hold after an
   // ambiguous network failure: Paystack might still complete the payment.
-  if(!attempt.legacy)return reply(res,503,recoveryResponse(ref));
+  if(!attempt.legacy){
+   try{
+    const existing=await findCheckoutAttempt(db,ref,request);
+    if(existing)return reply(res,409,recoveryResponse(ref,existing.status));
+   }catch{/* The outcome remains unknown if storage is unavailable. */}
+   return reply(res,503,recoveryResponse(ref));
+  }
   return reply(res,error.code===409?409:503,{error:error.code===409?error.message:'Unable to start secure checkout. No new checkout link has been issued.'});
  }
 }

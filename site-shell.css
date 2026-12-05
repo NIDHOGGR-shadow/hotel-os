@@ -200,3 +200,5 @@ html[data-hotel-theme=graphite] .hotel-theme-choice small{color:#C6BFB4}
  html{scroll-behavior:auto}
  :is(body:has(.masthead),#publicView) :is(.button,.btn,.nav-cta,.room-card,.card img){transition:none!important;animation:none!important}
 }
+
+.stay-workspace [hidden]{display:none!important}

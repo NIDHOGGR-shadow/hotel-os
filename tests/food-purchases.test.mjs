@@ -1,10 +1,10 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {handleFood,handleFoodReceipt,foodReady,matchesFood} from '../server/food-purchases.js';
+import {handleFood,handleFoodReceipt,handleFoodProgress,foodReady,matchesFood} from '../server/food-purchases.js';
 import {handleReceiptVerification} from '../server/receipt-verification.js';
 const property='00000000-0000-4000-8000-000000000001',id='00000000-0000-4000-8000-000000000002';
 const env={SUPABASE_URL:'https://example.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_abcdefgh0123456789abcdefgh',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_abcdefgh0123456789abcdefgh',HOTEL_PROPERTY_ID:property,HOTEL_PAYMENTS_ENABLED:'true',PAYSTACK_SECRET_KEY:'sk_live_fake'};
 function res(){let status,body;return {setHeader(){},status(v){status=v;return this},json(v){body=v;return this},get(){return {status,body}}}}
-const payload={itemId:id,quantity:1,quotedAmount:30000,deliveryKind:'room',deliveryLabel:'101',email:'test@example.invalid'};
+const payload={checkoutAttemptId:'00000000-0000-4000-8000-000000000003',itemId:id,quantity:1,quotedAmount:30000,deliveryKind:'room',deliveryLabel:'101',email:'test@example.invalid'};
 test('only a live Paystack key enables real food checkout',()=>{assert.equal(foodReady(env),true);assert.equal(foodReady({...env,PAYSTACK_SECRET_KEY:'sk_test_fake'}),false)});
 test('checkout uses server price, persists order before sending amount to Paystack',async()=>{const out=res();let saved;await handleFood({method:'POST',body:payload},out,env,async(url,opts)=>{if(url.includes('/menu_items?'))return Response.json([{id,name:'Sweets',price_minor:30000}]);if(url.endsWith('/hotel_food_purchases')){saved=JSON.parse(opts.body);return new Response(null,{status:204})}const body=JSON.parse(opts.body);assert.equal(body.amount,'30000');assert.equal(body.reference,saved.reference);assert.equal(saved.unit_minor,30000);assert.equal(saved.delivery_label,'101');return Response.json({status:true,data:{reference:body.reference,authorization_url:'https://checkout.paystack.com/abc123'}})});assert.equal(out.get().status,200)});
 test('rejects price changes before creating order or charge',async()=>{const out=res();let calls=0;await handleFood({method:'POST',body:{...payload,quotedAmount:1}},out,env,async()=>{calls++;return Response.json([{id,name:'Sweets',price_minor:30000}])});assert.equal(out.get().status,409);assert.equal(calls,1)});
@@ -62,14 +62,12 @@ test('production-style empty 201 order insert reaches Paystack with authoritativ
  assert.equal(initialized,true);assert.equal(out.get().status,200);
  assert.equal(out.get().body.authorizationUrl,'https://checkout.paystack.com/abc123');
 });
-test('verified food receipt tolerates empty 201 ledger insert and confirms exact paid row',async()=>{
+test('verified food receipt calls atomic settlement and confirms exact paid row',async()=>{
  const out=res(),ref='food-'+id,row={reference:ref,property_id:property,amount_minor:30000,item_name:'Sweets',quantity:1,paid_at:null};
  let saved=false,updated=false;
  await handleFoodReceipt({method:'GET',query:{reference:ref}},out,env,async(url,opts={})=>{
   if(url.includes('api.paystack.co'))return Response.json({status:true,data:{id:123,reference:ref,domain:'live',currency:'NGN',status:'success',amount:30000,paid_at:'2026-11-27T10:00:00Z'}});
-  if(url.includes('paystack_verified_charges')&&opts.method==='POST'){saved=true;return new Response(null,{status:201})}
-  if(url.includes('paystack_verified_charges'))return Response.json([{reference:ref,paystack_transaction_id:'123',environment:'live',currency:'NGN',amount_minor:30000}]);
-  if(opts.method==='PATCH'){updated=true;assert.equal(opts.headers.Prefer,'return=representation');return Response.json([{...row,paid_at:'2026-11-27T10:00:00Z'}])}
+  if(url.endsWith('/rpc/hotel_settle_food_payment')){saved=true;updated=true;assert.equal(JSON.parse(opts.body).p_reference,ref);return Response.json({state:'settled',order:{...row,paid_at:'2026-11-27T10:00:00Z'}})}
   return Response.json([row]);
  });
  assert.equal(saved,true);assert.equal(updated,true);assert.equal(out.get().status,200);assert.equal(out.get().body.paymentStatus,'verified');
@@ -94,9 +92,83 @@ test('B08 same amount with conflicting transaction ID cannot produce a food rece
  await handleFoodReceipt({method:'GET',query:{reference:ref}},out,env,async(url,opts)=>{
   calls.push({url,opts});
   if(url.includes('api.paystack.co'))return Response.json({status:true,data:{id:123,reference:ref,domain:'live',currency:'NGN',status:'success',amount:30000,paid_at:'2026-11-27T10:00:00Z'}});
-  if(url.includes('paystack_verified_charges')&&opts.method==='POST')return new Response(null,{status:201});
-  if(url.includes('paystack_verified_charges'))return Response.json([{reference:ref,paystack_transaction_id:'124',environment:'live',currency:'NGN',amount_minor:30000}]);
+  if(url.endsWith('/rpc/hotel_settle_food_payment'))return Response.json({state:'review'});
   return Response.json([{reference:ref,property_id:property,amount_minor:30000,paid_at:null}]);
  });
  assert.equal(out.get().status,200);assert.equal(out.get().body.paymentStatus,'review');assert.equal(out.get().body.receipt,undefined);assert.ok(calls.every(x=>x.opts.method!=='PATCH'));
+});
+
+test('guest dining progress returns only the property-scoped stage and respects redemption',async()=>{
+ const reference='food-'+id;
+ for(const delivered of [false,true]){
+  const out=res(),calls=[];
+  await handleFoodProgress({method:'GET',query:{reference}},out,env,async(url)=>{
+   const uri=new URL(url);
+   assert.equal(uri.hostname,'example.supabase.co');
+   assert.equal(uri.searchParams.get('property_id'),'eq.'+property);
+   calls.push(uri.pathname);
+   if(uri.pathname.endsWith('/hotel_food_purchases')){
+    assert.equal(uri.searchParams.get('paid_at'),'not.is.null');
+    return Response.json([{reference,property_id:property,preparation_status:'preparing',guest_email:'excluded@example.invalid'}]);
+   }
+   if(uri.pathname.endsWith('/hotel_receipt_redemptions'))return Response.json(delivered?[{reference,property_id:property}]:[]);
+   return Response.json([]);
+  });
+  assert.deepEqual(out.get(),{status:200,body:{status:delivered?'delivered':'preparing'}});
+  assert.equal(calls.length,3);
+ }
+ const absent=res();
+ await handleFoodProgress({method:'GET',query:{reference}},absent,env,async()=>Response.json([]));
+ assert.equal(absent.get().status,404);
+});
+
+test('concurrent food retries share one durable checkout and send one provider initialization',async()=>{
+ let stored,initializations=0;
+ const adapter=async(url,options)=>{
+  if(url.includes('/menu_items?'))return Response.json([{id,name:'Fixture meal',price_minor:30000}]);
+  if(url.endsWith('/hotel_food_purchases')){
+   const row=JSON.parse(options.body);
+   if(stored){assert.equal(row.reference,stored.reference);return Response.json({code:'23505'},{status:409});}
+   stored=row;
+   return new Response(null,{status:201});
+  }
+  initializations++;
+  const body=JSON.parse(options.body);
+  assert.equal(body.reference,stored.reference);
+  return Response.json({status:true,data:{reference:body.reference,authorization_url:'https://checkout.paystack.com/fixture'}});
+ };
+ const replies=await Promise.all(Array.from({length:12},async()=>{
+  const out=res();await handleFood({method:'POST',body:payload},out,env,adapter);return out.get();
+ }));
+ assert.equal(initializations,1);
+ assert.equal(replies.filter(reply=>reply.status===200).length,1);
+ assert.equal(replies.filter(reply=>reply.status===409&&reply.body.recoveryRequired).length,11);
+ assert.ok(replies.every(reply=>reply.body.reference===stored.reference));
+ const changed=res();
+ await handleFood({method:'POST',body:{...payload,quantity:2,quotedAmount:60000}},changed,env,adapter);
+ assert.equal(changed.get().status,409);
+ assert.equal(changed.get().body.reference,stored.reference);
+ assert.equal(initializations,1);
+});
+
+test('a lost food initialization response recovers the original reference without charging again',async()=>{
+ let stored,initializations=0;
+ const adapter=async(url,options)=>{
+  if(url.includes('/menu_items?'))return Response.json([{id,name:'Fixture meal',price_minor:30000}]);
+  if(url.endsWith('/hotel_food_purchases')){
+   if(stored)return Response.json({code:'23505'},{status:409});
+   stored=JSON.parse(options.body);
+   return new Response(null,{status:201});
+  }
+  initializations++;
+  throw new DOMException('Synthetic timeout','TimeoutError');
+ };
+ const first=res(),retry=res();
+ const original=console.error;console.error=()=>{};
+ try{await handleFood({method:'POST',body:payload},first,env,adapter);}finally{console.error=original;}
+ await handleFood({method:'POST',body:payload},retry,env,adapter);
+ assert.equal(first.get().status,503);
+ assert.equal(retry.get().status,409);
+ assert.deepEqual(retry.get().body,first.get().body);
+ assert.equal(initializations,1);
 });

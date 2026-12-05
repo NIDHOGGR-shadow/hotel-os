@@ -95,6 +95,7 @@ function requestRow(record,ctx,root){
   e('p','Reservation '+String(record.reservation_id).slice(0,8)+' · Original '+record.original_check_in+' → '+record.original_check_out+' · '+money(record.original_total_minor),'approval-details'),
   e('p','Original policy v'+record.policy_version+' · Decision deadline '+timeLabel(record.expires_at),'approval-details'),
   e('p',record.reason,'approval-details'));
+ if(record.requested_by===null)card.append(e('p','Requested by guest from verified checkout','approval-details'));
  if(record.kind==='reschedule')card.append(e('p','Proposed '+record.replacement_check_in+' → '+record.replacement_check_out+' · Quoted total '+money(record.replacement_total_minor)+'. Price differences require separate financial review.','approval-details'));
  if(record.kind==='cancel')card.append(e('p','Booked-price refund estimate '+money(record.refund_estimate_minor)+'; not a refund authorization.','approval-details'));
  if(record.financial_review_required)card.append(e('p','Financial review required. No money is moved by a reservation decision.','helper'));

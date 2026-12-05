@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'">
+  <title>My stay | Hotel</title>
+  <link rel="stylesheet" href="/hotel.css">
+  <script src="/appearance-init.js"></script>
+  <link rel="stylesheet" href="/site-shell.css?v=stay-visibility-20261205">
+  <script src="/guest-stay.js?v=stay-transfer-20261205" defer></script>
+</head>
+<body>
+  <header class="masthead"><div class="wrap nav"><a class="brand" href="/">Hotel<span>.</span></a></div></header>
+  <main class="section stay-workspace">
+    <div class="wrap form-shell">
+      <div>
+        <p class="eyebrow">My stay</p>
+        <h1>View your reservation</h1>
+        <p class="lead">Open this page in the tab you used for checkout to see your latest stay details.</p>
+        <p>For changes or questions, contact the property team. The hotel must approve cancellation, rescheduling or refunds.</p>
+        <a class="button outline" href="/contact.html">Contact the hotel</a>
+      </div>
+      <section class="panel" aria-labelledby="stay-details-title">
+        <h2 id="stay-details-title">Stay details</h2>
+        <form id="stay-transfer-open" method="post" action="/api/guest-stay" hidden>
+          <div class="field"><label for="stay-transfer-input">Stay access code</label>
+            <input id="stay-transfer-input" type="password" maxlength="130" autocomplete="off" required>
+          </div>
+          <button type="submit" class="button">Open stay</button>
+        </form>
+        <p id="stay-status" role="status" aria-live="polite"></p>
+        <dl id="stay-dates" hidden>
+          <dt>Check-in</dt><dd id="stay-check-in"></dd>
+          <dt>Check-out</dt><dd id="stay-check-out"></dd>
+        </dl>
+        <button id="stay-refresh" type="button" class="button" hidden>Check again</button>
+        <button id="stay-transfer-close" type="button" class="button outline" hidden>Close transferred access</button>
+        <section id="stay-transfer-create" aria-labelledby="stay-transfer-title" hidden>
+          <h3 id="stay-transfer-title">Open on another device</h3>
+          <p>Create a private code that can view these stay details and recent folio entries for 15 minutes.</p>
+          <button id="stay-transfer-button" type="button" class="button outline">Create access code</button>
+          <p id="stay-transfer-status" role="status" aria-live="polite"></p>
+          <div id="stay-transfer-output" class="field" hidden>
+            <label for="stay-transfer-value">Private access code</label>
+            <input id="stay-transfer-value" readonly autocomplete="off" spellcheck="false">
+          </div>
+        </section>
+        <section id="stay-handoff" aria-labelledby="stay-handoff-title" hidden>
+          <h3 id="stay-handoff-title">Arrival and departure</h3>
+          <p>Ask front desk to confirm your arrival or departure. Staff will verify and update your stay.</p>
+          <button id="stay-handoff-button" class="button outline" type="button" hidden></button>
+          <p id="stay-handoff-status" role="status" aria-live="polite"></p>
+        </section>
+        <section id="stay-folio" aria-labelledby="stay-folio-title" hidden>
+          <h3 id="stay-folio-title">Charges and payments</h3>
+          <p>Review recent entries posted to your stay. Contact the hotel for a full statement or current balance.</p>
+          <button id="stay-folio-button" type="button" class="button outline">View recent entries</button>
+          <p id="stay-folio-status" role="status" aria-live="polite"></p>
+          <ul id="stay-folio-entries"></ul>
+        </section>
+        <p id="stay-change-status" role="status" aria-live="polite" hidden></p>
+        <form id="stay-change" method="post" action="/api/guest-stay" hidden>
+          <h3>Ask the hotel to change your stay</h3>
+          <p>The original stay remains in place while the hotel reviews your request. Refunds require hotel approval.</p>
+          <div class="field"><label for="stay-change-kind">Request type</label>
+            <select id="stay-change-kind" name="kind" required>
+              <option value="reschedule">Request different dates</option>
+              <option value="cancel">Request cancellation</option>
+            </select>
+          </div>
+          <fieldset id="stay-replacement">
+            <legend>Requested dates</legend>
+            <div class="field"><label for="stay-new-in">Check-in</label><input id="stay-new-in" name="checkIn" type="date" required></div>
+            <div class="field"><label for="stay-new-out">Check-out</label><input id="stay-new-out" name="checkOut" type="date" required></div>
+          </fieldset>
+          <div class="field"><label for="stay-change-reason">Reason for the request</label><textarea id="stay-change-reason" name="reason" required minlength="10" maxlength="1000" rows="4"></textarea></div>
+          <button type="submit" class="button">Send request for review</button>
+          <p id="stay-change-message" role="status" aria-live="polite"></p>
+        </form>
+        <noscript><p>Enable JavaScript to view your stay from this checkout tab.</p></noscript>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

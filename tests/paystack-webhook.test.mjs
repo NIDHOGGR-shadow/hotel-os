@@ -74,3 +74,20 @@ test('Other signed events are accepted without writing payment records',async()=
  await handlePaystackWebhook(request({'paystack-signature':sig},body),res,env,mockFetch(calls),now);
  assert.equal(res.result().code,200);assert.equal(calls.length,0);
 });
+
+test('verified food webhook leaves the ledger and order to one settlement RPC',async()=>{
+ const property='00000000-0000-4000-8000-000000000001',reference='food-00000000-0000-4000-8000-000000000008';
+ const config={...env,HOTEL_PROPERTY_ID:property,PAYSTACK_SECRET_KEY:'sk_live_fixture'};
+ const rawFood=Buffer.from(JSON.stringify({event:'charge.success',data:{reference,amount:30000,currency:'NGN'}}));
+ const signature=modern(rawFood),calls=[],out=response();
+ const paidAt='2026-11-11T09:00:00Z';
+ await handlePaystackWebhook(request({'paystack-signature':signature},rawFood),out,config,async(url,options)=>{
+  calls.push(url);
+  if(calls.length===1)return Response.json({status:true,data:{id:123,reference,amount:30000,currency:'NGN',domain:'live',status:'success',paid_at:paidAt}});
+  assert.match(url,/\/rpc\/hotel_settle_food_payment$/);
+  assert.equal(JSON.parse(options.body).p_property,property);
+  return Response.json({state:'settled',order:{reference,property_id:property,amount_minor:30000,paid_at:paidAt}});
+ },now);
+ assert.equal(calls.length,2);
+ assert.deepEqual(out.result(),{code:200,body:{received:true,recorded:true,foodPayment:true}});
+});

@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/guest-stay",
+      "destination": "/api/public-availability?service=guest-stay"
+    },
+    {
       "source": "/api/public-catalog",
       "destination": "/api/public-availability?service=catalog"
     },
@@ -11,6 +15,10 @@
     {
       "source": "/api/food-checkout",
       "destination": "/api/public-availability?service=food"
+    },
+    {
+      "source": "/api/food-progress",
+      "destination": "/api/public-availability?service=food-progress"
     },
     {
       "source": "/api/food-receipt",

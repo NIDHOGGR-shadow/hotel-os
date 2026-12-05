@@ -45,7 +45,7 @@ async function operations(resourceOrAction,body,query={}){
   const token=await withToken();
   const post=body!==undefined;
   const url=post?'/api/operations?action='+encodeURIComponent(resourceOrAction):
-    '/api/operations?'+new URLSearchParams({resource:resourceOrAction,property_id:config.propertyId,limit:'100',...(resourceOrAction==='reservation_change_requests'&&query.state?{state:query.state}:{})});
+    '/api/operations?'+new URLSearchParams({resource:resourceOrAction,property_id:config.propertyId,limit:'100',...(resourceOrAction==='reservation_change_requests'&&query.state?{state:query.state}:{}),...(resourceOrAction==='guest_enquiries'&&query.reference?{reference:query.reference}:{}),...(['guest_requests','housekeeping_tasks'].includes(resourceOrAction)&&query.lane?{lane:query.lane}:{})});
   return jsonFetch(url,{method:post?'POST':'GET',headers:{
     Authorization:'Bearer '+token,...(post?{'Content-Type':'application/json'}:{})
   },...(post?{body:JSON.stringify(body)}:{})});
@@ -308,6 +308,7 @@ async function loadData(){
     metric('Active reservations',String(reservations.filter(r=>r.status==='confirmed'||r.status==='checked_in').length))
   );
   renderRates();renderInventory();renderReservations();
+  void loadStayHandoffs('adminStayHandoffs',loadData);
   void window.HotelReservationApprovals?.load(maybeEl('reservationApprovalWorkspace'),approvalContext(loadData));
   window.HotelAdminCharts?.overview(rooms,reservations);
   const hasCategory=roomTypes.some(type=>type.active&&type.nightly_rate_minor>0);
@@ -323,13 +324,15 @@ async function loadData(){
 const ENQUIRY_ROLES=new Set(['owner','manager','front_desk','restaurant','housekeeping']);
 const ENQUIRY_STATUS={open:'New request',in_progress:'In progress',resolved:'Resolved',cancelled:'Cancelled'};
 const ENQUIRY_KINDS={general:'Contact',dining:'Dining',event:'Event',service:'Service'};
+const ENQUIRY_TOPICS={private_feedback:'Private feedback',complaint_follow_up:'Complaint follow-up',facility_appointment:'Facility appointment'};
+const enquiryLoads=new WeakMap();
 function enquiryItem(record){
   const card=node('article',undefined,'admin-record enquiry-record');
   const heading=node('div',undefined,'enquiry-heading');
   heading.append(node('strong',record.reference),node('span',ENQUIRY_KINDS[record.kind]||'Request','eyebrow'));
   const badge=node('span',ENQUIRY_STATUS[record.status]||record.status,'enquiry-badge');
   heading.append(badge);card.append(heading);
-  card.append(node('h3',record.guest_name+' · '+record.topic.replace(/_/g,' ')));
+  card.append(node('h3',record.guest_name+' · '+(ENQUIRY_TOPICS[record.topic]||record.topic.replace(/_/g,' '))));
   card.append(node('p',[record.guest_email,record.guest_phone].filter(Boolean).join(' · '),'enquiry-contact'));
   const preference=[record.preferred_date,record.preferred_time?.slice(0,5),record.party_size?record.party_size+' guests':null].filter(Boolean).join(' · ');
   if(preference)card.append(node('p','Requested: '+preference,'helper'));
@@ -362,26 +365,86 @@ function enquiryItem(record){
   controls.append(statusLabel,noteLabel,save);card.append(controls,message);
   return card;
 }
-async function loadEnquiries(rootId){
+async function loadEnquiries(rootId,reference){
   const root=el(rootId),statusId=rootId+'Status';
+  const load={};
+  enquiryLoads.set(root,load);
+  if(!reference)document.querySelector('[data-find-enquiry="'+rootId+'"]')?.reset();
   if(!ENQUIRY_ROLES.has(currentRole)){root.replaceChildren();return;}
-  const userId=identity?.id,role=currentRole;
-  msg(statusId,'Loading guest requests…',true);
+  const userId=identity?.id,role=currentRole,propertyId=config.propertyId;
+  const stillCurrent=()=>session&&identity?.id===userId&&currentRole===role&&
+    config.propertyId===propertyId&&enquiryLoads.get(root)===load;
+  if(reference&&!/^HREQ-[A-F0-9]{16}$/.test(reference)){
+    msg(statusId,'Enter a request reference in the format HREQ-0000000000000001.');
+    return;
+  }
+  root.replaceChildren();
+  msg(statusId,reference?'Finding request…':'Loading guest requests…',true);
   try{
-    const response=await operations('guest_enquiries');
-    if(!session||identity?.id!==userId||currentRole!==role)return;
+    const response=await operations('guest_enquiries',undefined,{reference});
+    if(!stillCurrent())return;
     const records=Array.isArray(response.data)?response.data:[];
-    root.replaceChildren();
     records.forEach(record=>root.append(enquiryItem(record)));
+    if(reference){
+      msg(statusId,records.length?'Request found.':'No matching request available for your role.',true);
+      return;
+    }
     if(!records.length)root.append(node('p','No requests for your team yet.','helper'));
     msg(statusId,records.length?records.length+' recent requests. '+records.filter(record=>record.status==='open').length+' new.':'Your inbox is up to date.',true);
-  }catch(error){if(session&&identity?.id===userId)msg(statusId,error.message||'Requests are temporarily unavailable.');}
+  }catch(error){if(stillCurrent())msg(statusId,error.message||'Requests are temporarily unavailable.');}
+}
+const stayHandoffRoles=new Set(['owner','manager','front_desk']);
+const stayHandoffLoads=new WeakMap();
+async function loadStayHandoffs(rootId,reload){
+ const root=maybeEl(rootId);
+ if(!root)return;
+ const role=currentRole,person=identity?.id,property=config?.propertyId;
+ const marker={};
+ stayHandoffLoads.set(root,marker);
+ const current=()=>session&&currentRole===role&&identity?.id===person&&config.propertyId===property&&stayHandoffLoads.get(root)===marker;
+ root.hidden=!stayHandoffRoles.has(role);
+ root.replaceChildren();
+ if(root.hidden)return;
+ const status=node('p','Loading requests…','form-message');
+ status.setAttribute('role','status');
+ const list=node('div',undefined,'admin-list');
+ root.append(node('h2','Arrival and departure requests'),status,list);
+ try{
+  const response=await operations('guest_requests',undefined,{lane:'stay_handoff'});
+  if(!current())return;
+  const rows=Array.isArray(response.data)?response.data:[];
+  status.textContent=rows.length?'Confirm the guest’s arrival or departure before acting.':'No requests awaiting front desk.';
+  for(const row of rows){
+   const arrival=row.category==='arrival_handoff';
+   const card=node('article',undefined,'admin-record');
+   const info=node('div');
+   info.append(node('h3',arrival?'Check-in requested':'Check-out requested'),node('p','Reservation '+row.reservation_id));
+   const controls=node('div',undefined,'reservation-controls');
+   const approve=node('button',arrival?'Confirm check-in':'Confirm check-out','button');
+   const decline=node('button','Decline request','button outline');
+   for(const [button,approved] of [[approve,true],[decline,false]]){
+    button.type='button';
+    button.addEventListener('click',async()=>{
+     if(!current()||!window.confirm(button.textContent+' for this reservation?'))return;
+     approve.disabled=decline.disabled=true;
+     status.textContent='Saving decision…';
+     try{
+      await operations('decide_stay_handoff',{p_property:property,p_request:row.id,p_approve:approved});
+      if(current())await reload();
+     }catch(error){if(current())status.textContent=error.message||'Could not confirm the decision.';}
+     finally{approve.disabled=decline.disabled=false;}
+    });
+    controls.append(button);
+   }
+   card.append(info,controls);list.append(card);
+  }
+ }catch(error){if(current())status.textContent=error.message||'Requests are temporarily unavailable.';}
 }
 const STAFF_VIEWS={
   front_desk:{resource:'reservations',title:'Reservations',description:'View the reservation records assigned to HOTEL front desk.'},
   restaurant:{resource:'restaurant_orders',title:'Restaurant orders',description:'Review restaurant orders authorized for your role.'},
   inventory:{resource:'stock_items',title:'Inventory items',description:'Review HOTEL stock records.'},
-  housekeeping:{resource:'housekeeping_tasks',title:'Housekeeping tasks',description:'Review assigned housekeeping operations.'},
+  housekeeping:{resource:'housekeeping_tasks',title:'Room turnover',description:'Start cleaning after checkout, then mark the room ready.'},
   accountant:{resource:'payment_transactions',title:'Payment transactions',description:'Review payment records authorized for finance staff.'}
 };
 const STAFF_SECTION_IDS=Object.freeze({
@@ -415,6 +478,31 @@ function simpleStaffItem(item,index){
   if(detail)desc.append(node('small',detail));
   card.append(desc);return card;
 }
+function housekeepingItem(item,roomNumbers){
+  const card=node('article',undefined,'admin-record');
+  const info=node('div');
+  info.append(node('h3','Room '+(roomNumbers.get(item.room_id)||String(item.room_id).slice(0,8))),
+    node('p',item.status==='pending'?'Cleaning needed':'Cleaning in progress'));
+  card.append(info);
+  if(item.assignee_id&&item.assignee_id!==identity?.id){
+    info.append(node('p','Assigned to another staff member.','helper'));
+    return card;
+  }
+  const next=item.status==='pending'?'in_progress':'completed';
+  const button=node('button',next==='in_progress'?'Start cleaning':'Mark room ready','button outline');
+  button.type='button';
+  button.addEventListener('click',async()=>{
+    if(currentRole!=='housekeeping'||button.disabled)return;
+    button.disabled=true;msg('staffWorkspaceStatus','Saving turnover…',true);
+    try{
+      await operations('update_turnover',{p_property:config.propertyId,p_task:item.id,p_status:next});
+      await loadStaffWorkspace();
+    }catch(error){msg('staffWorkspaceStatus',error.message||'Could not update this task.');}
+    finally{button.disabled=false;}
+  });
+  card.append(button);
+  return card;
+}
 async function loadStaffWorkspace(){
   const view=STAFF_VIEWS[currentRole];
   if(!view){msg('staffWorkspaceStatus','No staff workspace is configured for this role. Ask the owner for assistance.');return;}
@@ -423,14 +511,22 @@ async function loadStaffWorkspace(){
   el('staffWorkspaceDescription').textContent=view.description;
   const root=el('staffWorkspaceRecords');
   root.replaceChildren();msg('staffWorkspaceStatus','Loading your records…',true);
+  void loadStayHandoffs('staffStayHandoffs',loadStaffWorkspace);
   const enquiriesCard=maybeEl('staffEnquiriesCard');
   if(enquiriesCard)enquiriesCard.hidden=!ENQUIRY_ROLES.has(currentRole);
   if(ENQUIRY_ROLES.has(currentRole)&&maybeEl('staffEnquiriesList'))void loadEnquiries('staffEnquiriesList');
   try{
-    const data=await operations(view.resource);
+    const housekeeping=currentRole==='housekeeping';
+    const account=identity?.id,role=currentRole;
+    const [data,roomData]=await Promise.all([
+      operations(view.resource,undefined,housekeeping?{lane:'turnover'}:{}),
+      housekeeping?operations('rooms').catch(()=>({data:[]})):Promise.resolve({data:[]})
+    ]);
+    if(!session||identity?.id!==account||currentRole!==role)return;
+    const roomNumbers=new Map((roomData.data||[]).map(room=>[room.id,room.room_number]));
     const rows=Array.isArray(data.data)?data.data:[];
     rows.slice(0,100).forEach((record,i)=>{
-      const card=simpleStaffItem(record,i);
+      const card=housekeeping&&record.reservation_id?housekeepingItem(record,roomNumbers):simpleStaffItem(record,i);
       if(currentRole==='front_desk'&&record.status==='confirmed'&&window.HotelReservationApprovals){
         card.append(window.HotelReservationApprovals.requestForm(record,approvalContext(loadStaffWorkspace)));
       }
@@ -629,6 +725,8 @@ async function signOut(){
   }
   setSession(null);identity=null;currentRole=null;loggedIn('login');
   el('enquiriesList').replaceChildren();el('staffEnquiriesList').replaceChildren();
+  for(const id of ['staffStayHandoffs','adminStayHandoffs'])maybeEl(id)?.replaceChildren();
+  document.querySelectorAll('[data-find-enquiry]').forEach(form=>form.reset());
   msg('loginStatus','Signed out.',true);
 }
 for(const field of ['reservationSearch','reservationStatusFilter'])maybeEl(field)?.addEventListener(field==='reservationSearch'?'input':'change',renderReservations);
@@ -672,6 +770,13 @@ workspaceMedia.addEventListener('change',setTabOrientation);setTabOrientation();
 document.querySelectorAll('[data-open-tab]').forEach(button=>button.addEventListener('click',()=>{
   openManagementTab(button.dataset.openTab);
   const form=el(button.dataset.openTab==='rates'?'newTypeForm':'newRoomForm');form.scrollIntoView({behavior:'smooth',block:'center'});form.querySelector('input')?.focus({preventScroll:true});
+}));
+document.querySelectorAll('[data-find-enquiry]').forEach(form=>form.addEventListener('submit',event=>{
+  event.preventDefault();
+  const referenceField=form.elements.namedItem('reference');
+  const reference=referenceField.value.trim().toUpperCase();
+  referenceField.value=reference;
+  void loadEnquiries(form.dataset.findEnquiry,reference);
 }));
 document.querySelectorAll('[data-refresh-enquiries]').forEach(button=>button.addEventListener('click',async()=>{
   button.disabled=true;
