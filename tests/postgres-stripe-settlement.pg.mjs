@@ -13,7 +13,7 @@ async function seed(){
  await run("insert into public.properties(id,name) values ('"+property+"','CI Stripe test hotel'); insert into public.room_types(id,property_id,name,capacity,nightly_rate_minor) values ('"+type+"','"+property+"','CI room',2,70000); insert into public.rooms(property_id,room_type_id,room_number) values ('"+property+"','"+type+"','401');");
  await service("select * from public.hotel_create_quoted_checkout('"+property+"','"+type+"',current_date+1,current_date+3,2,'CI Stripe Guest','stripe-ci@example.invalid','', '"+reference+"',70000)");
  const session='cs_test_'+randomUUID().replaceAll('-',''),intent='pi_'+randomUUID().replaceAll('-','');
- await service("update public.hotel_checkout_sessions set payment_provider='stripe',provider_session_id='"+session+"',status='initialized' where reference='"+reference+"'");
+ await run("update public.hotel_checkout_sessions set payment_provider='stripe',provider_session_id='"+session+"',status='initialized' where reference='"+reference+"'");
  return {property,reference,session,intent};
 }
 function settle(x,{amount=140000,currency='NGN',environment='test',event=null}={}){
