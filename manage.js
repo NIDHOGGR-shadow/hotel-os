@@ -327,7 +327,7 @@ const ENQUIRY_STATUS={open:'New request',in_progress:'In progress',resolved:'Res
 const ENQUIRY_KINDS={general:'Contact',dining:'Dining',event:'Event',service:'Service'};
 const ENQUIRY_TOPICS={private_feedback:'Private feedback',complaint_follow_up:'Complaint follow-up',facility_appointment:'Facility appointment'};
 const enquiryLoads=new WeakMap();
-function enquiryItem(record){
+function enquiryItem(record,frontDeskStaff=[]){
   const card=node('article',undefined,'admin-record enquiry-record');
   const heading=node('div',undefined,'enquiry-heading');
   heading.append(node('strong',record.reference),node('span',ENQUIRY_KINDS[record.kind]||'Request','eyebrow'));
@@ -338,6 +338,7 @@ function enquiryItem(record){
   const preference=[record.preferred_date,record.preferred_time?.slice(0,5),record.party_size?record.party_size+' guests':null].filter(Boolean).join(' · ');
   if(preference)card.append(node('p','Requested: '+preference,'helper'));
   card.append(node('p',record.detail,'enquiry-detail'));
+  if(record.kind==='event')card.append(node('p','This is an enquiry only. Check event dates, space and capacity before confirming arrangements.','helper'));
   card.append(node('small','Received '+new Date(record.created_at).toLocaleString('en-GB',{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'})+' (Lagos time)'));
   const controls=node('div',undefined,'enquiry-update');
   const statusLabel=node('label','Status'),select=document.createElement('select');
@@ -364,6 +365,28 @@ function enquiryItem(record){
     finally{save.disabled=false;select.disabled=false;note.disabled=false;}
   });
   controls.append(statusLabel,noteLabel,save);card.append(controls,message);
+  if(record.kind==='event'&&['owner','manager'].includes(currentRole)){
+    const dispatch=node('form',undefined,'enquiry-update'),assigneeLabel=node('label','Assign to front desk'),assignee=document.createElement('select');
+    assignee.required=true;assignee.setAttribute('aria-label','Front desk owner for event enquiry '+record.reference);
+    const placeholder=node('option','Choose active front desk staff');placeholder.value='';assignee.append(placeholder);
+    if(record.assigned_to&&!frontDeskStaff.some(person=>person.user_id===record.assigned_to)){
+      const unavailable=node('option','Unavailable staff · '+String(record.assigned_to).slice(-6));unavailable.value=record.assigned_to;assignee.append(unavailable);
+    }
+    for(const person of frontDeskStaff){const option=node('option','Front desk · '+String(person.user_id).slice(-6));option.value=person.user_id;assignee.append(option);}
+    assignee.value=record.assigned_to||'';assigneeLabel.append(assignee);
+    const dispatchButton=node('button','Save assignment','button outline');dispatchButton.type='submit';dispatchButton.disabled=!frontDeskStaff.length;dispatch.append(assigneeLabel,dispatchButton);
+    const dispatchStatus=node('p',frontDeskStaff.length?'':'No active front desk staff are available. This event enquiry remains unassigned.','form-message');dispatchStatus.setAttribute('role','status');dispatchStatus.setAttribute('aria-live','polite');
+    dispatch.addEventListener('submit',async event=>{
+      event.preventDefault();const next=assignee.value;if(!next||next===record.assigned_to)return;
+      dispatchButton.disabled=assignee.disabled=true;dispatchStatus.textContent='Saving assignment…';
+      try{
+        await operations('assign_event_enquiry',{p_property:config.propertyId,p_enquiry:record.id,p_assignee:next,p_version:record.version});
+        record.assigned_to=next;record.version+=1;dispatchStatus.textContent='Assigned. Event availability is not confirmed; contact the guest after checking hotel capacity.';
+      }catch(error){dispatchStatus.textContent=(error.message||'Could not assign this enquiry.')+' Refresh the inbox before trying again.';}
+      finally{dispatchButton.disabled=!frontDeskStaff.length;assignee.disabled=false;}
+    });
+    card.append(dispatch,dispatchStatus);
+  }
   return card;
 }
 async function loadEnquiries(rootId,reference){
@@ -382,10 +405,14 @@ async function loadEnquiries(rootId,reference){
   root.replaceChildren();
   msg(statusId,reference?'Finding request…':'Loading guest requests…',true);
   try{
-    const response=await operations('guest_enquiries',undefined,{reference});
+    const [response,staffResponse]=await Promise.all([
+      operations('guest_enquiries',undefined,{reference}),
+      ['owner','manager'].includes(currentRole)?operations('staff_memberships').catch(()=>({data:[]})):Promise.resolve({data:[]})
+    ]);
     if(!stillCurrent())return;
     const records=Array.isArray(response.data)?response.data:[];
-    records.forEach(record=>root.append(enquiryItem(record)));
+    const frontDeskStaff=(Array.isArray(staffResponse.data)?staffResponse.data:[]).filter(person=>person.active&&person.role==='front_desk');
+    records.forEach(record=>root.append(enquiryItem(record,frontDeskStaff)));
     if(reference){
       msg(statusId,records.length?'Request found.':'No matching request available for your role.',true);
       return;

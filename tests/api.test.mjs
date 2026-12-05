@@ -26,7 +26,7 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,36);
+ assert.equal(Object.keys(actions).length,37);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
@@ -47,6 +47,13 @@ test('Inventory purchasing actions validate item lines, prices, and durable requ
   assert.throws(()=>validateAction('create_purchase_order',{p_property:property,p_supplier:supplier,p_lines:invalid,p_request_key:key}));
  }
  assert.throws(()=>validateAction('receive_purchase_order',{p_property:property,p_order:order,p_lines:[{stock_item_id:item,quantity:1,unit_cost_minor:1}],p_request_key:key}));
+});
+test('Event enquiry assignment requires a valid active front desk owner and current record version',()=>{
+ const enquiry='88888888-8888-4888-8888-888888888888';
+ const action=validateAction('assign_event_enquiry',{p_property:property,p_enquiry:enquiry,p_assignee:user,p_version:2});
+ assert.equal(action.fn,'hotel_assign_event_enquiry');assert.equal(action.params.p_version,2);
+ assert.throws(()=>validateAction('assign_event_enquiry',{p_property:property,p_enquiry:enquiry,p_assignee:user,p_version:0}),/record version/);
+ assert.throws(()=>validateAction('assign_event_enquiry',{p_property:property,p_enquiry:enquiry,p_assignee:user,p_version:2,admin:true}),/Unrecognized field/);
 });
 test('Arbitrary tables and database SQL are inaccessible',async()=>{
  const calls=[];const res=await run({method:'GET',query:{resource:'auth.users',property_id:property}},remote(calls));
