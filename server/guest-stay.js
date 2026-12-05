@@ -1,4 +1,4 @@
-import {createHmac,timingSafeEqual} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {checkoutReference} from './checkout-attempt.js';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 
@@ -20,17 +20,13 @@ function readChange(input){
 const FOLIO_KINDS=new Set(['room_charge','restaurant_charge','adjustment','payment','refund','reversal']);
 const FOLIO_LIMIT=50;
 const TRANSFER_TTL=15*60*1000;
-const TRANSFER_PATTERN=/^stay1\.(hotel-[a-f0-9-]{36})\.(\d{13})\.([a-f0-9]{64})$/;
-function transferSignature(key,property,reference,expires){
- return createHmac('sha256',key).update('hotel-os:read-only-stay-transfer:v1:'+property+':'+reference+':'+expires).digest('hex');
-}
-function transferReference(key,property,code,now){
+const TRANSFER_PATTERN=/^stay2\.([A-Za-z0-9_-]{43})\.(\d{13})$/;
+function transferCredential(code,now){
  const match=typeof code==='string'&&TRANSFER_PATTERN.exec(code);
  if(!match)return null;
- const [,reference,expires,signature]=match,expiry=Number(expires);
+ const [,token,expires]=match,expiry=Number(expires);
  if(expiry<=now||expiry>now+TRANSFER_TTL)return null;
- const expected=transferSignature(key,property,reference,expires);
- return timingSafeEqual(Buffer.from(signature,'hex'),Buffer.from(expected,'hex'))?reference:null;
+ return {tokenHash:createHash('sha256').update(token).digest('hex'),expiry};
 }
 const STATES=new Set(['confirmed','checked_in','checked_out','cancelled','no_show']);
 
@@ -60,16 +56,21 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
  }
  const property=env.HOTEL_PROPERTY_ID?.toLowerCase(),admin=supabaseAdminConfig(env);
  if(!UUID.test(property||'')||!admin)return reply(503,{error:'Stay access is temporarily unavailable.'});
- if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['checkoutAttemptId','transferCode','change','view','handoff'].includes(key)))
+ if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['checkoutAttemptId','transferCode','change','view','handoff','revokeTransfer'].includes(key)))
   return reply(422,{error:'Invalid stay request'});
  const transferred=body.transferCode!==undefined;
  if(transferred&&body.checkoutAttemptId!==undefined)return reply(422,{error:'Use one stay credential.'});
- const reference=transferred?transferReference(admin.key,property,body.transferCode,now):
-  checkoutReference(property,body.checkoutAttemptId);
- if(!reference)return transferred?unavailable():reply(422,{error:'Invalid stay request'});
+ const transfer=transferred?transferCredential(body.transferCode,now):null;
+ let reference=transferred?null:checkoutReference(property,body.checkoutAttemptId);
+ if(transferred&&!transfer)return unavailable();
+ if(!transferred&&!reference)return reply(422,{error:'Invalid stay request'});
+ if(body.revokeTransfer!==undefined&&body.revokeTransfer!==true)return reply(422,{error:'Invalid stay request'});
+ const revoking=body.revokeTransfer===true;
  const wantsFolio=body.view==='folio',wantsTransfer=body.view==='transfer';
- if(transferred&&(body.change!==undefined||body.handoff!==undefined||wantsTransfer))
+ if(transferred&&(body.change!==undefined||body.handoff!==undefined||wantsTransfer||wantsFolio&&!revoking))
   return reply(403,{error:'Transferred access can view the stay only.'});
+ if(revoking&&(!transferred||body.view!==undefined||body.change!==undefined||body.handoff!==undefined))
+  return reply(422,{error:'Invalid access-code revocation request.'});
  if(body.view!==undefined&&((!wantsFolio&&!wantsTransfer)||body.change!==undefined))
   return reply(422,{error:'Invalid stay request'});
  const handoff=body.handoff;
@@ -92,6 +93,20 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
   return rows[0]??null;
  };
  try{
+  if(transferred){
+   const action=revoking?'hotel_revoke_guest_stay_transfer':'hotel_validate_guest_stay_transfer';
+   const response=await request(admin.url+'/rest/v1/rpc/'+action,{
+    method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000),
+    body:JSON.stringify({p_property:property,p_token_hash:transfer.tokenHash})
+   });
+   const result=await response.json().catch(()=>null);
+   if(revoking){
+    if(!response.ok||result!==true)return unavailable();
+    return reply(200,{revoked:true});
+   }
+   if(!response.ok||typeof result!=='string'||!/^hotel-[a-f0-9-]{36}$/.test(result))return unavailable();
+   reference=result;
+  }
   const checkout=await one('hotel_checkout_sessions',{
    reference:'eq.'+reference,status:'eq.verified',select:'reference,property_id,reservation_id,status'
   });
@@ -132,8 +147,16 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
      stay.check_out<=stay.check_in)return unavailable();
   if(wantsTransfer){
    const expiresAt=now+TRANSFER_TTL;
-   const signature=transferSignature(admin.key,property,reference,expiresAt);
-   return reply(200,{code:'stay1.'+reference+'.'+expiresAt+'.'+signature,expiresAt});
+   const token=randomBytes(32).toString('base64url');
+   const code='stay2.'+token+'.'+expiresAt;
+   const tokenHash=createHash('sha256').update(token).digest('hex');
+   const response=await request(admin.url+'/rest/v1/rpc/hotel_issue_guest_stay_transfer',{
+    method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000),
+    body:JSON.stringify({p_property:property,p_reference:reference,p_token_hash:tokenHash,p_expires_at:new Date(expiresAt).toISOString()})
+   });
+   const issued=await response.json().catch(()=>null);
+   if(!response.ok||issued!==true)throw Error('Stay access could not be saved');
+   return reply(200,{code,expiresAt});
   }
   if(wantsFolio){
    if(stay.currency!=='NGN')throw Error('Invalid folio currency');

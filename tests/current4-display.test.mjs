@@ -60,6 +60,52 @@ const auditClick=row=>row.children[4].children.at(-2).listeners.click();
 test('F4-01: absent folio/empty posted history never implies zero balance',async()=>{
  const g=await guest();await g.click();assert.equal(g.entries().length,0);assert.match(g.status(),/Balance unavailable/);assert.match(g.status(),/not a complete statement/);assert.equal(g.get('stay-folio-button').disabled,false);
 });
+test('My Stay revokes transferred access before removing the local code and reloading',async()=>{
+ const d=dom(),calls=[],removed=[],code='stay2.'+'A'.repeat(43)+'.1796472900000';let reloads=0;
+ const sessionStorage={getItem:key=>key==='hotel-os.read-only-stay-transfer.v1'?code:null,removeItem:key=>removed.push(key)};
+ const fetch=async(_url,options)=>{
+  const body=JSON.parse(options.body);calls.push(body);
+  return response(body.revokeTransfer?{revoked:true}:stay);
+ };
+ vm.runInNewContext(source('guest-stay.js'),{document:d.document,sessionStorage,fetch,AbortSignal,Intl,Date,BigInt,
+  location:{reload(){reloads++;}}},{filename:'guest-stay.js'});
+ await tick();
+ assert.equal(d.get('stay-transfer-close').hidden,false);
+ d.get('stay-transfer-close').listeners.click();
+ await tick();
+ assert.deepEqual(calls[1],{transferCode:code,revokeTransfer:true});
+ assert.deepEqual(removed,['hotel-os.read-only-stay-transfer.v1']);
+ assert.equal(reloads,1);
+});
+test('the original checkout tab can create and revoke the read-only code it shares',async()=>{
+ const d=dom(),calls=[],code='stay2.'+'B'.repeat(43)+'.1796472900000';let reloads=0;
+ const sessionStorage={getItem:key=>key==='hotel-os.room-checkout-attempt.v1'?'synthetic-attempt':null,removeItem(){throw Error('Origin tab must retain checkout state');}};
+ const fetch=async(_url,options)=>{
+  const body=JSON.parse(options.body);calls.push(body);
+  if(body.view==='transfer')return response({code,expiresAt:1796472900000});
+  if(body.revokeTransfer)return response({revoked:true});
+  return response(stay);
+ };
+ vm.runInNewContext(source('guest-stay.js'),{document:d.document,sessionStorage,fetch,AbortSignal,Intl,Date,BigInt,
+  location:{reload(){reloads++;}}},{filename:'guest-stay.js'});
+ await tick();
+ await d.get('stay-transfer-button').listeners.click();
+ assert.equal(d.get('stay-transfer-close').hidden,false);
+ assert.equal(d.get('stay-transfer-value').value,code);
+ await d.get('stay-refresh').listeners.click();
+ assert.equal(d.get('stay-transfer-close').hidden,false);
+ assert.equal(d.get('stay-transfer-value').value,code,'refresh preserves the active code needed to revoke it');
+ d.get('stay-transfer-close').listeners.click();
+ await tick();
+ assert.deepEqual(calls[1],{checkoutAttemptId:'synthetic-attempt',view:'transfer'});
+ assert.deepEqual(calls[2],{checkoutAttemptId:'synthetic-attempt'});
+ assert.deepEqual(calls[3],{transferCode:code,revokeTransfer:true});
+ assert.equal(d.get('stay-transfer-close').hidden,true);
+ assert.equal(d.get('stay-transfer-output').hidden,true);
+ assert.equal(d.get('stay-transfer-button').disabled,false);
+ assert.equal(reloads,0);
+ assert.match(d.get('stay-status').textContent,/Access code revoked/);
+});
 test('F4-02: all valid nonnegative magnitudes render by kind, including refund, reversal and adjustment',async()=>{
  const g=await guest();const kinds=['room_charge','restaurant_charge','adjustment','payment','refund','reversal'];
  g.set(()=>response({currency:'NGN',entries:kinds.map(k=>entry(k,123456)),hasMore:false}));await g.click();assert.equal(g.entries().length,6);

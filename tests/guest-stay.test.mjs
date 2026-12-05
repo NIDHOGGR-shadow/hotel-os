@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import { handleGuestStay } from '../server/guest-stay.js';
 import { checkoutReference } from '../server/checkout-attempt.js';
 import { readFileSync } from 'node:fs';
@@ -19,13 +20,19 @@ const env={
 const checkout={reference,property_id:property,reservation_id:reservation,status:'verified'};
 const stay={id:reservation,property_id:property,status:'confirmed',check_in:'2027-03-10',check_out:'2027-03-11'};
 async function lookup({body={checkoutAttemptId:attempt},checkoutRows=[checkout],stayRows=[stay],
- changeRows=[],folioRows=[],entryRows=[],rpcResult=null,config=env,now=Date.parse('2026-12-05T12:00:00Z'),headers={'content-type':'application/json',origin:env.HOTEL_PUBLIC_URL},method='POST'}={}){
+ changeRows=[],folioRows=[],entryRows=[],rpcResult=null,transferResults={},config=env,now=Date.parse('2026-12-05T12:00:00Z'),headers={'content-type':'application/json',origin:env.HOTEL_PUBLIC_URL},method='POST'}={}){
  const calls=[],responseHeaders={};
  let code,result;
  const res={setHeader(k,v){responseHeaders[k]=v},status(n){code=n;return this},json(value){result=value}};
  await handleGuestStay({method,headers,body},res,config,async (url,options)=>{
   calls.push({url:new URL(url),options});
-  if(options.method==='POST')return Response.json(rpcResult);
+  if(options.method==='POST'){
+   const action=new URL(url).pathname.split('/').at(-1);
+   if(action==='hotel_issue_guest_stay_transfer')return Response.json(transferResults.issue??null);
+   if(action==='hotel_validate_guest_stay_transfer')return Response.json(transferResults.validate??null);
+   if(action==='hotel_revoke_guest_stay_transfer')return Response.json(transferResults.revoke??null);
+   return Response.json(rpcResult);
+  }
   const resource=new URL(url).pathname.split('/').at(-1);
   return Response.json({hotel_checkout_sessions:checkoutRows,reservations:stayRows,
    reservation_change_requests:changeRows,folios:folioRows,folio_entries:entryRows}[resource]||[]);
@@ -135,18 +142,25 @@ test('verified guest handoff queues only an arrival or departure request',async(
 
 test('transfer code binds to one verified stay, expires, and cannot submit mutations or renew itself',async()=>{
  const now=Date.parse('2026-12-05T12:00:00Z');
- const issued=await lookup({now,body:{checkoutAttemptId:attempt,view:'transfer'}});
+ const issued=await lookup({now,body:{checkoutAttemptId:attempt,view:'transfer'},transferResults:{issue:true}});
  assert.equal(issued.code,200);
  assert.equal(issued.result.expiresAt,now+900000);
- assert.match(issued.result.code,/^stay1\./);
- assert.equal(issued.result.code.includes(attempt),false);
- assert.equal(issued.calls.length,2);
+ assert.match(issued.result.code,/^stay2\.[A-Za-z0-9_-]{43}\.\d{13}$/);
+ assert.equal(issued.result.code.includes(reference),false);
+ assert.equal(issued.calls.length,3);
+ const issueCall=issued.calls[2],issueBody=JSON.parse(issueCall.options.body),token=issued.result.code.split('.')[1];
+ assert.match(issueCall.url.pathname,/hotel_issue_guest_stay_transfer$/);
+ assert.equal(issueBody.p_property,property);
+ assert.equal(issueBody.p_reference,reference);
+ assert.equal(issueBody.p_token_hash,createHash('sha256').update(token).digest('hex'));
+ assert.equal(issueBody.p_expires_at,new Date(now+900000).toISOString());
  const transferCode=issued.result.code;
 
- const view=await lookup({now:now+1,body:{transferCode}});
+ const view=await lookup({now:now+1,body:{transferCode},transferResults:{validate:reference}});
  assert.equal(view.code,200);
  assert.equal(view.result.status,'confirmed');
- assert.equal(view.calls[0].url.searchParams.get('reference'),'eq.'+reference);
+ assert.match(view.calls[0].url.pathname,/hotel_validate_guest_stay_transfer$/);
+ assert.equal(view.calls[1].url.searchParams.get('reference'),'eq.'+reference);
  assert.ok(view.calls.every(({url})=>!url.href.includes(transferCode)));
 
  for(const fields of [{view:'transfer'},{change:{}},{handoff:{}}]){
@@ -156,13 +170,31 @@ test('transfer code binds to one verified stay, expires, and cannot submit mutat
  }
 
  const expired=await lookup({now:issued.result.expiresAt,body:{transferCode}});
- const tampered=await lookup({now,body:{transferCode:transferCode.slice(0,-1)+(transferCode.endsWith('0')?'1':'0')}});
- const foreign=await lookup({now,body:{transferCode},config:{...env,HOTEL_PROPERTY_ID:reservation}});
+ const tokenParts=transferCode.split('.');tokenParts[1]=(tokenParts[1].startsWith('A')?'B':'A')+tokenParts[1].slice(1);
+ const tampered=await lookup({now,body:{transferCode:tokenParts.join('.')}});
+ const foreign=await lookup({now,body:{transferCode},transferResults:{validate:null},config:{...env,HOTEL_PROPERTY_ID:reservation}});
  for(const denied of [expired,tampered,foreign]){
   assert.equal(denied.code,404);
-  assert.equal(denied.calls.length,0);
  }
+ assert.equal(expired.calls.length,0);
+ assert.equal(tampered.calls.length,1);
+ assert.equal(foreign.calls.length,1);
  const unverified=await lookup({now,body:{checkoutAttemptId:attempt,view:'transfer'},checkoutRows:[]});
  assert.equal(unverified.code,404);
  assert.equal(unverified.result.code,undefined);
+});
+
+test('closing transferred access revokes the token server-side and permits retries after uncertain acknowledgements',async()=>{
+ const token='A'.repeat(43),transferCode='stay2.'+token+'.'+(Date.parse('2026-12-05T12:00:00Z')+900000);
+ const tokenHash=createHash('sha256').update(token).digest('hex');
+ const revoked=await lookup({body:{transferCode,revokeTransfer:true},transferResults:{revoke:true}});
+ assert.equal(revoked.code,200);
+ assert.deepEqual(revoked.result,{revoked:true});
+ assert.match(revoked.calls[0].url.pathname,/hotel_revoke_guest_stay_transfer$/);
+ assert.deepEqual(JSON.parse(revoked.calls[0].options.body),{p_property:property,p_token_hash:tokenHash});
+ const failed=await lookup({body:{transferCode,revokeTransfer:true},transferResults:{revoke:false}});
+ assert.equal(failed.code,404);
+ const malformed=await lookup({body:{transferCode,revokeTransfer:true,view:'folio'}});
+ assert.equal(malformed.code,422);
+ assert.equal(malformed.calls.length,0);
 });

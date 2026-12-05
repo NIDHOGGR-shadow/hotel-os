@@ -26,15 +26,33 @@
  const transferValue=document.getElementById('stay-transfer-value');
  const transferClose=document.getElementById('stay-transfer-close');
  const transferKey='hotel-os.read-only-stay-transfer.v1';
- let attempt=null,transferCode=null;
+ let attempt=null,transferCode=null,createdTransferCode=null;
  try{
   attempt=sessionStorage.getItem('hotel-os.room-checkout-attempt.v1');
   if(!attempt)transferCode=sessionStorage.getItem(transferKey);
  }catch{}
  transferForm.hidden=!!attempt;
  transferClose.addEventListener('click',()=>{
-  try{sessionStorage.removeItem(transferKey);}catch{}
-  location.reload();
+  const code=attempt?createdTransferCode:transferCode;
+  if(!code||transferClose.disabled)return;
+  transferClose.disabled=true;
+  status.textContent='Revoking this access code…';
+  void send({revokeTransfer:true},code).then(async response=>{
+   const data=await response.json();
+   if(!response.ok||data.revoked!==true)throw Error('Access could not be revoked. Try again.');
+   if(attempt){
+    createdTransferCode=null;transferClose.hidden=true;transferOutput.hidden=true;transferValue.value='';
+    transferButton.disabled=false;
+    status.textContent='Access code revoked. It can no longer view this stay.';
+   }else{
+    try{sessionStorage.removeItem(transferKey);}catch{}
+    transferCode=null;
+    location.reload();
+   }
+  }).catch(error=>{
+   status.textContent=error.message||'Access could not be revoked. Try again.';
+   transferClose.disabled=false;
+  });
  });
  transferForm.addEventListener('submit',async event=>{
   event.preventDefault();
@@ -52,17 +70,23 @@
    const response=await send({view:'transfer'}),data=await response.json();
    if(!response.ok||typeof data.code!=='string'||!Number.isSafeInteger(data.expiresAt))throw Error('Unavailable');
    transferValue.value=data.code;
+   createdTransferCode=data.code;
    transferOutput.hidden=false;
-   transferStatus.textContent='Open My Stay on the other device and paste this code. It expires in 15 minutes.';
+   transferClose.textContent='Revoke access code';
+   transferClose.hidden=false;
+   transferStatus.textContent='Open My Stay on the other device and paste this code. It expires in 15 minutes. Creating another code replaces this one.';
    transferValue.focus();
    transferValue.select();
-  }catch{transferStatus.textContent='Could not create an access code. Please try again.';}
+  }catch{
+   if(createdTransferCode){transferValue.value=createdTransferCode;transferOutput.hidden=false;}
+   transferStatus.textContent='Could not create an access code. Please try again.';
+  }
   finally{transferButton.disabled=false;}
  });
  const displayDate=value=>new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
- const send=fields=>fetch('/api/guest-stay',{
+ const send=(fields,explicitTransferCode=null)=>fetch('/api/guest-stay',{
   method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},
-  body:JSON.stringify({...(attempt?{checkoutAttemptId:attempt}:{transferCode}),...fields}),signal:AbortSignal.timeout(20000)
+  body:JSON.stringify({...(explicitTransferCode?{transferCode:explicitTransferCode}:attempt?{checkoutAttemptId:attempt}:{transferCode}),...fields}),signal:AbortSignal.timeout(20000)
  });
  handoffButton.addEventListener('click',async()=>{
   if(!attempt||!handoffCategory||handoffButton.disabled)return;
@@ -130,7 +154,9 @@
  async function load(){
   retry.hidden=false;
   retry.disabled=true;
-  dates.hidden=true;form.hidden=true;changeStatus.hidden=true;folio.hidden=true;handoff.hidden=true;transferCreate.hidden=true;transferOutput.hidden=true;transferValue.value='';transferStatus.textContent='';
+  dates.hidden=true;form.hidden=true;changeStatus.hidden=true;folio.hidden=true;handoff.hidden=true;transferCreate.hidden=true;
+  transferOutput.hidden=!createdTransferCode;transferValue.value=createdTransferCode||'';
+  transferStatus.textContent=createdTransferCode?'A read-only access code is active for up to 15 minutes.': '';
   folioRequest++;folioButton.disabled=false;folioEntries.replaceChildren();folioStatus.textContent='';
   status.textContent='Checking your reservation…';
   try{
@@ -153,7 +179,8 @@
    status.textContent=labels[stay.status];
    dates.hidden=false;folio.hidden=false;
    transferCreate.hidden=!attempt;
-   transferClose.hidden=!!attempt;
+   transferClose.hidden=!!attempt&&!createdTransferCode;
+   if(!attempt)transferClose.textContent='Revoke transferred access';
    transferForm.hidden=true;
    if(!attempt)try{sessionStorage.setItem(transferKey,transferCode);}catch{}
    const handoffRecord=stay.handoffStatus;
