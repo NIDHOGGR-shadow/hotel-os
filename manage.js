@@ -322,12 +322,12 @@ async function loadData(){
   const roomStep=maybeEl('publishRoomStep');
   if(roomStep)roomStep.textContent=hasPublishedRoom?'Your first room is available for unreserved dates.':'Add the available room numbers.';
 }
-const ENQUIRY_ROLES=new Set(['owner','manager','front_desk','restaurant','housekeeping']);
+const ENQUIRY_ROLES=new Set(['owner','manager','front_desk','concierge','restaurant','housekeeping']);
 const ENQUIRY_STATUS={open:'New request',in_progress:'In progress',resolved:'Resolved',cancelled:'Cancelled'};
 const ENQUIRY_KINDS={general:'Contact',dining:'Dining',event:'Event',service:'Service'};
 const ENQUIRY_TOPICS={private_feedback:'Private feedback',complaint_follow_up:'Complaint follow-up',facility_appointment:'Facility appointment'};
 const enquiryLoads=new WeakMap();
-function enquiryItem(record,frontDeskStaff=[]){
+function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[]){
   const card=node('article',undefined,'admin-record enquiry-record');
   const heading=node('div',undefined,'enquiry-heading');
   heading.append(node('strong',record.reference),node('span',ENQUIRY_KINDS[record.kind]||'Request','eyebrow'));
@@ -365,25 +365,29 @@ function enquiryItem(record,frontDeskStaff=[]){
     finally{save.disabled=false;select.disabled=false;note.disabled=false;}
   });
   controls.append(statusLabel,noteLabel,save);card.append(controls,message);
-  if(record.kind==='event'&&['owner','manager'].includes(currentRole)){
-    const dispatch=node('form',undefined,'enquiry-update'),assigneeLabel=node('label','Assign to front desk'),assignee=document.createElement('select');
-    assignee.required=true;assignee.setAttribute('aria-label','Front desk owner for event enquiry '+record.reference);
-    const placeholder=node('option','Choose active front desk staff');placeholder.value='';assignee.append(placeholder);
-    if(record.assigned_to&&!frontDeskStaff.some(person=>person.user_id===record.assigned_to)){
+  const eventRouting=record.kind==='event';
+  const conciergeRouting=record.kind==='service'&&['concierge','transport'].includes(record.topic);
+  if((eventRouting||conciergeRouting)&&['owner','manager'].includes(currentRole)){
+    const staff=eventRouting?frontDeskStaff:conciergeStaff;
+    const team=eventRouting?'front desk':'concierge';
+    const dispatch=node('form',undefined,'enquiry-update'),assigneeLabel=node('label','Assign to '+team),assignee=document.createElement('select');
+    assignee.required=true;assignee.setAttribute('aria-label',team+' owner for '+record.reference);
+    const placeholder=node('option','Choose active '+team+' staff');placeholder.value='';assignee.append(placeholder);
+    if(record.assigned_to&&!staff.some(person=>person.user_id===record.assigned_to)){
       const unavailable=node('option','Unavailable staff · '+String(record.assigned_to).slice(-6));unavailable.value=record.assigned_to;assignee.append(unavailable);
     }
-    for(const person of frontDeskStaff){const option=node('option','Front desk · '+String(person.user_id).slice(-6));option.value=person.user_id;assignee.append(option);}
+    for(const person of staff){const option=node('option',team[0].toUpperCase()+team.slice(1)+' · '+String(person.user_id).slice(-6));option.value=person.user_id;assignee.append(option);}
     assignee.value=record.assigned_to||'';assigneeLabel.append(assignee);
-    const dispatchButton=node('button','Save assignment','button outline');dispatchButton.type='submit';dispatchButton.disabled=!frontDeskStaff.length;dispatch.append(assigneeLabel,dispatchButton);
-    const dispatchStatus=node('p',frontDeskStaff.length?'':'No active front desk staff are available. This event enquiry remains unassigned.','form-message');dispatchStatus.setAttribute('role','status');dispatchStatus.setAttribute('aria-live','polite');
+    const dispatchButton=node('button','Save assignment','button outline');dispatchButton.type='submit';dispatchButton.disabled=!staff.length;dispatch.append(assigneeLabel,dispatchButton);
+    const dispatchStatus=node('p',staff.length?'':'No active '+team+' staff are available. This enquiry remains unassigned.','form-message');dispatchStatus.setAttribute('role','status');dispatchStatus.setAttribute('aria-live','polite');
     dispatch.addEventListener('submit',async event=>{
       event.preventDefault();const next=assignee.value;if(!next||next===record.assigned_to)return;
       dispatchButton.disabled=assignee.disabled=true;dispatchStatus.textContent='Saving assignment…';
       try{
-        await operations('assign_event_enquiry',{p_property:config.propertyId,p_enquiry:record.id,p_assignee:next,p_version:record.version});
-        record.assigned_to=next;record.version+=1;dispatchStatus.textContent='Assigned. Event availability is not confirmed; contact the guest after checking hotel capacity.';
+        await operations(eventRouting?'assign_event_enquiry':'assign_service_enquiry',{p_property:config.propertyId,p_enquiry:record.id,p_assignee:next,p_version:record.version});
+        record.assigned_to=next;record.version+=1;dispatchStatus.textContent=eventRouting?'Assigned. Event availability is not confirmed; contact the guest after checking hotel capacity.':'Assigned. Transport or concierge fulfillment is not confirmed; contact the guest after checking availability.';
       }catch(error){dispatchStatus.textContent=(error.message||'Could not assign this enquiry.')+' Refresh the inbox before trying again.';}
-      finally{dispatchButton.disabled=!frontDeskStaff.length;assignee.disabled=false;}
+      finally{dispatchButton.disabled=!staff.length;assignee.disabled=false;}
     });
     card.append(dispatch,dispatchStatus);
   }
@@ -411,8 +415,10 @@ async function loadEnquiries(rootId,reference){
     ]);
     if(!stillCurrent())return;
     const records=Array.isArray(response.data)?response.data:[];
-    const frontDeskStaff=(Array.isArray(staffResponse.data)?staffResponse.data:[]).filter(person=>person.active&&person.role==='front_desk');
-    records.forEach(record=>root.append(enquiryItem(record,frontDeskStaff)));
+    const staffRows=Array.isArray(staffResponse.data)?staffResponse.data:[];
+    const frontDeskStaff=staffRows.filter(person=>person.active&&person.role==='front_desk');
+    const conciergeStaff=staffRows.filter(person=>person.active&&person.role==='concierge');
+    records.forEach(record=>root.append(enquiryItem(record,frontDeskStaff,conciergeStaff)));
     if(reference){
       msg(statusId,records.length?'Request found.':'No matching request available for your role.',true);
       return;
@@ -518,6 +524,7 @@ async function loadHousekeepingDispatch(){
 }
 const STAFF_VIEWS={
   front_desk:{resource:'reservations',title:'Reservations',description:'View the reservation records assigned to HOTEL front desk.'},
+  concierge:{resource:'guest_enquiries',title:'Concierge requests',description:'Follow up on concierge and transport enquiries. Requests remain unconfirmed until the guest receives a separate confirmation.'},
   restaurant:{resource:'restaurant_orders',title:'Restaurant orders',description:'Review restaurant orders authorized for your role.'},
   inventory:{resource:'stock_balances',title:'Inventory items',description:'Review stock balances and record authorized stock movements for this property.'},
   housekeeping:{resource:'housekeeping_tasks',title:'Room turnover',description:'Start cleaning after checkout, then mark the room ready.'},
@@ -787,7 +794,7 @@ async function loadStaffWorkspace(){
     const housekeeping=currentRole==='housekeeping';
     const account=identity?.id,role=currentRole;
     const [data,roomData]=await Promise.all([
-      operations(view.resource,undefined,housekeeping?{lane:'turnover'}:{}),
+      role==='concierge'?Promise.resolve({data:[]}):operations(view.resource,undefined,housekeeping?{lane:'turnover'}:{}),
       housekeeping?operations('rooms').catch(()=>({data:[]})):Promise.resolve({data:[]})
     ]);
     if(!session||identity?.id!==account||currentRole!==role)return;

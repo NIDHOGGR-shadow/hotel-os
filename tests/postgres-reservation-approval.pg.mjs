@@ -68,6 +68,28 @@ test('Event enquiries can be routed to an active same-property front desk member
  await fail(assign(x.manager,x.desk,2),/Event enquiry unavailable/);
  assert.equal(await user(x.other,"select count(*) from public.guest_enquiries where property_id="+q(x.p)), '0');
 });
+test('Concierge can receive and update only transport and concierge enquiries within its property',async()=>{
+ const x=await seed(),concierge=randomUUID(),inactive=randomUUID(),foreignConcierge=randomUUID(),otherProperty=randomUUID(),transport=randomUUID(),conciergeRequest=randomUUID(),housekeeping=randomUUID();
+ await run("insert into auth.users(id) values "+[concierge,inactive,foreignConcierge,otherProperty].map(q).map(id=>"("+id+")").join(',')+
+  "; insert into public.properties(id,name) values ("+q(otherProperty)+",'Other concierge hotel'); insert into public.staff_memberships(property_id,user_id,role,active) values ("+q(x.p)+","+q(concierge)+",'concierge',true),("+q(x.p)+","+q(inactive)+",'concierge',false),("+q(otherProperty)+","+q(foreignConcierge)+",'concierge',true); insert into public.guest_enquiries(id,property_id,request_key,kind,topic,guest_name,guest_email,detail,submission_fingerprint) values ("+q(transport)+","+q(x.p)+","+q(randomUUID())+",'service','transport','Fixture Guest','fixture@example.invalid','Airport transfer request','transport-fixture'),("+q(conciergeRequest)+","+q(x.p)+","+q(randomUUID())+",'service','concierge','Fixture Guest','fixture@example.invalid','Local dining recommendation','concierge-fixture'),("+q(housekeeping)+","+q(x.p)+","+q(randomUUID())+",'service','housekeeping','Fixture Guest','fixture@example.invalid','Please send extra towels','housekeeping-fixture')");
+ const assign=(actor,person,version=1,id=transport)=>user(actor,"select public.hotel_assign_service_enquiry("+[x.p,id,person,version].map(q).join(',')+")");
+ await fail(assign(x.desk,concierge),/42501/);
+ await fail(assign(x.manager,inactive),/Concierge staff member unavailable/);
+ await fail(assign(x.manager,foreignConcierge),/Concierge staff member unavailable/);
+ await fail(assign(x.manager,concierge,1,housekeeping),/Service enquiry unavailable/);
+ assert.equal(await assign(x.manager,concierge),transport);
+ assert.equal(await assign(x.manager,concierge,2),transport);
+ await fail(assign(x.manager,concierge,1),/40001/);
+ assert.equal(await user(concierge,"select count(*) from public.guest_enquiries where property_id="+q(x.p)), '2');
+ await fail(user(concierge,"select public.hotel_update_enquiry("+[x.p,housekeeping,'in_progress','',1].map(q).join(',')+")"),/42501/);
+ assert.equal(await user(concierge,"select public.hotel_update_enquiry("+[x.p,transport,'in_progress','Driver availability check started',2].map(q).join(',')+")"),transport);
+ assert.equal(await assign(x.manager,concierge,3),transport);
+ assert.equal(await user(concierge,"select public.hotel_update_enquiry("+[x.p,transport,'resolved','Availability follow-up completed',3].map(q).join(',')+")"),transport);
+ await fail(assign(x.manager,concierge,4),/Service enquiry unavailable/);
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='service_enquiry.assigned' and entity_id="+q(transport)),'1');
+ assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
+ assert.equal(await user(x.owner,"select public.hotel_invite_staff("+q(x.p)+",'concierge-fixture@example.invalid','concierge') is not null"),'t');
+});
 test('R02 request is durable, idempotent and cannot cancel or send a refund',async()=>{
  const x=await seed(),id=randomUUID();assert.equal(await request(x,{id}),id);assert.equal(await request(x,{id}),id);
  await fail(request(x,{id,reason:'Different guest instructions'}),/23505/);

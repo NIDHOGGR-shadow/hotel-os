@@ -3,18 +3,18 @@
 **Status:** active development; not a production release. Sales remain paused.
 **Repository:** https://github.com/NIDHOGGR-shadow/hotel-os
 **Branch:** `chatgpt/guest-experience-20261204`
-**Handoff base inspected:** `4f4bb4d3984a2768875d1d947bb911f0840cf758` (event enquiry assignment increment verified below)
+**Handoff base inspected:** `c28d912175a0e04d694296fed0d81b528dd66423` (event enquiry assignment; concierge dispatch is the current local increment)
 **Design archive:** separate local `Hotel-OS-Design-Handoff-260-Screens.zip`; see its manifest for checksums, screen IDs and source links. No design art is duplicated into this code repository.
 
 ## Verification evidence at this handoff
 
 A full local run from Node 22.23.1 in the feature checkout completed:
 
-- `npm test`: **592 total; 590 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled.
+- `npm test`: **595 total; 593 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled.
 - `npm run typecheck`: **passed** (`tsc --noEmit`).
 - `node --check` across JavaScript under `api/` and `server/`: **passed**.
 - `git diff --check`: **passed**.
-- Disposable PostgreSQL 16 integration/concurrency tests: **30 passed, 0 failed** in a newly created local container. The complete migration chain was applied to the fresh temporary container; tests included stock movement and purchase receipt idempotency, reservation approval, housekeeping dispatch, and event-enquiry assignment authorization, same-property active staff, current-version checks, no event confirmation side effects and audit records. The new event-enquiry increment is awaiting hosted CI.
+- Disposable PostgreSQL 16 integration/concurrency tests: **31 passed, 0 failed** in a newly created local container. The complete migration chain was applied to the fresh temporary container; tests included stock movement and purchase receipt idempotency, reservation approval, housekeeping dispatch, event-enquiry assignment, and concierge service enquiry authorization, property boundaries, current-version checks, restricted visibility, no booking side effects and audit records. GitHub Actions run `47528504737` passed regression and PostgreSQL jobs for event assignment; hosted CI for the concierge increment is pending.
 - Lint: **not configured** (`package.json` has no lint script or ESLint dependency).
 - Production build: **not configured** (`package.json` has no build script/bundler). Vercel serves static files and serverless functions directly. Syntax/type checks are not a production build.
 - No live payment, production database, deployment, production smoke, real guest data, or authenticated hotel-user acceptance was used. Local browser checks used synthetic fixtures only.
@@ -29,9 +29,11 @@ Housekeeping dispatch now has a manager/owner assignment queue for pending check
 
 Event enquiries can now be assigned by owners/managers to active front-desk staff in the same property. The version-checked RPC locks the event enquiry, rejects closed or non-event enquiries and records an audit event. The guest and staff UI both state that this is an enquiry, not a confirmed venue or capacity promise. A synthetic manager browser fixture posted the assignment at 390/834/1440 px without horizontal overflow; the fresh PostgreSQL test asserts role/property boundaries, stale versions, no reservation side effect and one audit event. Event availability, capacity, guest confirmation and authenticated hotel acceptance remain open; hosted CI is pending for this increment.
 
+Concierge and transport enquiry dispatch now has a dedicated invitation-only staff role. Owners/managers may assign active, non-closed concierge/transport service enquiries to active concierge members of the same property; database checks serialize the update, reject stale versions and closed items, and record assignment audits. Concierge staff can read and update only those two service topics in their own property; the role has no finance or booking controls. Assignment does not confirm transport, service availability or a guest arrangement. Focused and full SQL checks passed locally; role and workflow acceptance with an authenticated hotel user remains open.
+
 ## Preserve and publish safely
 
-At the start of this increment the repository was clean at the base SHA above and tracked `origin/chatgpt/guest-experience-20261204`; the event-enquiry code, migration and tests are the current local changes. Preserve the existing branch work. Never reset, clean, stash, overwrite or force push. Review and stage intended files explicitly, retest, compare the remote tree with the tested commit and inspect CI before claiming verification.
+At the start of the concierge increment the repository was clean at the base SHA above and tracked `origin/chatgpt/guest-experience-20261204`; concierge role, access, assignment migration, tests and screen-map updates are the current local changes. Preserve the existing branch work. Never reset, clean, stash, overwrite or force push. Review and stage intended files explicitly, retest, compare the remote tree with the tested commit and inspect CI before claiming verification.
 
 Exclude `.env*`, credentials, guest/payment data, `node_modules`, local logs, and the design archive. `node_modules/` is ignored. No repository-local `.env` or other obvious credential file was present at inspection. Secret scanning is a review aid, not proof that every secret is absent; inspect all staged files before commit. Fake keys and identities inside tests are fixtures, not credentials.
 
