@@ -177,7 +177,17 @@
         <h3>Rooms for this night</h3><div id="dailyRooms" class="daily-table-wrap"></div>
         <h3>Food sales</h3><p class="helper">Finalized orders, including food charged to a room. These sales are separate from payment receipts.</p><div id="dailyFood" class="daily-table-wrap"></div>
         <h3>Stock movement</h3><p class="helper">Opening + received − food use − waste + other changes = closing. Each item's closing balance carries into the next day.</p><div id="dailyStock" class="daily-table-wrap"></div>
-        <p class="helper">Live records update as work is recorded. Cash counts, bank settlements, refunds and manager-approved day closing are separate.</p>
+        <section aria-labelledby="dailyCloseTitle">
+          <h3 id="dailyCloseTitle">Day close</h3>
+          <p class="helper">Close records the reviewed hotel ledger for this day. Bank settlements, cash counts and refunds require separate review.</p>
+          <p id="dailyCloseStatus" class="form-message" role="status" aria-live="polite"></p>
+          <form id="dailyCloseForm" hidden>
+            <label for="dailyCloseNote">Reconciliation review note</label>
+            <textarea id="dailyCloseNote" required minlength="10" maxlength="1000" rows="3"></textarea>
+            <button class="button" type="submit">Close day</button>
+          </form>
+          <button id="dailyCloseExport" type="button" class="button outline" hidden>Download closed-day summary</button>
+        </section>
       </div>
     </div>
   </section>

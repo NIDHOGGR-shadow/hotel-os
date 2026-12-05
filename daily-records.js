@@ -3,11 +3,12 @@
   const form=document.getElementById('dailyDateForm'),input=document.getElementById('dailyDate');
   const target=document.getElementById('dailyResults');
   if(!form||!input||!target)return;
-  let requestIndex=0,loadedDay=null,loadedAt=0,timeZone='Africa/Lagos';
+  const closeForm=el('dailyCloseForm'),closeNote=el('dailyCloseNote'),closeExport=el('dailyCloseExport');
+  let requestIndex=0,loadedDay=null,loadedAt=0,timeZone='Africa/Lagos',closeState=null;
   const today=()=>{const parts=new Intl.DateTimeFormat('en-GB',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const part=type=>parts.find(p=>p.type===type)?.value;return part('year')+'-'+part('month')+'-'+part('day');};
   const validDay=day=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&day>='2000-01-01'&&day<='2100-12-31'&&Number.isFinite(Date.parse(day+'T12:00:00Z'))&&new Date(day+'T12:00:00Z').toISOString().slice(0,10)===day;
   const quantity=value=>new Intl.NumberFormat('en-NG',{maximumFractionDigits:3}).format(Number(value));
-  const clear=()=>{window.HotelAdminCharts?.clear();requestIndex++;loadedDay=null;target.hidden=true;['dailyMetrics','dailyRooms','dailyFood','dailyStock'].forEach(id=>el(id).replaceChildren());msg('dailyStatus','');};
+  const clear=()=>{window.HotelAdminCharts?.clear();requestIndex++;loadedDay=null;closeState=null;closeNote.value='';target.hidden=true;['dailyMetrics','dailyRooms','dailyFood','dailyStock'].forEach(id=>el(id).replaceChildren());msg('dailyStatus','');};
   function table(rootId,headers,rows,label){
     const root=el(rootId);root.replaceChildren();
     if(!rows.length){root.append(node('p',label,'helper'));root.removeAttribute('tabindex');return;}
@@ -17,7 +18,8 @@
     rows.forEach(values=>{const tr=node('tr');values.forEach((value,index)=>{const cell=node(index===0?'th':'td',String(value));if(index===0)cell.scope='row';tr.append(cell);});body.append(tr);});
     table.append(head,body);root.append(table);
   }
-  function render(data){
+  function render(state){
+    const data=state.report;
     timeZone=data.timeZone||timeZone;
     const currency=/^[A-Z]{3}$/.test(data.currency)?data.currency:'NGN';
     const price=value=>new Intl.NumberFormat('en-NG',{style:'currency',currency,maximumFractionDigits:2}).format(Number(value)/100);
@@ -33,8 +35,17 @@
     if(pay.otherCurrencyCount)notes.push(pay.otherCurrencyCount+' receipts use another currency and are excluded from the '+currency+' total.');
     if(!food.menuItems)notes.push('No menu items have been recorded.');
     msg('dailyStatus',notes.join(' '),!pay.unverifiedCount&&!pay.otherCurrencyCount);
+    closeState=state;
+    closeForm.hidden=!!state.closedAt||data.day>=data.today;
+    closeExport.hidden=!state.closedAt;
+    el('dailyCloseStatus').textContent=state.closedAt
+      ?'Closed '+new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone}).format(new Date(state.closedAt))+'. Review note: '+state.note
+      :closeForm.hidden?'This day can be closed after it ends in the hotel time zone.':'Review the totals and document any unresolved items before closing.';
+    const trend=el('revenueChart').closest('section');
+    trend.hidden=!!state.closedAt;
+    if(trend.hidden)window.HotelAdminCharts?.clear();
+    else window.HotelAdminCharts?.trend(data.day);
     target.hidden=false;
-    window.HotelAdminCharts?.trend(data.day);
   }
   async function load(force=false){
     if(!['owner','manager'].includes(currentRole)||!session)return;
@@ -43,18 +54,49 @@
     if(!validDay(day)){msg('dailyStatus','Choose a valid date between 2000 and 2100.');return;}
     if(!force&&day===loadedDay&&Date.now()-loadedAt<15000)return;
     const index=++requestIndex,user=identity?.id;
-    target.hidden=true;msg('dailyStatus','Loading daily records…',true);
+    target.hidden=true;closeState=null;closeNote.value='';msg('dailyStatus','Loading daily records…',true);
     const controls=[...form.querySelectorAll('input,button')];controls.forEach(control=>control.disabled=true);
     try{
-      const response=await operations('daily_reconciliation',{p_property:config.propertyId,p_day:day});
+      const response=await operations('daily_close_state',{p_property:config.propertyId,p_day:day});
       if(index!==requestIndex||!session||identity?.id!==user||!['owner','manager'].includes(currentRole))return;
-      const data=response.data;
+      const state=response.data,data=state?.report;
       if(!data||data.day!==day||!Array.isArray(data.rooms)||!Array.isArray(data.food)||!Array.isArray(data.stock)||!data.roomSummary||!data.payments||!data.foodSummary)throw Error('Daily records are temporarily unavailable.');
-      render(data);loadedDay=day;loadedAt=Date.now();
+      render(state);loadedDay=day;loadedAt=Date.now();
     }catch(error){if(index===requestIndex&&session)msg('dailyStatus',error.message||'Could not load daily records.');}
     finally{controls.forEach(control=>control.disabled=false);}
   }
   form.addEventListener('submit',event=>{event.preventDefault();if(form.reportValidity())void load(true);});
+  closeForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const state=closeState,note=closeNote.value.trim(),index=requestIndex;
+    if(!state||state.closedAt||state.report.day!==input.value||!session)return;
+    if(note.length<10){el('dailyCloseStatus').textContent='Enter a review note of at least 10 characters.';closeNote.focus();return;}
+    const submit=closeForm.querySelector('button');
+    if(submit.disabled)return;
+    submit.disabled=true;el('dailyCloseStatus').textContent='Recording the day close…';
+    try{
+      const response=await operations('record_daily_close',{p_property:config.propertyId,p_day:state.report.day,p_fingerprint:state.fingerprint,p_note:note});
+      if(index!==requestIndex||!session)return;
+      const saved=response.data;
+      if(saved?.report?.day!==state.report.day||!Number.isFinite(Date.parse(saved.closedAt)))throw Error('Close outcome unavailable. Reload this day before trying again.');
+      render(saved);
+      closeExport.focus();
+    }catch(error){if(index===requestIndex&&session)el('dailyCloseStatus').textContent=error.message||'Could not confirm the day close. Reload this day before trying again.';}
+    finally{submit.disabled=false;}
+  });
+  closeExport.addEventListener('click',()=>{
+    if(!closeState?.closedAt||closeState.report.day!==input.value)return;
+    const {report,closedAt}=closeState,{roomSummary:rooms,payments,foodSummary:food}=report;
+    const rows=[['Business day',report.day],['Hotel time zone',report.timeZone],['Currency',report.currency],['Closed at (UTC)',closedAt],
+      ['Rooms reserved',rooms.reserved],['Arrivals',rooms.arrivals],['Departures',rooms.departures],
+      ['Nightly room charges (minor units)',rooms.nightlyChargesMinor],['Verified gross receipts (minor units)',payments.receiptsMinor],
+      ['Verified receipts',payments.verifiedCount],['Unverified or failed records',payments.unverifiedCount],['Other-currency receipts',payments.otherCurrencyCount],
+      ['Finalized food sales (minor units)',food.totalMinor],['Open food orders',food.openOrders]];
+    const csv=rows.map(row=>row.map(field=>'"'+String(field).replaceAll('"','""')+'"').join(',')).join('\r\n');
+    const url=URL.createObjectURL(new Blob([csv+'\r\n'],{type:'text/csv;charset=utf-8'}));
+    const link=document.createElement('a');link.href=url;link.download='hotel-day-close-'+report.day+'.csv';link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
   function move(days){
     const base=validDay(input.value)?input.value:today();
     const date=new Date(base+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+days);

@@ -25,6 +25,29 @@ const request=(x,{id=randomUUID(),actor=x.desk,kind='cancel',reason=note,start="
 const decide=(x,id,approve=true,actor=x.manager,n=decision)=>user(actor,"select public.hotel_decide_reservation_change("+q(x.p)+","+q(id)+","+approve+","+q(n)+");");
 const row=(x,fields)=>run("select "+fields+" from public.reservations where property_id="+q(x.p)+" and id="+q(x.res));
 const req=(x,id,fields)=>run("select "+fields+" from public.reservation_change_requests where property_id="+q(x.p)+" and id="+q(id));
+test('A reviewed day close is property-scoped, immutable, and safe to retry concurrently',async()=>{
+ const x=await seed();
+ await run("insert into public.property_features(property_id,feature) values ("+q(x.p)+",'reporting')");
+ const day="(now() at time zone 'Africa/Lagos')::date";
+ const read=(date,actor=x.owner)=>user(actor,"select public.hotel_daily_close_state("+q(x.p)+","+date+")").then(JSON.parse);
+ const close=(date,fingerprint,review='Checked the posted ledger totals.',actor=x.manager)=>user(actor,
+  "select public.hotel_record_daily_close("+q(x.p)+","+date+","+q(fingerprint)+","+q(review)+")").then(JSON.parse);
+ const pending=await read(day+'-1');
+ await fail(read(day+'-1',x.other),/42501/);
+ await fail(close(day+'-1',pending.fingerprint,undefined,x.desk),/42501/);
+ const today=await read(day);
+ await fail(close(day,today.fingerprint),/Close the day after it ends/);
+ await run("update public.rooms set condition='dirty' where id="+q(x.r));
+ await fail(close(day+'-1',pending.fingerprint),/40001/);
+ const revised=await read(day+'-1');
+ const [first,retry]=await Promise.all([close(day+'-1',revised.fingerprint),close(day+'-1',revised.fingerprint)]);
+ assert.ok(first.closedAt);assert.deepEqual(first,retry);
+ await fail(close(day+'-1',revised.fingerprint,'Different review result.'),/40001/);
+ await run("update public.rooms set condition='ready' where id="+q(x.r));
+ assert.deepEqual(await read(day+'-1'),first);
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='finance.day_closed'"),'1');
+ await fail(user(x.owner,'select * from hotel_private.daily_closes'),/42501/);
+});
 test('R01 property owner publishes explicit immutable version; unauthorized roles and stale versions rejected',async()=>{
  const x=await seed();
  await fail(publish(x,1,x.manager),/42501/);await fail(publish(x,1,x.other),/42501/);await fail(publish(x,0),/40001/);
