@@ -103,17 +103,18 @@ export async function handleFoodProgress(req,res,env=process.env,request=fetch){
  if(!db)return reply(res,503,{error:'Order progress temporarily unavailable.'});
  try{
   const q=new URLSearchParams({property_id:'eq.'+db.property,reference:'eq.'+reference,
-   paid_at:'not.is.null',select:'property_id,reference,preparation_status',limit:'2'});
+   paid_at:'not.is.null',select:'property_id,reference,preparation_status,handoff_status,delivery_kind',limit:'2'});
   const rows=await rest(db,'hotel_food_purchases?'+q,request);
   if(!Array.isArray(rows)||rows.length>1)throw Error('Invalid order progress');
   if(!rows.length)return reply(res,404,{error:'Order progress is not available.'});
   const row=rows[0];
-  if(row.property_id!==db.property||row.reference!==reference||!['received','preparing','ready'].includes(row.preparation_status))
+  if(row.property_id!==db.property||row.reference!==reference||!['received','preparing','ready'].includes(row.preparation_status)||!['waiting','in_progress','exception','delivered'].includes(row.handoff_status)||!['room','table'].includes(row.delivery_kind))
    throw Error('Invalid order scope');
   const ctx={base:db.url,headers:supabaseAdminHeaders(db),property:db.property,request};
   const terminal=await readTerminalAction(ctx,reference);
   if(terminal?.action==='payment.refund.dispatch_claimed')return reply(res,200,{status:'review'});
   const delivered=await wasRedeemed(ctx,reference);
-  return reply(res,200,{status:delivered?'delivered':row.preparation_status});
+  const status=delivered?'delivered':row.handoff_status==='exception'?'delivery_issue':row.handoff_status==='in_progress'?(row.delivery_kind==='room'?'on_the_way':'being_served'):row.preparation_status;
+  return reply(res,200,{status});
  }catch{return reply(res,503,{error:'Order progress temporarily unavailable.'});}
 }

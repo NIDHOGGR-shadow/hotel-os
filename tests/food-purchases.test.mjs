@@ -100,7 +100,7 @@ test('B08 same amount with conflicting transaction ID cannot produce a food rece
 
 test('guest dining progress returns only the property-scoped stage and respects redemption',async()=>{
  const reference='food-'+id;
- for(const delivered of [false,true]){
+ for(const [handoff,deliveryKind,delivered,expected] of [['waiting','room',false,'preparing'],['in_progress','room',false,'on_the_way'],['in_progress','table',false,'being_served'],['exception','room',false,'delivery_issue'],['exception','room',true,'delivered']]){
   const out=res(),calls=[];
   await handleFoodProgress({method:'GET',query:{reference}},out,env,async(url)=>{
    const uri=new URL(url);
@@ -109,12 +109,12 @@ test('guest dining progress returns only the property-scoped stage and respects 
    calls.push(uri.pathname);
    if(uri.pathname.endsWith('/hotel_food_purchases')){
     assert.equal(uri.searchParams.get('paid_at'),'not.is.null');
-    return Response.json([{reference,property_id:property,preparation_status:'preparing',guest_email:'excluded@example.invalid'}]);
+    return Response.json([{reference,property_id:property,preparation_status:'preparing',handoff_status:handoff,delivery_kind:deliveryKind,guest_email:'excluded@example.invalid'}]);
    }
    if(uri.pathname.endsWith('/hotel_receipt_redemptions'))return Response.json(delivered?[{reference,property_id:property}]:[]);
    return Response.json([]);
   });
-  assert.deepEqual(out.get(),{status:200,body:{status:delivered?'delivered':'preparing'}});
+  assert.deepEqual(out.get(),{status:200,body:{status:expected}});
   assert.equal(calls.length,3);
  }
  const absent=res();

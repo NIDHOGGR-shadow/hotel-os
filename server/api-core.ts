@@ -11,7 +11,7 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'food_reference' | 'food_preparation' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
+type ParamType = 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
@@ -63,6 +63,7 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   add_restaurant_item:{fn:'add_restaurant_item',fields:[['p_property','uuid'],['p_order','uuid'],['p_menu_item','uuid'],['p_quantity','quantity']]},
   create_restaurant_table:{fn:'create_hotel_restaurant_table',fields:[['p_property','uuid'],['p_label','text'],['p_seats','seats']]},
   update_food_preparation:{fn:'hotel_update_food_preparation',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_preparation']]},
+  update_food_handoff:{fn:'hotel_update_food_handoff',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_handoff_status'],['p_note','food_handoff_note'],['p_version','version']]},
   update_turnover:{fn:'hotel_update_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_status','turnover_status']]},
   assign_turnover:{fn:'hotel_assign_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_assignee','uuid',true]]},
   set_room_condition:{fn:'set_hotel_room_condition',fields:[['p_property','uuid'],['p_room','uuid'],['p_condition','condition']]},
@@ -82,6 +83,10 @@ function check(type:ParamType,value:unknown):unknown {
   }
   if(type==='inspection_note'||type==='maintenance_note'){
     if(typeof value!=='string'||value.length>1000||value.includes('\u0000'))throw new ApiError(422,'Note is too long or invalid');
+    return value.trim();
+  }
+  if(type==='food_handoff_note'){
+    if(typeof value!=='string'||value.length>1000||value.includes('\u0000'))throw new ApiError(422,'Handoff note is too long or invalid');
     return value.trim();
   }
   if(type==='boolean'){if(typeof value!=='boolean')throw new ApiError(422,'Invalid boolean field');return value;}
@@ -142,6 +147,7 @@ function check(type:ParamType,value:unknown):unknown {
   if(type==='image_path'&&(s.length>240||!/^[0-9a-f-]{36}\/(?:room-types|menu-items)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/.test(s)))throw new ApiError(422,'Invalid image reference');
   if(type==='food_reference'&&!/^food-[a-f0-9-]{36}$/.test(s))throw new ApiError(422,'Invalid food order reference');
   if(type==='food_preparation'&&!['preparing','ready'].includes(s))throw new ApiError(422,'Invalid preparation status');
+  if(type==='food_handoff_status'&&!['in_progress','exception'].includes(s))throw new ApiError(422,'Invalid food handoff status');
   if(type==='turnover_status'&&!['in_progress','completed'].includes(s))throw new ApiError(422,'Invalid housekeeping status');
   if(type==='inspection_outcome'&&!['passed','reclean','maintenance'].includes(s))throw new ApiError(422,'Invalid inspection result');
   if(type==='maintenance_status'&&!['in_progress','resolved'].includes(s))throw new ApiError(422,'Invalid maintenance status');
@@ -177,6 +183,7 @@ export function validateAction(action:string,input:unknown):{fn:string;params:Re
       if(typeof start!=='string'||typeof end!=='string'||end<=start||(Date.parse(end)-Date.parse(start))/86400000>30)throw new ApiError(422,'Choose valid replacement dates (up to 30 nights)');
     }else if(start!=null||end!=null)throw new ApiError(422,'Replacement dates are only allowed for rescheduling');
   }
+  if(action==='update_food_handoff'&&params.p_status==='exception'&&String(params.p_note).trim().length<10)throw new ApiError(422,'Describe the delivery issue in at least 10 characters');
   if(action==='create_reservation'&&String(params.p_check_out)<=String(params.p_check_in))throw new ApiError(422,'Departure must follow arrival');
   return {fn:op.fn,params};
 }
@@ -216,7 +223,8 @@ function safeDatabaseError(code:string|undefined,message:string|undefined,status
     'Invalid delivery receipt','Invalid delivery receipt line','Duplicate delivery line','Purchase order not found',
     'Purchase order cannot be submitted','Purchase order is not awaiting manager approval','Purchase order is not receiving deliveries','Delivery exceeds outstanding quantity',
     'Only an unsent draft order may be cancelled','Provide a cancellation reason','Housekeeping disabled',
-    'Housekeeping staff member unavailable','Turnover unavailable','Turnover unavailable for assignment'];
+    'Housekeeping staff member unavailable','Turnover unavailable','Turnover unavailable for assignment',
+    'Invalid food handoff update','Order is not available for handoff','Invalid food handoff transition'];
   if(message&&known.includes(message))return new ApiError(message.startsWith('No available')?409:422,message);
   return new ApiError(status>=400&&status<500?422:502,'Unable to complete the requested operation');
 }

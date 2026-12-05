@@ -26,7 +26,7 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,42);
+ assert.equal(Object.keys(actions).length,43);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
@@ -248,4 +248,7 @@ test('kitchen preparation action cannot accept fulfillment as a transition',()=>
  const data={p_property:property,p_reference:'food-'+key,p_status:'preparing'};
  assert.equal(validateAction('update_food_preparation',data).fn,'hotel_update_food_preparation');
  assert.throws(()=>validateAction('update_food_preparation',{...data,p_status:'delivered'}),/Invalid preparation status/);
+ assert.equal(validateAction('update_food_handoff',{p_property:property,p_reference:'food-'+key,p_status:'exception',p_note:'Guest could not be reached at room 101',p_version:3}).fn,'hotel_update_food_handoff');
+ assert.throws(()=>validateAction('update_food_handoff',{p_property:property,p_reference:'food-'+key,p_status:'delivered',p_note:'',p_version:3}),/Invalid food handoff status/);
+ assert.throws(()=>validateAction('update_food_handoff',{p_property:property,p_reference:'food-'+key,p_status:'exception',p_note:'No',p_version:3}),/at least 10 characters/);
 });

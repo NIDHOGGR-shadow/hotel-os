@@ -1,5 +1,5 @@
 'use strict';(()=>{const $=id=>document.getElementById(id);const q=new URLSearchParams(location.search);let ref=q.get('reference')||q.get('trxref');if(!ref)try{ref=localStorage.getItem('hotel_food_last_reference')}catch{}let busy=false,progressVersion=0;
-const stageLabels={received:'Order received',preparing:'The kitchen is preparing your order',ready:'Your order is ready for service',delivered:'Your order was marked served',review:'Your order needs staff review. Contact the hotel.'};
+const stageLabels={received:'Order received',preparing:'The kitchen is preparing your order',ready:'Your order is ready for service',on_the_way:'Your order is on the way',being_served:'Your order is being brought to your table',delivery_issue:'The hotel team is following up on your delivery. Contact the hotel if you need help.',delivered:'Your order was handed to you',review:'Your order needs staff review. Contact the hotel.'};
 async function showProgress(){
  const version=progressVersion,output=$('foodProgress');
  output.hidden=false;

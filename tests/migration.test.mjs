@@ -13,7 +13,16 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,42);
+ assert.equal(Object.keys(actions).length,43);
+});
+test('Food delivery exceptions are separate from payment and only receipt redemption marks delivery complete',()=>{
+ const migration=allMigrations;
+ assert.match(migration,/create function public\.hotel_update_food_handoff\(/);
+ assert.match(migration,/public\.has_staff_role\(p_property,array\['owner','manager','restaurant'\]\)/);
+ assert.match(migration,/food\.handoff_updated/);
+ assert.match(migration,/create trigger record_food_handoff_redemption after insert on public\.hotel_receipt_redemptions/);
+ assert.match(migration,/set handoff_status='delivered',handoff_version=handoff_version\+1/);
+ assert.match(migration,/payment\.refund\.dispatch_claimed/);
 });
 test('Concierge role invitation and service enquiry access are property scoped',()=>{
  const migration=allMigrations;

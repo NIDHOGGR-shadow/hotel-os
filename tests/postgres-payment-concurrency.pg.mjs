@@ -98,6 +98,25 @@ test('B08 and B09 PostgreSQL conditional paid update and unique redemption each 
  assert.equal(await run("select count(*) from public.hotel_receipt_redemptions where reference='"+reference+"'"),'1');
 });
 
+test('Dining delivery handoff reports and resumes exceptions; only receipt redemption marks delivery complete',async()=>{
+ const x=await seed(),manager=randomUUID(),restaurant=randomUUID(),desk=randomUUID(),accountant=randomUUID(),item=randomUUID(),reference='food-'+randomUUID();
+ await run("insert into auth.users(id) values ('"+[manager,restaurant,desk,accountant].join("'),('")+"'); insert into public.staff_memberships(property_id,user_id,role) values ('"+x.p+"','"+manager+"','manager'),('"+x.p+"','"+restaurant+"','restaurant'),('"+x.p+"','"+desk+"','front_desk'),('"+x.p+"','"+accountant+"','accountant'); insert into public.menu_items(id,property_id,name,price_minor) values ('"+item+"','"+x.p+"','CI handoff meal',30000); insert into public.hotel_food_purchases(reference,property_id,menu_item_id,item_name,quantity,unit_minor,guest_email,delivery_kind,delivery_label,paid_at,preparation_status) values ('"+reference+"','"+x.p+"','"+item+"','CI handoff meal',1,30000,'ci@example.invalid','room','101',now(),'ready'); insert into public.paystack_verified_charges(reference,paystack_transaction_id,amount_minor,currency,environment,paid_at) values ('"+reference+"','"+randomUUID()+"',30000,'NGN','live',now());");
+ const update=(actor,status,note,version)=>asStaff(actor,"select public.hotel_update_food_handoff('"+x.p+"','"+reference+"','"+status+"','"+note.replaceAll("'","''")+"',"+version+")");
+ await assert.rejects(update(desk,'in_progress','',1),e=>/42501/.test(e.stderr||''));
+ await assert.rejects(update(restaurant,'exception','Too short',1),e=>/22023/.test(e.stderr||''));
+ assert.equal(await update(restaurant,'in_progress','',1),'in_progress');
+ await assert.rejects(update(manager,'in_progress','',1),e=>/40001/.test(e.stderr||''));
+ assert.equal(await update(restaurant,'exception','Guest not reachable at room 101',2),'exception');
+ assert.equal(await run("select handoff_status from public.hotel_food_purchases where reference='"+reference+"'"),'exception');
+ assert.equal(await update(manager,'in_progress','',3),'in_progress');
+ assert.equal(await run("select handoff_issue_note from public.hotel_food_purchases where reference='"+reference+"'"),'Guest not reachable at room 101');
+ await asService("insert into public.hotel_receipt_redemptions(reference,property_id,staff_user_id) values ('"+reference+"','"+x.p+"','"+restaurant+"') on conflict(reference) do nothing");
+ assert.equal(await run("select handoff_status from public.hotel_food_purchases where reference='"+reference+"'"),'delivered');
+ assert.equal(await run("select string_agg(status,',' order by created_at,id) from public.hotel_food_handoff_events where reference='"+reference+"'"),'in_progress,exception,in_progress,delivered');
+ assert.equal(await run("select count(*) from public.paystack_verified_charges where reference='"+reference+"'"),'1');
+ await assert.rejects(update(manager,'exception','Delivery requires another attempt',4),e=>/Order is not available for handoff/.test(e.stderr||''));
+});
+
 test('B09/B10 real PostgreSQL shared terminal action ID permits only one competing refund or fulfillment claim',async()=>{
  const x=await seed(),actor=randomUUID(),id=randomUUID(),reference=ref();
  await run("insert into auth.users(id) values ('"+actor+"')");
