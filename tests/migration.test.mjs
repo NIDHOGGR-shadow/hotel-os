@@ -13,7 +13,7 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,29);
+ assert.equal(Object.keys(actions).length,35);
 });
 test('Every domain table enables property-scoped RLS',()=>{
  const names=[...schema.matchAll(/create table public\.([a-z_]+)\s*\(/g)].map(m=>m[1]);
@@ -46,4 +46,18 @@ test('Stock movement idempotency binds retries to one property, actor, item and 
  assert.match(migration,/quantity_delta is distinct from p_delta/);
  assert.match(migration,/created_by is distinct from v_actor/);
  assert.match(migration,/grant execute on function public\.record_stock_adjustment/);
+});
+test('Purchase receipts update ordered quantity and stock in one audited idempotent transaction',()=>{
+ const migration=readFileSync(resolve(root,'supabase/migrations/20261205150000_inventory_purchasing_workflow.sql'),'utf8').toLowerCase();
+ for(const fn of ['create_hotel_supplier','create_hotel_purchase_order','submit_hotel_purchase_order','approve_hotel_purchase_order','receive_hotel_purchase_order','cancel_draft_hotel_purchase_order']){
+  assert.match(migration,new RegExp('create or replace function public\\.'+fn+'\\('));
+  assert.match(migration,new RegExp('grant execute on function public\\.'+fn+'\\('));
+ }
+ assert.match(migration,/purchase_order_receipts/);assert.match(migration,/request_payload is distinct from v_payload/);
+ assert.match(migration,/pg_advisory_xact_lock/);assert.match(migration,/for update/);
+ assert.match(migration,/received_quantity=received_quantity\+v_quantity/);
+ assert.match(migration,/stock_movements\(property_id,stock_item_id,quantity_delta,reason,source_type,source_id,request_key,created_by\)/);
+ assert.match(migration,/inventory\.purchase_order_received/);assert.match(migration,/v_status not in \('submitted','part_received'\)/);
+ assert.match(migration,/inventory\.purchase_order_approval_requested/);assert.match(migration,/inventory\.purchase_order_approved/);
+ assert.match(migration,/v_status<>'pending_approval'/);
 });

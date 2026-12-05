@@ -26,12 +26,27 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,29);
+ assert.equal(Object.keys(actions).length,35);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
   assert.ok(a.fields.length>0);
  }
+});
+test('Inventory purchasing actions validate item lines, prices, and durable request keys',()=>{
+ const item='66666666-6666-4666-8666-666666666666',supplier='77777777-7777-4777-8777-777777777777',order='88888888-8888-4888-8888-888888888888';
+ const lines=[{stock_item_id:item,quantity:4.25,unit_cost_minor:2500}];
+ const create=validateAction('create_purchase_order',{p_property:property,p_supplier:supplier,p_lines:lines,p_request_key:key});
+ assert.equal(create.fn,'create_hotel_purchase_order');assert.deepEqual(create.params.p_lines,lines);
+ const receive=validateAction('receive_purchase_order',{p_property:property,p_order:order,p_lines:[{stock_item_id:item,quantity:1}],p_request_key:key});
+ assert.equal(receive.fn,'receive_hotel_purchase_order');
+ assert.equal(validateAction('create_supplier',{p_property:property,p_name:'Local Supplies',p_contact:null,p_request_key:key}).fn,'create_hotel_supplier');
+ assert.equal(validateAction('submit_purchase_order',{p_property:property,p_order:order}).fn,'submit_hotel_purchase_order');
+ assert.equal(validateAction('approve_purchase_order',{p_property:property,p_order:order}).fn,'approve_hotel_purchase_order');
+ for(const invalid of [[],[{stock_item_id:item,quantity:0,unit_cost_minor:1}],[{stock_item_id:item,quantity:1.0001,unit_cost_minor:0}],[{stock_item_id:item,quantity:1,unit_cost_minor:-1}],[{stock_item_id:item,quantity:1,unit_cost_minor:1,admin:true}],[{stock_item_id:item,quantity:1,unit_cost_minor:1},{stock_item_id:item,quantity:2,unit_cost_minor:2}]]){
+  assert.throws(()=>validateAction('create_purchase_order',{p_property:property,p_supplier:supplier,p_lines:invalid,p_request_key:key}));
+ }
+ assert.throws(()=>validateAction('receive_purchase_order',{p_property:property,p_order:order,p_lines:[{stock_item_id:item,quantity:1,unit_cost_minor:1}],p_request_key:key}));
 });
 test('Arbitrary tables and database SQL are inaccessible',async()=>{
  const calls=[];const res=await run({method:'GET',query:{resource:'auth.users',property_id:property}},remote(calls));
@@ -68,6 +83,18 @@ test('Every property-scoped read includes a property filter and bounded limit',a
  for(const limit of ['101','0','hello']){
   const denied=await run({method:'GET',query:{resource:'rooms',property_id:property,limit}},remote());
   assert.equal(denied.status,422);
+ }
+});
+test('Purchasing reads expose only fields the inventory workspace needs',async()=>{
+ for(const [resource,fields] of [
+  ['suppliers','id,name,contact'],
+  ['purchase_orders','id,supplier_id,status,created_at'],
+  ['purchase_order_lines','purchase_order_id,stock_item_id,quantity,received_quantity,unit_cost_minor'],
+  ['purchase_order_receipts','id,purchase_order_id,request_key,created_at'],
+  ['purchase_order_receipt_lines','receipt_id,purchase_order_id,stock_item_id,quantity,unit_cost_minor']
+ ]){
+  const calls=[],result=await run({method:'GET',query:{resource,property_id:property}},remote(calls));
+  assert.equal(result.status,200);assert.equal(new URL(calls[1].url).searchParams.get('select'),fields);
  }
 });
 test('Invalid property scope is rejected before querying records',async()=>{

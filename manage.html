@@ -87,6 +87,11 @@
     <p class="helper" id="staffWorkspaceDescription">Only records permitted for your role are shown here.</p>
     <p class="form-message" id="staffWorkspaceStatus" role="status" aria-live="polite"></p>
     <div id="staffWorkspaceRecords" class="admin-list"></div>
+    <section class="admin-card" id="staffInventoryPurchasing" hidden>
+      <h2>Stock purchasing</h2>
+      <p class="helper">Inventory staff create internal orders for manager approval. After approval, staff can record deliveries into stock. Hotel OS does not message or pay suppliers.</p>
+      <div id="staffInventoryPurchasingContent"></div>
+    </section>
     <section class="admin-card" id="staffStayHandoffs" hidden></section>
     <div class="admin-card reservation-approval-workspace" id="staffReservationApprovals" hidden></div>
   </div>
@@ -217,6 +222,11 @@
     <div class="admin-card"><h2>Recipe ingredients</h2><p class="helper">For a dish that tracks ingredients, add each stock item used per serving.</p><form id="recipeForm" class="catalog-form"><label>Dish<select id="recipeMenu" name="menu" required></select></label><label>Stock item<select id="recipeStock" name="stock" required></select></label><label>Quantity per serving<input name="quantity" type="number" min="0.001" step="0.001" value="1" required></label><button type="submit" class="button">Save ingredient</button></form><p id="recipeStatus" class="form-message" role="status" aria-live="polite"></p><div id="recipeAdminList" class="admin-list"></div></div>
   </section>
   <section id="stockTab" class="manage-pane" hidden>
+    <section class="admin-card" id="adminInventoryPurchasing" hidden>
+      <h2>Supplier orders and approvals</h2>
+      <p class="helper">Inventory staff request manager approval before an order is marked submitted. Approval does not send a supplier message or make a payment.</p>
+      <div id="adminInventoryPurchasingContent"></div>
+    </section>
     <div class="admin-card"><div class="section-caption"><div><span class="eyebrow">INVENTORY CONTROL</span><h2>Stock &amp; supplies</h2></div><button class="button outline" type="button" id="refreshStockButton">Refresh stock</button></div>
       <p class="helper">Actual quantities for food, drinks and supplies. Receive purchases into stock, record waste or adjustments, and monitor low-stock alerts. These figures come from recorded movements.</p>
       <div class="stock-overview" id="stockOverview" aria-live="polite"></div>

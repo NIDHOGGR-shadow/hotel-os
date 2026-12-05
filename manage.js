@@ -529,6 +529,148 @@ function inventoryStaffItem(item){
   });
   return card;
 }
+function inventoryRequest(storageKey,payload){
+  const fingerprint=JSON.stringify(payload);let pending=null;
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');
+    if(saved?.fingerprint===fingerprint&&/^[0-9a-f-]{36}$/i.test(saved.requestKey||''))pending=saved;
+    else if(saved)sessionStorage.removeItem(storageKey);
+  }catch{}
+  if(!pending)pending={fingerprint,requestKey:crypto.randomUUID()};
+  try{sessionStorage.setItem(storageKey,JSON.stringify(pending));}catch{}
+  return pending;
+}
+function clearInventoryRequest(storageKey){try{sessionStorage.removeItem(storageKey);}catch{}}
+async function loadInventoryPurchasing(sectionId='staffInventoryPurchasing',hostId='staffInventoryPurchasingContent'){
+  const section=maybeEl(sectionId);
+  if(!section)return;
+  const inventory=currentRole==='inventory',approver=['owner','manager'].includes(currentRole);
+  section.hidden=!inventory&&!approver;
+  if(!inventory&&!approver)return;
+  const host=el(hostId),account=identity?.id,role=currentRole,property=config.propertyId;
+  host.textContent='Loading suppliers and purchase orders…';
+  try{
+    const [supplierData,itemData,orderData,lineData]=await Promise.all([
+      operations('suppliers'),operations('stock_items'),operations('purchase_orders'),operations('purchase_order_lines')
+    ]);
+    if(!session||identity?.id!==account||currentRole!==role||config.propertyId!==property)return;
+    const suppliers=supplierData.data||[],items=itemData.data||[],orders=orderData.data||[],lines=lineData.data||[];
+    const supplierNames=new Map(suppliers.map(item=>[item.id,item.name]));
+    const itemNames=new Map(items.map(item=>[item.id,item.name+' ('+item.unit+')']));
+    const content=document.createDocumentFragment();
+    const supplierForm=node('form',undefined,'catalog-form'),supplierHeading=node('h3','Add a supplier');
+    const supplierName=node('input'),supplierContact=node('input');
+    supplierName.name='name';supplierName.minLength=2;supplierName.maxLength=140;supplierName.required=true; supplierName.autocomplete='organization';
+    supplierContact.name='contact';supplierContact.maxLength=240;supplierContact.autocomplete='off';
+    const supplierNameLabel=node('label','Supplier name');supplierNameLabel.append(supplierName);
+    const supplierContactLabel=node('label','Contact details (optional)');supplierContactLabel.append(supplierContact);
+    const supplierStatus=node('p','','form-message form-wide');supplierStatus.setAttribute('role','status');supplierStatus.setAttribute('aria-live','polite');
+    const supplierButton=node('button','Save supplier','button');supplierButton.type='submit';
+    supplierForm.append(supplierHeading,supplierNameLabel,supplierContactLabel,supplierButton,supplierStatus);
+    supplierForm.addEventListener('submit',async event=>{
+      event.preventDefault();if(currentRole!=='inventory'||!formValid(supplierForm)||supplierButton.disabled)return;
+      const details={p_property:property,p_name:supplierName.value.trim(),p_contact:supplierContact.value.trim()||null};
+      const storageKey='hotel-os.inventory-supplier.v1:'+property+':'+account,pending=inventoryRequest(storageKey,details);
+      supplierButton.disabled=true;supplierStatus.textContent='Saving supplier…';
+      try{await operations('create_supplier',{...details,p_request_key:pending.requestKey});clearInventoryRequest(storageKey);supplierForm.reset();await loadStaffWorkspace();}
+      catch(error){supplierStatus.textContent=(error.message||'Could not confirm this supplier.')+' Retry with the same details to safely check the request.';}
+      finally{supplierButton.disabled=false;}
+    });
+    if(inventory)content.append(supplierForm);
+
+    const orderForm=node('form',undefined,'catalog-form'),orderHeading=node('h3','Create a draft purchase order');
+    const supplierSelect=node('select');supplierSelect.name='supplier';supplierSelect.required=true;
+    supplierSelect.append(new Option('Choose a supplier',''));
+    suppliers.forEach(supplier=>supplierSelect.append(new Option(supplier.name,supplier.id)));
+    const supplierSelectLabel=node('label','Supplier');supplierSelectLabel.append(supplierSelect);
+    const orderLines=node('div');orderLines.className='form-wide admin-list';
+    const lineStatus=node('p','','form-message form-wide');lineStatus.setAttribute('role','status');lineStatus.setAttribute('aria-live','polite');
+    const orderStatus=node('p','','form-message form-wide');orderStatus.setAttribute('role','status');orderStatus.setAttribute('aria-live','polite');
+    const addLine=node('button','Add stock item','button outline');addLine.type='button';
+    const orderButton=node('button','Save draft order','button');orderButton.type='submit';orderButton.disabled=!suppliers.length||!items.length;
+    const addOrderLine=()=>{
+      const row=node('div',undefined,'admin-record');
+      const itemSelect=node('select'),quantity=node('input'),cost=node('input');
+      itemSelect.required=true;itemSelect.append(new Option('Choose stock item',''));
+      items.forEach(item=>itemSelect.append(new Option(item.name+' · '+item.sku,item.id)));
+      quantity.type='number';quantity.min='0.001';quantity.max='100000000';quantity.step='0.001';quantity.required=true;quantity.value='1';
+      cost.type='number';cost.min='0';cost.max='9000000000000000';cost.step='1';cost.required=true;cost.value='0';
+      const itemLabel=node('label','Stock item');itemLabel.append(itemSelect);
+      const quantityLabel=node('label','Quantity ordered');quantityLabel.append(quantity);
+      const costLabel=node('label','Unit cost (minor units)');costLabel.append(cost);
+      const remove=node('button','Remove line','button outline');remove.type='button';remove.addEventListener('click',()=>row.remove());
+      row.append(itemLabel,quantityLabel,costLabel,remove);orderLines.append(row);
+    };
+    addLine.addEventListener('click',addOrderLine);addOrderLine();
+    orderForm.append(orderHeading,supplierSelectLabel,orderLines,addLine,lineStatus,orderButton,orderStatus);
+    orderForm.addEventListener('submit',async event=>{
+      event.preventDefault();if(currentRole!=='inventory'||!formValid(orderForm)||orderButton.disabled)return;
+      const payload=Array.from(orderLines.children).map(row=>({stock_item_id:row.querySelector('select').value,quantity:Number(row.querySelectorAll('input')[0].value),unit_cost_minor:Number(row.querySelectorAll('input')[1].value)}));
+      const details={p_property:property,p_supplier:supplierSelect.value,p_lines:payload};
+      orderButton.disabled=true;orderStatus.textContent='Saving draft order…';
+      const storageKey='hotel-os.inventory-order.v1:'+property+':'+account,pending=inventoryRequest(storageKey,details);
+      try{await operations('create_purchase_order',{...details,p_request_key:pending.requestKey});clearInventoryRequest(storageKey);await loadStaffWorkspace();}
+      catch(error){orderStatus.textContent=(error.message||'Could not confirm this order.')+' Retry unchanged to safely check the same draft request.';}
+      finally{orderButton.disabled=false;}
+    });
+    if(inventory)content.append(orderForm);
+
+    const list=node('div',undefined,'admin-list');
+    if(!orders.length)list.append(node('p','No purchase orders yet.','helper'));
+    for(const order of orders.slice(0,100)){
+      const card=node('article',undefined,'admin-record'),detail=node('div');
+      detail.append(node('h4','Order '+String(order.id).slice(0,8)+' · '+String(order.status).replace(/_/g,' ')));
+      detail.append(node('p',(supplierNames.get(order.supplier_id)||'Supplier')+' · '+new Date(order.created_at).toLocaleDateString(),'helper'));
+      const orderLines=lines.filter(line=>line.purchase_order_id===order.id);
+      orderLines.forEach(line=>detail.append(node('p',(itemNames.get(line.stock_item_id)||'Stock item')+': '+line.received_quantity+' received of '+line.quantity+' · '+money(Number(line.unit_cost_minor))+' per unit','helper')));
+      card.append(detail);
+      if(order.status==='draft'){
+        const controls=node('div',undefined,'admin-actions');
+        const submitButton=node('button','Request manager approval','button outline');submitButton.type='button';
+        submitButton.addEventListener('click',async()=>{if(currentRole!=='inventory'||submitButton.disabled)return;submitButton.disabled=true;try{await operations('submit_purchase_order',{p_property:property,p_order:order.id});await loadInventoryPurchasing(sectionId,hostId);}catch(error){msg('staffWorkspaceStatus',error.message||'Could not request approval.');}finally{submitButton.disabled=false;}});
+        if(inventory)controls.append(submitButton);
+        const cancelForm=node('form',undefined,'catalog-form'),reason=node('input'),cancelButton=node('button','Cancel draft','button outline');
+        reason.minLength=10;reason.maxLength=1000;reason.required=true;reason.placeholder='Reason (10–1000 characters)';cancelButton.type='submit';cancelForm.append(reason,cancelButton);
+        cancelForm.addEventListener('submit',async event=>{event.preventDefault();if(currentRole!=='inventory'||!formValid(cancelForm)||cancelButton.disabled)return;cancelButton.disabled=true;try{await operations('cancel_draft_purchase_order',{p_property:property,p_order:order.id,p_reason:reason.value.trim()});await loadStaffWorkspace();}catch(error){msg('staffWorkspaceStatus',error.message||'Could not cancel this draft.');}finally{cancelButton.disabled=false;}});
+        if(inventory)controls.append(cancelForm);if(controls.childElementCount)card.append(controls);
+      }else if(order.status==='pending_approval'){
+        detail.append(node('p','Waiting for a manager to approve this order.','helper'));
+        if(approver){
+          const approve=node('button','Approve supplier order','button outline');approve.type='button';
+          approve.addEventListener('click',async()=>{if(!['owner','manager'].includes(currentRole)||approve.disabled)return;approve.disabled=true;try{await operations('approve_purchase_order',{p_property:property,p_order:order.id});await loadInventoryPurchasing(sectionId,hostId);}catch(error){msg('staffWorkspaceStatus',error.message||'Could not approve this order.');}finally{approve.disabled=false;}});
+          card.append(approve);
+        }
+      }else if(['submitted','part_received'].includes(order.status)){
+        const receiveForm=node('form',undefined,'catalog-form'),receiveTitle=node('h4','Record delivery'),receiveStatus=node('p','','form-message form-wide');
+        receiveStatus.setAttribute('role','status');receiveStatus.setAttribute('aria-live','polite');
+        const pendingLines=[];
+        orderLines.filter(line=>Number(line.received_quantity)<Number(line.quantity)).forEach(line=>{
+          const item=itemNames.get(line.stock_item_id)||'Stock item',remaining=Number(line.quantity)-Number(line.received_quantity),quantity=node('input');
+          quantity.type='number';quantity.min='0';quantity.max=String(remaining);quantity.step='0.001';quantity.value='0';quantity.setAttribute('aria-label','Delivery quantity for '+item);
+          const label=node('label',item+' · '+remaining+' outstanding');label.append(quantity);receiveForm.append(label);
+          pendingLines.push({line,quantity});
+        });
+        const receiveButton=node('button','Record delivery','button');receiveButton.type='submit';
+        receiveForm.prepend(receiveTitle);receiveForm.append(receiveButton,receiveStatus);
+        receiveForm.addEventListener('submit',async event=>{
+          event.preventDefault();if(!['inventory','owner','manager'].includes(currentRole)||!formValid(receiveForm)||receiveButton.disabled)return;
+          const received=pendingLines.filter(entry=>Number(entry.quantity.value)>0).map(({line,quantity})=>({stock_item_id:line.stock_item_id,quantity:Number(quantity.value)}));
+          if(!received.length){receiveStatus.textContent='Enter at least one quantity received.';return;}
+          const details={p_property:property,p_order:order.id,p_lines:received};
+          const storageKey='hotel-os.inventory-receipt.v1:'+property+':'+account+':'+order.id,pending=inventoryRequest(storageKey,details);
+          receiveButton.disabled=true;receiveStatus.textContent='Recording delivery and updating balances…';
+          try{await operations('receive_purchase_order',{...details,p_request_key:pending.requestKey});clearInventoryRequest(storageKey);await loadInventoryPurchasing(sectionId,hostId);if(currentRole==='inventory')await loadStaffWorkspace();}
+          catch(error){receiveStatus.textContent=(error.message||'Could not confirm this delivery.')+' Retry unchanged to safely check this receipt.';}
+          finally{receiveButton.disabled=false;}
+        });
+        card.append(receiveForm);
+      }
+      list.append(card);
+    }
+    const ordersHeading=node('h3','Purchase orders');content.append(ordersHeading,list);host.replaceChildren(content);
+  }catch(error){host.textContent=error.message||'Purchasing records could not be loaded. Refresh and try again.';}
+}
+function formValid(form){return typeof form.reportValidity==='function'?form.reportValidity():true;}
 function housekeepingItem(item,roomNumbers){
   const card=node('article',undefined,'admin-record');
   const info=node('div');
@@ -585,6 +727,7 @@ async function loadStaffWorkspace(){
     });
     const approvalRoot=maybeEl('staffReservationApprovals');
     if(approvalRoot){approvalRoot.hidden=currentRole!=='front_desk';if(currentRole==='front_desk')void window.HotelReservationApprovals?.load(approvalRoot,approvalContext(loadStaffWorkspace));}
+    void loadInventoryPurchasing();
     msg('staffWorkspaceStatus',rows.length?rows.length+' records loaded.':'No records are currently assigned to this role.',true);
   }catch(err){msg('staffWorkspaceStatus',err.message||'Unable to load these records.');}
 }
@@ -801,6 +944,7 @@ function openManagementTab(tab){
   if(tab==='daily')void window.HotelDailyRecords?.load();
   if(tab==='reservations')void window.HotelReservationApprovals?.load(maybeEl('reservationApprovalWorkspace'),approvalContext(loadData));
   if(tab==='menu'||tab==='stock')void window.HotelCatalogAdmin?.load();
+  if(tab==='stock')void loadInventoryPurchasing('adminInventoryPurchasing','adminInventoryPurchasingContent');
   const titles={daily:'Your hotel, at a glance.',rates:'Rooms & pricing.',inventory:'Room status.',reservations:'Reservations.',enquiries:'Guest requests.',menu:'Food & menu.',stock:'Stock & supplies.',finance:'Payments & receipts.',staff:'Your team.'};
   el('dashboardHeading').textContent=titles[tab];
 }

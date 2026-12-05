@@ -3,7 +3,7 @@
 **Status:** active development; not a production release. Sales remain paused.
 **Repository:** https://github.com/NIDHOGGR-shadow/hotel-os
 **Branch:** `chatgpt/guest-experience-20261204`
-**Handoff base inspected:** `e17afd0b126ff1d673cce673b9dfc329d1d029b4`
+**Handoff base inspected:** `e17afd0b126ff1d673cce673b9dfc329d1d029b4` (earlier audit snapshot; see latest verified increment below)
 **Design archive:** separate local `Hotel-OS-Design-Handoff-260-Screens.zip`; see its manifest for checksums, screen IDs and source links. No design art is duplicated into this code repository.
 
 ## Verification evidence at this handoff
@@ -21,7 +21,7 @@ A full local run from Node 22.23.1 in the feature checkout completed:
 
 Earlier reported test counts were stale; use the evidence above for the current checkout. The test suite's two skips remain excluded from the pass total.
 
-The latest local increment adds the inventory staff workflow: property-scoped on-hand balances, explicit received/waste/return/adjustment actions, and retry-safe request IDs retained for the current session. The SQL function serializes duplicate request keys and binds a retry to the same actor and payload. The feature is covered by static UI/migration checks and real disposable PostgreSQL concurrency/authorization tests. This is not yet a complete procurement, purchase-order, stock-count approval or vendor-management workflow, and it has not received authenticated hotel-user acceptance.
+The prior published increment adds inventory balances and retry-safe stock movements. The current local increment adds internal suppliers, purchase orders, a manager approval gate, draft cancellation, partial/final receiving and atomic stock movements. Inventory staff can create a draft and request approval; owner/manager approval is required before an order becomes submitted or can be received. Receipt retries bind the same actor and payload and update order lines, balances, movements and audit in one transaction. No supplier message or payment is sent. This increment passed the full test suite (588 total, 586 passed, 0 failed, 2 skipped), type checking, JavaScript syntax checks, and a fresh PostgreSQL 16 migration plus 28 database tests. It has not received authenticated hotel-user acceptance.
 
 ## Preserve and publish safely
 
@@ -73,7 +73,7 @@ Still open: a complete durable guest account/profile lifecycle; policy-approved 
 
 ### Hotel departments and handoffs
 
-Staff operations are not a completed hotel-wide operational system. Existing workflows cover selected reservation approvals, front-desk requests, restaurant paid orders/preparation, receipt verification, housekeeping turnover and service handoffs. Verify role matrix and tenant scoping per department using real authenticated isolated accounts. Outstanding or partial areas include concierge dispatch, facilities appointment availability/fulfillment, event enquiry assignment, front-desk arrivals/departures and exceptions, housekeeping assignment/inspection/maintenance escalation, kitchen-to-service handoff, stock receipts/waste/counts/purchasing, finance posting and daily close, owner reporting/exports, staff administration, audit review and notification/shift handoffs. A separate staff/department design source was not verified; do not invent a screen inventory for it.
+Staff operations are not a completed hotel-wide operational system. Existing workflows cover selected reservation approvals, front-desk requests, restaurant paid orders/preparation, receipt verification, housekeeping turnover and service handoffs. Verify role matrix and tenant scoping per department using real authenticated isolated accounts. Outstanding or partial areas include concierge dispatch, facilities appointment availability/fulfillment, event enquiry assignment, front-desk arrivals/departures and exceptions, housekeeping assignment/inspection/maintenance escalation, kitchen-to-service handoff, inventory stock counts and variance approval, finance posting and daily close, owner reporting/exports, staff administration, audit review and notification/shift handoffs. Supplier/order tracking exists but has no external supplier integration and has not had hotel-user acceptance. A separate staff/department design source was not verified; do not invent a screen inventory for it.
 
 ### Payment sandbox, refund and reconciliation
 

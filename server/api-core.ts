@@ -11,7 +11,7 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'food_reference' | 'food_preparation' | 'turnover_status' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind';
+type ParamType = 'food_reference' | 'food_preparation' | 'turnover_status' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
@@ -21,7 +21,7 @@ export const resources = new Set([
   'properties','staff_memberships','property_features','room_types','rooms','guests',
   'reservations','folios','folio_entries','restaurant_tables','menu_items','stock_items',
   'stock_balances','recipe_ingredients','restaurant_orders','restaurant_order_lines',
-  'stock_movements','suppliers','purchase_orders','purchase_order_lines',
+  'stock_movements','suppliers','purchase_orders','purchase_order_lines','purchase_order_receipts','purchase_order_receipt_lines',
   'housekeeping_tasks','guest_requests','guest_enquiries','payment_transactions','notification_jobs','audit_events','reservation_change_policies','reservation_change_requests'
 ]);
 export const actions: Record<string,{fn:string;fields:Field[]}> = {
@@ -47,6 +47,12 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   save_menu_item:{fn:'hotel_save_menu_item',fields:[['p_property','uuid'],['p_item','uuid'],['p_name','name'],['p_price_minor','money'],['p_category','menu_category'],['p_description','menu_description'],['p_tracks_ingredients','boolean'],['p_active','boolean']]},
   set_recipe_ingredient:{fn:'set_hotel_recipe_ingredient',fields:[['p_property','uuid'],['p_menu_item','uuid'],['p_stock_item','uuid'],['p_quantity','quantity']]},
   stock_adjustment:{fn:'record_stock_adjustment',fields:[['p_property','uuid'],['p_item','uuid'],['p_delta','delta'],['p_reason','reason'],['p_request_key','uuid']]},
+  create_supplier:{fn:'create_hotel_supplier',fields:[['p_property','uuid'],['p_name','name'],['p_contact','contact',true],['p_request_key','uuid']]},
+  create_purchase_order:{fn:'create_hotel_purchase_order',fields:[['p_property','uuid'],['p_supplier','uuid'],['p_lines','purchase_lines'],['p_request_key','uuid']]},
+  submit_purchase_order:{fn:'submit_hotel_purchase_order',fields:[['p_property','uuid'],['p_order','uuid']]},
+  approve_purchase_order:{fn:'approve_hotel_purchase_order',fields:[['p_property','uuid'],['p_order','uuid']]},
+  receive_purchase_order:{fn:'receive_hotel_purchase_order',fields:[['p_property','uuid'],['p_order','uuid'],['p_lines','receipt_lines'],['p_request_key','uuid']]},
+  cancel_draft_purchase_order:{fn:'cancel_draft_hotel_purchase_order',fields:[['p_property','uuid'],['p_order','uuid'],['p_reason','close_reason']]},
   open_restaurant_order:{fn:'open_restaurant_order',fields:[['p_property','uuid'],['p_table','uuid',true],['p_folio','uuid',true],['p_request_key','uuid']]},
   add_restaurant_item:{fn:'add_restaurant_item',fields:[['p_property','uuid'],['p_order','uuid'],['p_menu_item','uuid'],['p_quantity','quantity']]},
   create_restaurant_table:{fn:'create_hotel_restaurant_table',fields:[['p_property','uuid'],['p_label','text'],['p_seats','seats']]},
@@ -63,6 +69,23 @@ export class ApiError extends Error {
 function onlyString(v: string | string[] | undefined): string | undefined {return Array.isArray(v)?undefined:v;}
 function check(type:ParamType,value:unknown):unknown {
   if(type==='boolean'){if(typeof value!=='boolean')throw new ApiError(422,'Invalid boolean field');return value;}
+  if(type==='purchase_lines'||type==='receipt_lines'){
+    const receiving=type==='receipt_lines';
+    if(!Array.isArray(value)||value.length<1||value.length>50)throw new ApiError(422,'Invalid inventory order lines');
+    const seen=new Set<string>();
+    return value.map(line=>{
+      if(!line||typeof line!=='object'||Array.isArray(line))throw new ApiError(422,'Invalid inventory order line');
+      const row=line as Record<string,unknown>,expected=receiving?['stock_item_id','quantity']:['stock_item_id','quantity','unit_cost_minor'];
+      if(Object.keys(row).length!==expected.length||Object.keys(row).some(key=>!expected.includes(key)))throw new ApiError(422,'Invalid inventory order line');
+      const item=check('uuid',row.stock_item_id) as string,quantity=row.quantity;
+      if(seen.has(item)||typeof quantity!=='number'||!Number.isFinite(quantity)||quantity<=0||quantity>1e8||Math.round(quantity*1000)!==quantity*1000)throw new ApiError(422,'Invalid inventory order quantity');
+      seen.add(item);
+      if(receiving)return {stock_item_id:item,quantity};
+      const cost=row.unit_cost_minor;
+      if(!Number.isSafeInteger(cost)||Number(cost)<0||Number(cost)>9000000000000000)throw new ApiError(422,'Invalid inventory unit cost');
+      return {stock_item_id:item,quantity,unit_cost_minor:cost};
+    });
+  }
   if(type==='policy_version'||type==='notice_minutes'||type==='response_minutes'||type==='refund_bps'){
     const limits={policy_version:[0,2147483645],notice_minutes:[0,525600],response_minutes:[1,10080],refund_bps:[0,10000]}[type];
     if(!Number.isSafeInteger(value)||Number(value)<limits[0]||Number(value)>limits[1])throw new ApiError(422,'Invalid reservation policy value');
@@ -90,6 +113,7 @@ function check(type:ParamType,value:unknown):unknown {
       new Date(s+'T00:00:00Z').toISOString().slice(0,10)!==s)throw new ApiError(422,'Invalid date');
   }
   if(type==='name'&&!nameRe.test(s))throw new ApiError(422,'Invalid name');
+  if(type==='contact'&&(s.length>240||s.includes('\u0000')))throw new ApiError(422,'Invalid supplier contact');
   if(type==='menu_category'&&(s.length<1||s.length>60))throw new ApiError(422,'Invalid menu category');
   if(type==='menu_description'&&(s.length>360||s.includes('\u0000')))throw new ApiError(422,'Invalid menu description');
   if(type==='text'&&(s.length<1||s.length>120))throw new ApiError(422,'Invalid text field');
@@ -167,7 +191,13 @@ function safeDatabaseError(code:string|undefined,message:string|undefined,status
     'Invalid reservation policy','Invalid reservation change request','Only a confirmed NGN reservation can be changed',
     'No original policy snapshot; manual review required','Outside the original reservation change window',
     'Cannot request no-show before scheduled arrival','Invalid replacement stay','Replacement quote unavailable',
-    'Invalid reservation decision','Reservation change request not found','Invalid property currency'];
+    'Invalid reservation decision','Reservation change request not found','Invalid property currency',
+    'Invalid supplier details','Supplier not found','Invalid purchase order','Invalid purchase order line',
+    'Conflicting supplier request key','Conflicting purchase order request key','Conflicting delivery receipt request key',
+    'Duplicate stock item line','Invalid purchase order quantity or cost','Stock item not found',
+    'Invalid delivery receipt','Invalid delivery receipt line','Duplicate delivery line','Purchase order not found',
+    'Purchase order cannot be submitted','Purchase order is not awaiting manager approval','Purchase order is not receiving deliveries','Delivery exceeds outstanding quantity',
+    'Only an unsent draft order may be cancelled','Provide a cancellation reason'];
   if(message&&known.includes(message))return new ApiError(message.startsWith('No available')?409:422,message);
   return new ApiError(status>=400&&status<500?422:502,'Unable to complete the requested operation');
 }
@@ -198,7 +228,14 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
       const limitRaw=onlyString(req.query?.limit);
       const limit=limitRaw===undefined?50:Number(limitRaw);
       if(!Number.isInteger(limit)||limit<1||limit>100)throw new ApiError(422,'Invalid limit');
-      const params=new URLSearchParams({select:'*',limit:String(limit)});
+      const projection:Record<string,string>={
+        suppliers:'id,name,contact',
+        purchase_orders:'id,supplier_id,status,created_at',
+        purchase_order_lines:'purchase_order_id,stock_item_id,quantity,received_quantity,unit_cost_minor',
+        purchase_order_receipts:'id,purchase_order_id,request_key,created_at',
+        purchase_order_receipt_lines:'receipt_id,purchase_order_id,stock_item_id,quantity,unit_cost_minor'
+      };
+      const params=new URLSearchParams({select:projection[resource]||'*',limit:String(limit)});
       if(resource!=='properties')params.set('property_id','eq.'+property);
       if(resource==='guest_enquiries'||resource==='reservations'||resource==='reservation_change_requests')params.set('order','created_at.desc');
       if(resource==='housekeeping_tasks'&&req.query?.lane!==undefined){
