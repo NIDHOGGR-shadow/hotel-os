@@ -11,7 +11,7 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'food_reference' | 'food_preparation' | 'turnover_status' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
+type ParamType = 'food_reference' | 'food_preparation' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
@@ -22,7 +22,7 @@ export const resources = new Set([
   'reservations','folios','folio_entries','restaurant_tables','menu_items','stock_items',
   'stock_balances','recipe_ingredients','restaurant_orders','restaurant_order_lines',
   'stock_movements','suppliers','purchase_orders','purchase_order_lines','purchase_order_receipts','purchase_order_receipt_lines',
-  'housekeeping_tasks','guest_requests','guest_enquiries','payment_transactions','notification_jobs','audit_events','reservation_change_policies','reservation_change_requests'
+  'housekeeping_tasks','housekeeping_task_inspections','room_maintenance_issues','guest_requests','guest_enquiries','payment_transactions','notification_jobs','audit_events','reservation_change_policies','reservation_change_requests'
 ]);
 export const actions: Record<string,{fn:string;fields:Field[]}> = {
   create_property:{fn:'create_hotel_property',fields:[['p_name','name'],['p_timezone','timezone',true]]},
@@ -44,6 +44,9 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   assign_event_enquiry:{fn:'hotel_assign_event_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_assignee','uuid'],['p_version','version']]},
   assign_service_enquiry:{fn:'hotel_assign_service_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_assignee','uuid'],['p_version','version']]},
   assign_facility_enquiry:{fn:'hotel_assign_facility_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_assignee','uuid'],['p_version','version']]},
+  inspect_turnover:{fn:'hotel_inspect_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_outcome','inspection_outcome'],['p_checklist','checklist'],['p_notes','inspection_note'],['p_version','version']]},
+  assign_maintenance_issue:{fn:'hotel_assign_maintenance_issue',fields:[['p_property','uuid'],['p_issue','uuid'],['p_assignee','uuid',true],['p_version','version']]},
+  update_maintenance_issue:{fn:'hotel_update_maintenance_issue',fields:[['p_property','uuid'],['p_issue','uuid'],['p_status','maintenance_status'],['p_note','maintenance_note'],['p_version','version']]},
   set_room_rate:{fn:'set_room_nightly_rate',fields:[['p_property','uuid'],['p_room_type','uuid'],['p_rate_minor','money']]},
   create_menu_item:{fn:'create_hotel_menu_item',fields:[['p_property','uuid'],['p_name','name'],['p_price_minor','money'],['p_tracks_ingredients','boolean']]},
   create_stock_item:{fn:'create_hotel_stock_item',fields:[['p_property','uuid'],['p_sku','text'],['p_name','name'],['p_unit','text'],['p_reorder_level','stock_level']]},
@@ -72,6 +75,15 @@ export class ApiError extends Error {
 }
 function onlyString(v: string | string[] | undefined): string | undefined {return Array.isArray(v)?undefined:v;}
 function check(type:ParamType,value:unknown):unknown {
+  if(type==='checklist'){
+    const keys=['bathroom','linen','surfaces','amenities','safety'];
+    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==keys.length||Object.keys(value).some(k=>!keys.includes(k))||keys.some(k=>typeof (value as Record<string,unknown>)[k]!=='boolean'))throw new ApiError(422,'Complete the room inspection checklist');
+    return value;
+  }
+  if(type==='inspection_note'||type==='maintenance_note'){
+    if(typeof value!=='string'||value.length>1000||value.includes('\u0000'))throw new ApiError(422,'Note is too long or invalid');
+    return value.trim();
+  }
   if(type==='boolean'){if(typeof value!=='boolean')throw new ApiError(422,'Invalid boolean field');return value;}
   if(type==='purchase_lines'||type==='receipt_lines'){
     const receiving=type==='receipt_lines';
@@ -131,6 +143,8 @@ function check(type:ParamType,value:unknown):unknown {
   if(type==='food_reference'&&!/^food-[a-f0-9-]{36}$/.test(s))throw new ApiError(422,'Invalid food order reference');
   if(type==='food_preparation'&&!['preparing','ready'].includes(s))throw new ApiError(422,'Invalid preparation status');
   if(type==='turnover_status'&&!['in_progress','completed'].includes(s))throw new ApiError(422,'Invalid housekeeping status');
+  if(type==='inspection_outcome'&&!['passed','reclean','maintenance'].includes(s))throw new ApiError(422,'Invalid inspection result');
+  if(type==='maintenance_status'&&!['in_progress','resolved'].includes(s))throw new ApiError(422,'Invalid maintenance status');
   if(type==='enquiry_status'&&!['open','in_progress','resolved','cancelled'].includes(s))throw new ApiError(422,'Invalid enquiry status');
   if(type==='timezone'&&(s.length<2||s.length>80))throw new ApiError(422,'Invalid timezone');
   if(type==='role'&&!['manager','front_desk','restaurant','inventory','housekeeping','accountant'].includes(s))throw new ApiError(422,'Invalid role');
@@ -244,8 +258,10 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
       if(resource!=='properties')params.set('property_id','eq.'+property);
       if(resource==='guest_enquiries'||resource==='reservations'||resource==='reservation_change_requests')params.set('order','created_at.desc');
       if(resource==='housekeeping_tasks'&&req.query?.lane!==undefined){
-        if(req.query.lane!=='turnover')throw new ApiError(422,'Invalid housekeeping lane');
-        params.set('or','(reservation_id.is.null,status.in.(pending,in_progress))');
+        const lane=onlyString(req.query.lane);
+        if(lane==='turnover')params.set('or','(reservation_id.is.null,status.in.(pending,in_progress))');
+        else if(lane==='inspection'){params.set('status','eq.completed');params.set('inspection_status','eq.pending');params.set('reservation_id','not.is.null');}
+        else throw new ApiError(422,'Invalid housekeeping lane');
         params.set('order','created_at.desc');
       }
       if(resource==='guest_requests'&&req.query?.lane!==undefined){

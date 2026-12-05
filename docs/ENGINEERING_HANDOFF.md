@@ -3,23 +3,23 @@
 **Status:** active development; not a production release. Sales remain paused.
 **Repository:** https://github.com/NIDHOGGR-shadow/hotel-os
 **Branch:** `chatgpt/guest-experience-20261204`
-**Handoff base inspected:** `c1a75d8337606d268d28e547ff9ec8a139a65fde` (event and concierge enquiry assignment; facility dispatch is the current local increment)
+**Handoff base inspected:** `c2b70556e6a245e32a3b459adfccaab4800761dd` (facility appointment dispatch; housekeeping inspection and maintenance routing is the current local increment)
 **Design archive:** separate local `Hotel-OS-Design-Handoff-260-Screens.zip`; see its manifest for checksums, screen IDs and source links. No design art is duplicated into this code repository.
 
 ## Verification evidence at this handoff
 
 A full local run from Node 22.23.1 in the feature checkout completed:
 
-- `npm test`: **597 total; 595 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled.
+- `npm test`: **599 total; 597 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled.
 - `npm run typecheck`: **passed** (`tsc --noEmit`).
 - `node --check` across JavaScript under `api/` and `server/`: **passed**.
 - `git diff --check`: **passed**.
-- Disposable PostgreSQL 16 integration/concurrency tests: **32 passed, 0 failed** in a newly created local container. The complete migration chain was applied to the fresh temporary container; tests included stock movement and purchase receipt idempotency, reservation approval, housekeeping dispatch, event-enquiry assignment, concierge and facilities service request authorization, property boundaries, current-version checks, assigned-only visibility, no booking side effects and audit records. GitHub Actions run `47528504737` passed event assignment; run `47529810743` passed both regression and PostgreSQL jobs for concierge dispatch. Hosted facilities CI is pending.
+- Disposable PostgreSQL 16 integration/concurrency tests: **33 passed, 0 failed** in a newly created temporary container. The complete migration chain was applied to the fresh temporary container. Coverage includes stock movement and purchase receipt idempotency, reservation approval, housekeeping dispatch and independent inspection/maintenance, event-enquiry assignment, concierge and facilities service authorization, property boundaries, current-version checks, assigned-only visibility, no booking side effects and audit records. Latest published facilities CI run `47530632288` passed both regression and PostgreSQL jobs; CI for this new local increment is pending publication.
 - Lint: **not configured** (`package.json` has no lint script or ESLint dependency).
 - Production build: **not configured** (`package.json` has no build script/bundler). Vercel serves static files and serverless functions directly. Syntax/type checks are not a production build.
 - No live payment, production database, deployment, production smoke, real guest data, or authenticated hotel-user acceptance was used. Local browser checks used synthetic fixtures only.
 
-Earlier reported test counts were stale; use the evidence above for the current checkout. The test suite's two skips remain excluded from the pass total.
+The test suite's two production smoke skips remain excluded from the pass total. Do not reuse prior test counts as evidence for an unrun current tree.
 
 The prior published increment adds inventory balances and retry-safe stock movements. The latest published increment adds internal suppliers, purchase orders, a manager approval gate, draft cancellation, partial/final receiving and atomic stock movements. Inventory staff can create a draft and request approval; owner/manager approval is required before an order becomes submitted or can be received. Receipt retries bind the same actor and payload and update order lines, balances, movements and audit in one transaction. No supplier message or payment is sent. It passed the full test suite (589 total, 587 passed, 0 failed, 2 skipped), type checking, syntax checks, a fresh PostgreSQL 16 migration plus 28 database tests, and a synthetic owner-browser fixture at 390/834/1440 px. The latest published checkpoint's GitHub Actions run `47526265476` passed both regression and PostgreSQL jobs. It has not received authenticated hotel-user acceptance.
 
@@ -33,9 +33,11 @@ Concierge and transport enquiry dispatch now has a dedicated invitation-only sta
 
 Facility appointment requests can now be routed to a new invitation-only facilities role. Owners/managers assign only facility appointment enquiries to active facilities staff in the same property. Facilities staff can see and update only their assigned facility requests; the version-checked update is audited and does not reserve a schedule slot. The guest and staff screens distinguish a request from a confirmed appointment. The hotel still must check capacity and separately confirm the time; authenticated acceptance remains open.
 
+Housekeeping turnover now has a separate manager/owner inspection gate after the assigned cleaner completes a checkout task. The manager checklist requires linen, bathroom, surfaces, amenities and safety checks; a failed inspection returns the room to cleaning. A maintenance finding creates a property-scoped issue assigned to facilities, blocks room readiness, and after repair returns the room to cleaning and a new inspection. Database policies restrict inspection to owner/manager, issue visibility to assigned facilities staff and dispatchers, and prevent a direct room-status update from bypassing an active turnover gate. The UI exposes inspection and maintenance queues. Verified locally: **599 automated tests (597 passed, 0 failed, 2 production smoke skips), TypeScript typecheck, JavaScript syntax and diff checks, and all 33 PostgreSQL tests on a fresh PostgreSQL 16 database**. Hosted CI for this increment is pending publication; authenticated hotel acceptance and visual/accessibility review remain open.
+
 ## Preserve and publish safely
 
-At the start of the facilities increment the repository was clean at the base SHA above and tracked `origin/chatgpt/guest-experience-20261204`; facilities role, access, assignment migration, tests and screen-map updates are the current local changes. Preserve the existing branch work. Never reset, clean, stash, overwrite or force push. Review and stage intended files explicitly, retest, compare the remote tree with the tested commit and inspect CI before claiming verification.
+At the start of the housekeeping inspection increment the repository was clean at the base SHA above and tracked `origin/chatgpt/guest-experience-20261204`; inspection/maintenance UI, API, migration and tests are the current local changes. Preserve the existing branch work. Never reset, clean, stash, overwrite or force push. Review and stage intended files explicitly, retest, compare the remote tree with the tested commit and inspect CI before claiming verification.
 
 Exclude `.env*`, credentials, guest/payment data, `node_modules`, local logs, and the design archive. `node_modules/` is ignored. No repository-local `.env` or other obvious credential file was present at inspection. Secret scanning is a review aid, not proof that every secret is absent; inspect all staged files before commit. Fake keys and identities inside tests are fixtures, not credentials.
 
@@ -83,7 +85,7 @@ Still open: a complete durable guest account/profile lifecycle; policy-approved 
 
 ### Hotel departments and handoffs
 
-Staff operations are not a completed hotel-wide operational system. Existing workflows cover selected reservation approvals, front-desk requests and event enquiry assignment, restaurant paid orders/preparation and guest progress, receipt verification, manager assignment and housekeeping turnover, and arrival/departure handoffs. Verify role matrix and tenant scoping per department using real authenticated isolated accounts. Outstanding or partial areas include concierge dispatch, facilities appointment availability/fulfillment, event space/date capacity checks and confirmed fulfillment, front-desk exception handling, housekeeping inspection/maintenance escalation, physical dining order delivery exceptions, inventory stock counts and variance approval, finance posting and daily close, owner reporting/exports, staff administration, audit review and notification/shift handoffs. Supplier/order tracking exists but has no external supplier integration and has not had hotel-user acceptance. A separate staff/department design source was not verified; do not invent a screen inventory for it.
+Staff operations are not a completed hotel-wide operational system. Existing workflows cover selected reservation approvals, front-desk requests and event enquiry assignment, restaurant paid orders/preparation and guest progress, receipt verification, manager assignment and housekeeping inspection/maintenance turnover, and arrival/departure handoffs. Verify role matrix and tenant scoping per department using real authenticated isolated accounts. Outstanding or partial areas include concierge dispatch, facilities appointment availability/fulfillment, event space/date capacity checks and confirmed fulfillment, front-desk exception handling, physical dining order delivery exceptions, inventory stock counts and variance approval, finance posting and daily close, owner reporting/exports, staff administration, audit review and notification/shift handoffs. Supplier/order tracking exists but has no external supplier integration and has not had hotel-user acceptance. A separate staff/department design source was not verified; do not invent a screen inventory for it.
 
 ### Payment sandbox, refund and reconciliation
 

@@ -26,7 +26,7 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,39);
+ assert.equal(Object.keys(actions).length,42);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
@@ -67,6 +67,14 @@ test('Facility appointment assignment requires a valid assignee and record versi
  const action=validateAction('assign_facility_enquiry',{p_property:property,p_enquiry:enquiry,p_assignee:user,p_version:1});
  assert.equal(action.fn,'hotel_assign_facility_enquiry');
  assert.throws(()=>validateAction('assign_facility_enquiry',{p_property:property,p_enquiry:enquiry,p_assignee:user,p_version:-1}),/record version/);
+});
+test('Turnover inspections and maintenance transitions use fixed action contracts',()=>{
+ const task='55555555-5555-4555-8555-555555555555',issue='44444444-4444-4444-8444-444444444444';
+ const checklist={bathroom:true,linen:true,surfaces:true,amenities:true,safety:true};
+ assert.equal(validateAction('inspect_turnover',{p_property:property,p_task:task,p_outcome:'passed',p_checklist:checklist,p_notes:'',p_version:3}).fn,'hotel_inspect_turnover');
+ assert.throws(()=>validateAction('inspect_turnover',{p_property:property,p_task:task,p_outcome:'passed',p_checklist:{...checklist,admin:true},p_notes:'',p_version:3}));
+ assert.equal(validateAction('assign_maintenance_issue',{p_property:property,p_issue:issue,p_assignee:null,p_version:1}).fn,'hotel_assign_maintenance_issue');
+ assert.equal(validateAction('update_maintenance_issue',{p_property:property,p_issue:issue,p_status:'resolved',p_note:'Repair completed and room made safe',p_version:2}).fn,'hotel_update_maintenance_issue');
 });
 test('Arbitrary tables and database SQL are inaccessible',async()=>{
  const calls=[];const res=await run({method:'GET',query:{resource:'auth.users',property_id:property}},remote(calls));

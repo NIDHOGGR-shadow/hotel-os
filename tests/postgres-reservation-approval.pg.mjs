@@ -111,6 +111,51 @@ test('Facilities can receive and update only facility appointment requests witho
  assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
  assert.equal(await user(x.owner,"select public.hotel_invite_staff("+q(x.p)+",'facilities-fixture@example.invalid','facilities') is not null"),'t');
 });
+test('Turnover requires an independent inspection; maintenance work returns safely to cleaning and inspection',async()=>{
+ const x=await seed({rooms:2}),housekeeper=randomUUID(),facilities=randomUUID(),otherFacilities=randomUUID(),inactiveFacilities=randomUUID(),firstTask=randomUUID(),secondTask=randomUUID();
+ await run("insert into auth.users(id) values "+[housekeeper,facilities,otherFacilities,inactiveFacilities].map(q).map(id=>"("+id+")").join(',')+
+  "; insert into public.staff_memberships(property_id,user_id,role,active) values ("+q(x.p)+","+q(housekeeper)+",'housekeeping',true),("+q(x.p)+","+q(facilities)+",'facilities',true),("+q(x.p)+","+q(otherFacilities)+",'facilities',true),("+q(x.p)+","+q(inactiveFacilities)+",'facilities',false); insert into public.housekeeping_tasks(id,property_id,room_id,reservation_id) values ("+q(firstTask)+","+q(x.p)+","+q(x.r)+","+q(x.res)+")");
+ await user(x.owner,"select public.set_hotel_room_condition("+[x.p,x.r,'dirty'].map(q).join(',')+")");
+ await user(housekeeper,"select public.hotel_update_turnover("+[x.p,firstTask,'in_progress'].map(q).join(',')+")");
+ await user(housekeeper,"select public.hotel_update_turnover("+[x.p,firstTask,'completed'].map(q).join(',')+")");
+ assert.equal(await run("select condition from public.rooms where property_id="+q(x.p)+" and id="+q(x.r)),'cleaning');
+ assert.equal(await run("select inspection_status from public.housekeeping_tasks where property_id="+q(x.p)+" and id="+q(firstTask)),'pending');
+ await fail(user(x.owner,"select public.set_hotel_room_condition("+[x.p,x.r,'ready'].map(q).join(',')+")"),/approved cleaning inspection/);
+ const all={bathroom:true,linen:true,surfaces:true,amenities:true,safety:true};
+ const inspect=(task,result,checklist,notes,version,actor=x.manager)=>user(actor,"select public.hotel_inspect_turnover("+[x.p,task,result].map(q).join(',')+","+q(JSON.stringify(checklist))+"::jsonb,"+q(notes)+","+q(version)+")");
+ await fail(inspect(firstTask,'passed',{...all,safety:false},'',3,x.desk),/42501/);
+ assert.ok(await inspect(firstTask,'passed',all,'',3));
+ assert.equal(await run("select condition from public.rooms where property_id="+q(x.p)+" and id="+q(x.r)),'ready');
+ assert.equal(await run("select inspection_status from public.housekeeping_tasks where property_id="+q(x.p)+" and id="+q(firstTask)),'passed');
+
+ const secondReservation=await user(x.owner,"select public.create_room_reservation("+[x.p,x.g,x.t].map(q).join(',')+",current_date+10,current_date+12,"+q(randomUUID())+")");
+ const secondRoom=await run("select room_id from public.reservations where property_id="+q(x.p)+" and id="+q(secondReservation));
+ await run("insert into public.housekeeping_tasks(id,property_id,room_id,reservation_id) values ("+[secondTask,x.p,secondRoom,secondReservation].map(q).join(',')+")");
+ await user(x.owner,"select public.set_hotel_room_condition("+[x.p,secondRoom,'dirty'].map(q).join(',')+")");
+ await user(housekeeper,"select public.hotel_update_turnover("+[x.p,secondTask,'in_progress'].map(q).join(',')+")");
+ await user(housekeeper,"select public.hotel_update_turnover("+[x.p,secondTask,'completed'].map(q).join(',')+")");
+ const issueChecklist={...all,bathroom:false};
+ await inspect(secondTask,'maintenance',issueChecklist,'Broken shower fitting requires repair',3);
+ const issue=await run("select id from public.room_maintenance_issues where property_id="+q(x.p)+" and task_id="+q(secondTask));
+ assert.equal(await run("select condition from public.rooms where property_id="+q(x.p)+" and id="+q(secondRoom)),'maintenance');
+ await fail(user(x.owner,"select public.set_hotel_room_condition("+[x.p,secondRoom,'ready'].map(q).join(',')+")"),/approved cleaning inspection/);
+ const assignment=async(actor,assignee,version)=>user(actor,"select public.hotel_assign_maintenance_issue("+[x.p,issue,assignee,version].map(q).join(',')+")");
+ await fail(assignment(x.manager,inactiveFacilities,1),/Facilities staff member unavailable/);
+ assert.equal(await assignment(x.manager,facilities,1),issue);
+ assert.equal(await user(facilities,"select count(*) from public.room_maintenance_issues where property_id="+q(x.p)),'1');
+ assert.equal(await user(otherFacilities,"select count(*) from public.room_maintenance_issues where property_id="+q(x.p)),'0');
+ const update=(actor,status,note,version)=>user(actor,"select public.hotel_update_maintenance_issue("+[x.p,issue,status,note,version].map(q).join(',')+")");
+ await fail(update(otherFacilities,'in_progress','',2),/42501/);
+ assert.equal(await update(facilities,'in_progress','Repair started',2),issue);
+ assert.equal(await update(facilities,'resolved','Shower fitting replaced and tested',3),issue);
+ assert.equal(await run("select condition from public.rooms where property_id="+q(x.p)+" and id="+q(secondRoom)),'dirty');
+ await user(housekeeper,"select public.hotel_update_turnover("+[x.p,secondTask,'in_progress'].map(q).join(',')+")");
+ await user(housekeeper,"select public.hotel_update_turnover("+[x.p,secondTask,'completed'].map(q).join(',')+")");
+ await inspect(secondTask,'passed',all,'',7);
+ assert.equal(await run("select condition from public.rooms where property_id="+q(x.p)+" and id="+q(secondRoom)),'ready');
+ assert.equal(await run("select status from public.room_maintenance_issues where property_id="+q(x.p)+" and id="+q(issue)),'resolved');
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action in ('housekeeping.room_inspected','housekeeping.maintenance_escalated','maintenance.issue_updated')"),'6');
+});
 test('R02 request is durable, idempotent and cannot cancel or send a refund',async()=>{
  const x=await seed(),id=randomUUID();assert.equal(await request(x,{id}),id);assert.equal(await request(x,{id}),id);
  await fail(request(x,{id,reason:'Different guest instructions'}),/23505/);

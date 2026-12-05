@@ -479,8 +479,45 @@ async function loadStayHandoffs(rootId,reload){
  }catch(error){if(current())status.textContent=error.message||'Requests are temporarily unavailable.';}
 }
 const housekeepingDispatchLoads=new WeakMap();
+function maintenanceIssueCard(issue,facilitiesStaff=[],reload=loadHousekeepingDispatch){
+ const card=node('article',undefined,'admin-record'),roomLabel='Room '+String(issue.room_id).slice(-6);
+ card.append(node('h3',roomLabel+' · '+(issue.status==='open'?'Awaiting facilities':'Facilities in progress')));
+ card.append(node('p',issue.details,'enquiry-detail'));
+ if(issue.assigned_to)card.append(node('p','Assigned facilities staff · '+String(issue.assigned_to).slice(-6),'helper'));
+ if(['owner','manager'].includes(currentRole)){
+  const form=node('form',undefined,'enquiry-update'),label=node('label','Assign to facilities'),select=document.createElement('select');
+  const unassigned=node('option','Unassigned');unassigned.value='';select.append(unassigned);
+  for(const member of facilitiesStaff){const option=node('option','Facilities staff · '+String(member.user_id).slice(-6));option.value=member.user_id;select.append(option);}
+  select.value=issue.assigned_to||'';label.append(select);const save=node('button','Save assignment','button outline');save.type='submit';save.disabled=!facilitiesStaff.length;
+  const message=node('p',facilitiesStaff.length?'':'No active facilities staff are available. The room remains out of service.','form-message');message.setAttribute('role','status');message.setAttribute('aria-live','polite');form.append(label,save);card.append(form,message);
+  form.addEventListener('submit',async event=>{event.preventDefault();save.disabled=true;try{await operations('assign_maintenance_issue',{p_property:config.propertyId,p_issue:issue.id,p_assignee:select.value||null,p_version:issue.version});message.textContent='Maintenance assignment saved.';await reload();}catch(error){message.textContent=(error.message||'Could not assign maintenance.')+' Refresh the queue and try again.';}finally{save.disabled=!facilitiesStaff.length;}});
+ }
+ if(issue.status!=='resolved'&&(['owner','manager'].includes(currentRole)||currentRole==='facilities'&&issue.assigned_to===identity?.id)){
+  const form=node('form',undefined,'enquiry-update'),noteLabel=node('label','Work note'),note=document.createElement('textarea');note.maxLength=1000;note.rows=2;note.required=true;
+  const next=issue.status==='open'?'in_progress':'resolved';if(next==='resolved'){note.minLength=10;note.placeholder='Describe the completed repair (10–1000 characters)';}else note.placeholder='Work started';
+  noteLabel.append(note);const button=node('button',next==='in_progress'?'Start repair':'Mark repair complete','button outline');button.type='submit';
+  const message=node('p','','form-message');message.setAttribute('role','status');message.setAttribute('aria-live','polite');form.append(noteLabel,button);card.append(form,message);
+  form.addEventListener('submit',async event=>{event.preventDefault();if(!formValid(form))return;button.disabled=true;try{await operations('update_maintenance_issue',{p_property:config.propertyId,p_issue:issue.id,p_status:next,p_note:note.value.trim(),p_version:issue.version});message.textContent=next==='resolved'?'Repair logged. The room returned to housekeeping and is still unavailable.' :'Repair marked in progress.';await reload();}catch(error){message.textContent=(error.message||'Could not update this repair.')+' Refresh the queue and try again.';}finally{button.disabled=false;}});
+ }
+ return card;
+}
+function inspectionCard(task,roomName,reload){
+ const card=node('article',undefined,'admin-record'),heading=node('h4','Inspect room '+roomName);card.append(heading);
+ const form=node('form',undefined,'catalog-form'),legend=node('p','Check each item against the room. All five must pass before the room can return to service.','helper');form.append(legend);
+ const checks={bathroom:'Bathroom cleaned',linen:'Linen changed',surfaces:'Surfaces clean',amenities:'Amenities restocked',safety:'Safety check'};
+ const inputs={};for(const [key,labelText] of Object.entries(checks)){const input=document.createElement('input');input.type='checkbox';input.setAttribute('aria-label',labelText);inputs[key]=input;const label=node('label',labelText);label.append(input);form.append(label);}
+ const outcome=document.createElement('select');outcome.setAttribute('aria-label','Room inspection decision');for(const [v,labelText] of [['passed','Approve room ready'],['reclean','Send for re-clean'],['maintenance','Escalate maintenance']]){const option=node('option',labelText);option.value=v;outcome.append(option);}const outcomeLabel=node('label','Decision');outcomeLabel.append(outcome);
+ const notes=document.createElement('textarea');notes.maxLength=1000;notes.rows=2;notes.placeholder='Required for re-clean or maintenance (10–1000 characters)';const noteLabel=node('label','Inspection note');noteLabel.append(notes);
+ const button=node('button','Record inspection','button');button.type='submit';const message=node('p','','form-message');message.setAttribute('role','status');message.setAttribute('aria-live','polite');form.append(outcomeLabel,noteLabel,button,message);card.append(form);
+ outcome.addEventListener('change',()=>{notes.required=outcome.value!=='passed';notes.minLength=outcome.value==='passed'?0:10;});
+ form.addEventListener('submit',async event=>{event.preventDefault();if(!formValid(form))return;const checklist=Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.checked]));const failures=Object.values(checklist).some(value=>!value);
+  if((outcome.value==='passed'&&failures)||(outcome.value!=='passed'&&!failures)){message.textContent='Match the decision to the checklist: pass all items, or mark at least one issue for re-clean or maintenance.';return;}
+  button.disabled=true;message.textContent='Recording inspection…';try{await operations('inspect_turnover',{p_property:config.propertyId,p_task:task.id,p_outcome:outcome.value,p_checklist:checklist,p_notes:notes.value.trim(),p_version:task.version});message.textContent=outcome.value==='passed'?'Inspection passed. Room is ready.':outcome.value==='maintenance'?'Maintenance escalated. Room remains out of service.':'Re-clean requested. Room remains unavailable.';await reload();}catch(error){message.textContent=(error.message||'Could not record inspection.')+' Refresh the room task and try again.';}finally{button.disabled=false;}
+ });
+ return card;
+}
 async function loadHousekeepingDispatch(){
- const section=maybeEl('housekeepingDispatch'),root=maybeEl('housekeepingDispatchList'),status=maybeEl('housekeepingDispatchStatus');
+ const section=maybeEl('housekeepingDispatch'),root=maybeEl('housekeepingDispatchList'),status=maybeEl('housekeepingDispatchStatus'),inspectionRoot=maybeEl('housekeepingInspectionList'),maintenanceRoot=maybeEl('roomMaintenanceQueue');
  if(!section||!root||!status)return;
  section.hidden=!['owner','manager'].includes(currentRole);root.replaceChildren();
  if(section.hidden)return;
@@ -488,14 +525,17 @@ async function loadHousekeepingDispatch(){
  const current=()=>session&&currentRole===role&&identity?.id===person&&config?.propertyId===property&&housekeepingDispatchLoads.get(root)===marker;
  status.textContent='Loading pending room turnover…';
  try{
-  const [taskData,staffData,roomData]=await Promise.all([
-   operations('housekeeping_tasks',undefined,{lane:'turnover'}),operations('staff_memberships'),operations('rooms')
+  const [taskData,inspectionData,staffData,roomData,maintenanceData]=await Promise.all([
+   operations('housekeeping_tasks',undefined,{lane:'turnover'}),operations('housekeeping_tasks',undefined,{lane:'inspection'}),operations('staff_memberships'),operations('rooms'),operations('room_maintenance_issues')
   ]);
   if(!current())return;
   const staff=(Array.isArray(staffData.data)?staffData.data:[]).filter(row=>row.active&&row.role==='housekeeping');
+  const facilitiesStaff=(Array.isArray(staffData.data)?staffData.data:[]).filter(row=>row.active&&row.role==='facilities');
   const rooms=new Map((Array.isArray(roomData.data)?roomData.data:[]).map(row=>[row.id,row.room_number]));
   const tasks=(Array.isArray(taskData.data)?taskData.data:[]).filter(row=>row.reservation_id&&row.status!=='completed'&&row.status!=='cancelled');
-  if(!tasks.length){status.textContent='No active checkout turnover tasks.';return;}
+  const inspections=Array.isArray(inspectionData.data)?inspectionData.data:[];
+  const issues=(Array.isArray(maintenanceData.data)?maintenanceData.data:[]).filter(row=>row.status!=='resolved');
+  if(!tasks.length)status.textContent='No active checkout turnover tasks.';
   for(const task of tasks){
    const room=rooms.get(task.room_id)||String(task.room_id).slice(0,8),card=node('article',undefined,'admin-record'),info=node('div');
    info.append(node('h3','Room '+room),node('p',task.status==='pending'?'Pending cleaning':'Cleaning in progress','helper'));
@@ -523,13 +563,15 @@ async function loadHousekeepingDispatch(){
    }
    root.append(card);
   }
-  status.textContent=tasks.length+' active checkout turnover task'+(tasks.length===1?'':'s')+'.'+(staff.length?'':' No active housekeeping team members are available.');
+  if(inspectionRoot){inspectionRoot.replaceChildren();for(const task of inspections){const card=inspectionCard(task,rooms.get(task.room_id)||String(task.room_id).slice(-6),loadHousekeepingDispatch);inspectionRoot.append(card);}if(!inspections.length)inspectionRoot.append(node('p','No completed cleaning awaits inspection.','helper'));}
+  if(maintenanceRoot){maintenanceRoot.replaceChildren();for(const issue of issues)maintenanceRoot.append(maintenanceIssueCard(issue,facilitiesStaff,loadHousekeepingDispatch));if(!issues.length)maintenanceRoot.append(node('p','No unresolved room maintenance issues.','helper'));}
+  if(tasks.length)status.textContent=tasks.length+' active checkout turnover task'+(tasks.length===1?'':'s')+'.'+(staff.length?'':' No active housekeeping team members are available.');
  }catch(error){if(current())status.textContent=error.message||'Housekeeping tasks are temporarily unavailable.';}
 }
 const STAFF_VIEWS={
   front_desk:{resource:'reservations',title:'Reservations',description:'View the reservation records assigned to HOTEL front desk.'},
   concierge:{resource:'guest_enquiries',title:'Concierge requests',description:'Follow up on concierge and transport enquiries. Requests remain unconfirmed until the guest receives a separate confirmation.'},
-  facilities:{resource:'guest_enquiries',title:'Facility appointments',description:'Review facility appointment requests and confirm a time only after checking the hotel schedule.'},
+  facilities:{resource:'room_maintenance_issues',title:'Facilities maintenance',description:'Work assigned room maintenance issues. A repaired room returns to housekeeping and stays unavailable until cleaning and inspection pass.'},
   restaurant:{resource:'restaurant_orders',title:'Restaurant orders',description:'Review restaurant orders authorized for your role.'},
   inventory:{resource:'stock_balances',title:'Inventory items',description:'Review stock balances and record authorized stock movements for this property.'},
   housekeeping:{resource:'housekeeping_tasks',title:'Room turnover',description:'Start cleaning after checkout, then mark the room ready.'},
@@ -799,14 +841,14 @@ async function loadStaffWorkspace(){
     const housekeeping=currentRole==='housekeeping';
     const account=identity?.id,role=currentRole;
     const [data,roomData]=await Promise.all([
-      ['concierge','facilities'].includes(role)?Promise.resolve({data:[]}):operations(view.resource,undefined,housekeeping?{lane:'turnover'}:{}),
+      role==='concierge'?Promise.resolve({data:[]}):operations(view.resource,undefined,housekeeping?{lane:'turnover'}:{}),
       housekeeping?operations('rooms').catch(()=>({data:[]})):Promise.resolve({data:[]})
     ]);
     if(!session||identity?.id!==account||currentRole!==role)return;
     const roomNumbers=new Map((roomData.data||[]).map(room=>[room.id,room.room_number]));
     const rows=Array.isArray(data.data)?data.data:[];
     rows.slice(0,100).forEach((record,i)=>{
-      const card=currentRole==='inventory'?inventoryStaffItem(record):housekeeping&&record.reservation_id?housekeepingItem(record,roomNumbers):simpleStaffItem(record,i);
+      const card=currentRole==='inventory'?inventoryStaffItem(record):currentRole==='facilities'?maintenanceIssueCard(record,[],loadStaffWorkspace):housekeeping&&record.reservation_id?housekeepingItem(record,roomNumbers):simpleStaffItem(record,i);
       if(currentRole==='front_desk'&&record.status==='confirmed'&&window.HotelReservationApprovals){
         card.append(window.HotelReservationApprovals.requestForm(record,approvalContext(loadStaffWorkspace)));
       }
