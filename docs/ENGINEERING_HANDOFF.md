@@ -10,18 +10,18 @@
 
 A full local run from Node 22.23.1 in the feature checkout completed:
 
-- `npm test`: **584 total; 582 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled.
+- `npm test`: **589 total; 587 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled.
 - `npm run typecheck`: **passed** (`tsc --noEmit`).
 - `node --check` across JavaScript under `api/` and `server/`: **passed**.
 - `git diff --check`: **passed**.
-- Disposable PostgreSQL 16 integration/concurrency tests: **27 passed, 0 failed** across payment/checkout concurrency and reservation approval suites. The complete migration chain was applied to a fresh temporary container; tests included stock movement idempotency, authorization, payload binding and concurrency. The branch workflow `.github/workflows/isolated-regression.yml` can provide independent hosted evidence after publishing.
+- Disposable PostgreSQL 16 integration/concurrency tests: **28 passed, 0 failed** across payment/checkout concurrency and reservation approval suites. The complete migration chain was applied to a fresh temporary container; tests included stock movement and purchase receipt idempotency, authorization, approval gating, payload binding and concurrency. The branch workflow `.github/workflows/isolated-regression.yml` provides hosted evidence for the latest published increment.
 - Lint: **not configured** (`package.json` has no lint script or ESLint dependency).
 - Production build: **not configured** (`package.json` has no build script/bundler). Vercel serves static files and serverless functions directly. Syntax/type checks are not a production build.
-- No live payment, production database, deployment, production smoke, real guest data, or browser/device acceptance was used for these checks.
+- No live payment, production database, deployment, production smoke, real guest data, or authenticated hotel-user acceptance was used. Local browser checks used synthetic fixtures only.
 
 Earlier reported test counts were stale; use the evidence above for the current checkout. The test suite's two skips remain excluded from the pass total.
 
-The prior published increment adds inventory balances and retry-safe stock movements. The current local increment adds internal suppliers, purchase orders, a manager approval gate, draft cancellation, partial/final receiving and atomic stock movements. Inventory staff can create a draft and request approval; owner/manager approval is required before an order becomes submitted or can be received. Receipt retries bind the same actor and payload and update order lines, balances, movements and audit in one transaction. No supplier message or payment is sent. This increment passed the full test suite (588 total, 586 passed, 0 failed, 2 skipped), type checking, JavaScript syntax checks, and a fresh PostgreSQL 16 migration plus 28 database tests. It has not received authenticated hotel-user acceptance.
+The prior published increment adds inventory balances and retry-safe stock movements. The latest increment adds internal suppliers, purchase orders, a manager approval gate, draft cancellation, partial/final receiving and atomic stock movements. Inventory staff can create a draft and request approval; owner/manager approval is required before an order becomes submitted or can be received. Receipt retries bind the same actor and payload and update order lines, balances, movements and audit in one transaction. No supplier message or payment is sent. It passed the full test suite (589 total, 587 passed, 0 failed, 2 skipped), type checking, syntax checks, a fresh PostgreSQL 16 migration plus 28 database tests, and a synthetic owner-browser fixture at 390/834/1440 px. Hosted GitHub Actions run 47525040607 passed both regression and PostgreSQL jobs. It has not received authenticated hotel-user acceptance.
 
 ## Preserve and publish safely
 
@@ -67,9 +67,9 @@ Use the coverage CSV for each screen's finer status; do not mark design presence
 
 ### Guest identity, account, privacy, recovery and folio
 
-Implemented locally in the current tree, with unit/API/SQL coverage varying by flow: guest enquiry and service intake, reference/token-gated status tracking, feedback/follow-up intake, a verified stay lookup/access code with read-only cross-device access, reservation-change requests that enter staff approval, scoped folio reads, receipts/payment status, and selected error/retry/recovery behavior. These additions still need the isolated PostgreSQL workflow, authenticated end-to-end/browser review, and staging integration. Confirm identity proofing, code expiry/replay/rate limits, revocation, privacy/retention/deletion/export policy and account lifecycle against approved hotel policy. The 15-minute access code is read-only and is not an authenticated guest account or permission to mutate a stay.
+Implemented locally in the current tree, with unit/API/SQL coverage varying by flow: guest enquiry and service intake, reference/token-gated status tracking, feedback/follow-up intake, verified My Stay lookup and 15-minute read-only cross-device access, guest cancellation/rescheduling requests that wait for hotel approval, scoped folio reads, receipts/payment status, and selected error/retry/recovery behavior. The My Stay request flow was checked in a synthetic browser fixture; the visible pending status retains the original booking dates. Reservation approval and replacement availability have isolated PostgreSQL concurrency tests. Still needed: authenticated hotel-user acceptance, isolated payment-provider acceptance and visual/accessibility review across all mapped screens. Confirm identity proofing, code expiry/replay/rate limits, revocation, privacy/retention/deletion/export policy and account lifecycle against approved hotel policy. The 15-minute access code is read-only and is not an authenticated guest account or permission to mutate a stay.
 
-Still open: a complete durable guest account/profile lifecycle; policy-approved consent and privacy controls; guest-originated cancellation/reschedule UI and safe replacement review/acceptance; integrated folio with all room/dining/service charges and payments; folio checkout, tax/adjustment rules, statements and correction workflows; notification delivery and recovery. Do not let guests bypass staff approval.
+Still open: a complete durable guest account/profile lifecycle; policy-approved consent and privacy controls; richer guest recovery and notifications; guest-visible pricing/consent handling for replacement stays whose price changes; integrated folio with all room/dining/service charges and payments; folio checkout, tax/adjustment rules, statements and correction workflows. Do not let guests bypass staff approval. The route map distinguishes these gaps from the already implemented, staff-approved request flow.
 
 ### Hotel departments and handoffs
 

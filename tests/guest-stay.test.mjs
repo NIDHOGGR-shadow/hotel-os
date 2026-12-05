@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleGuestStay } from '../server/guest-stay.js';
 import { checkoutReference } from '../server/checkout-attempt.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname,resolve } from 'node:path';
+
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 
 const property='22222222-2222-4222-8222-222222222222';
 const attempt='33333333-3333-4333-8333-333333333333';
@@ -77,6 +82,12 @@ test('guest change submits only to the pending approval RPC and status excludes 
  const status=await lookup({changeRows:[{kind:'reschedule',status:'pending',decision_note:'Private staff note'}]});
  assert.deepEqual(status.result.changeStatus,{kind:'reschedule',status:'pending'});
  assert.equal(status.calls[2].url.searchParams.get('requested_by'),'is.null');
+});
+test('My Stay keeps approval status and original-stay reassurance visible outside the hidden request form',()=>{
+ const ui=readFileSync(resolve(root,'guest-stay.js'),'utf8');
+ assert.match(ui,/changeStatus=document\.getElementById\('stay-change-status'\)/);
+ assert.match(ui,/form\.hidden=!attempt\|\|stay\.status!=='confirmed'\|\|\['pending','executing','review_required'\]\.includes\(change\?\.status\)/);
+ assert.match(ui,/changeStatus\.textContent\+=' The original stay remains unchanged while the hotel reviews the request\.'/);
 });
 
 test('guest folio is bounded, property-scoped, and returns only posted entry fields',async()=>{

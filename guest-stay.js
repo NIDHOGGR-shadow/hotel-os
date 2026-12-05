@@ -163,7 +163,11 @@
    else handoffStatus.textContent='';
    const change=stay.changeStatus;
    changeStatus.hidden=!change||!Object.hasOwn(changeLabels,change.status);
-   if(!changeStatus.hidden)changeStatus.textContent=(change.kind==='cancel'?'Cancellation: ':'Date change: ')+changeLabels[change.status];
+   if(!changeStatus.hidden){
+    changeStatus.textContent=(change.kind==='cancel'?'Cancellation: ':'Date change: ')+changeLabels[change.status];
+    if(['pending','executing','review_required'].includes(change.status))
+     changeStatus.textContent+=' The original stay remains unchanged while the hotel reviews the request.';
+   }
    form.hidden=!attempt||stay.status!=='confirmed'||['pending','executing','review_required'].includes(change?.status);
    showDates();
   }catch{
