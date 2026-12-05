@@ -67,9 +67,10 @@ test('Guest booking page exposes the payment state before requesting contact det
  assert.match(html,/id="guestContactFields" hidden/);
  assert.match(html,/id="checkoutAlternative"/);
  assert.match(html,/id="payButton" type="submit" disabled/);
- assert.match(js,/fetch\('\/api\/paystack-checkout',\{method:'GET'/);
- assert.match(js,/guestFields\.hidden=!checkoutReady/);
- assert.match(js,/payButton\.disabled=!checkoutReady/);
+ assert.match(js,/\['paystack','\/api\/paystack-checkout'\]/);
+ assert.match(js,/\['stripe','\/api\/stripe\?action=checkout'\]/);
+ assert.match(js,/guestFields\.hidden=!Object\.values\(providerReady\)\.some\(Boolean\)/);
+ assert.match(js,/payButton\.disabled=!checkoutReady\|\|checkoutInFlight/);
  assert.match(js,/form\.elements\.namedItem\('checkIn'\)/);
  assert.doesNotMatch(js,/localStorage\.setItem/);
  execFileSync(process.execPath,['--check',new URL('../booking.js',import.meta.url).pathname]);

@@ -7,7 +7,7 @@ Hotel OS is an in-progress multi-property hospitality platform: guest web journe
 - Repository: https://github.com/NIDHOGGR-shadow/hotel-os
 - Development branch: `chatgpt/guest-experience-20261204`
 - Current known base before this handoff: `e17afd0b126ff1d673cce673b9dfc329d1d029b4`
-- The local checkout at handoff preparation contained uncommitted guest journey, reservation recovery, service, folio, operations, payment recovery and database migration work. Review `git status` and preserve it before continuing.
+- The published feature branch currently ends at `dda7013f68bac3b926989bf40306d467b5a2c408`; this local increment adds Stripe room checkout. Review `git status` and preserve all uncommitted files before continuing.
 - Feature branch must not be merged to `main` or deployed as part of ordinary development. Do not use the production host `hotel-os-livid.vercel.app`, production database or live payment credentials for tests.
 - Full engineering status, evidence, architecture decisions and acceptance gaps: [docs/ENGINEERING_HANDOFF.md](docs/ENGINEERING_HANDOFF.md).
 - Complete 260-screen inventory and screen-to-route implementation/verification map: [docs/DESIGN_SCREEN_ROUTE_MAP.csv](docs/DESIGN_SCREEN_ROUTE_MAP.csv). The source designs and portable HTML boards are in the separate local archive `Hotel-OS-Design-Handoff-260-Screens.zip`, not this repository. Archive manifest includes source links and per-asset checksums.
@@ -32,7 +32,7 @@ There is no configured ESLint/linter or application build script in `package.jso
 - API adapters: `api/`; domain handlers: `server/`; TypeScript core: `server/api-core.ts`.
 - Database schema and permission boundaries: `supabase/migrations/`. Apply migrations only to a confirmed disposable or explicitly authorized staging database.
 - Static routes/rewrites: `vercel.json`.
-- Environment variable names and setup: `.env.example`, `docs/SERVER_SETUP.md`, `docs/PAYSTACK_SETUP.md`. Never commit `.env*` files or disclose secret values. Keep `SUPABASE_SERVICE_ROLE_KEY`, Paystack secrets and webhook secret server-side. Use distinct isolated preview/staging database and Paystack sandbox credentials. A configured preview label alone does not establish database isolation.
+- Environment variable names and setup: `.env.example`, `docs/SERVER_SETUP.md`, `docs/PAYSTACK_SETUP.md`. Never commit `.env*` files or disclose secret values. Keep `SUPABASE_SERVICE_ROLE_KEY`, Paystack secrets and webhook secret server-side. Use distinct isolated preview/staging database and provider test credentials. A configured preview label alone does not establish database isolation. See [Stripe setup](docs/STRIPE_SETUP.md); Stripe remains disabled by default and is not activated by these code changes.
 - Do not enter real guest data or payment details into local/demo fixtures.
 
 ## Product and safety invariants

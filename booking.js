@@ -11,13 +11,15 @@ const payButton=document.getElementById('payButton');
 const guestFields=document.getElementById('guestContactFields');
 const readinessStatus=document.getElementById('checkoutReadinessStatus');
 const alternative=document.getElementById('checkoutAlternative');
+const providerAvailability=document.getElementById('providerAvailability');
+const providerInputs=[...document.querySelectorAll('input[name="paymentProvider"]')];
 const checkInInput=form.elements.namedItem('checkIn');
 const checkOutInput=form.elements.namedItem('checkOut');
 const guestsInput=form.elements.namedItem('guests');
 const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(n/100);
 let selected=null;
 let selectedQuery=null;
-let checkoutReady=false;
+const providerReady={paystack:false,stripe:false};
 let readinessChecked=false;
 let requestNumber=0;
 let checkoutInFlight=false;
@@ -31,9 +33,9 @@ function checkoutAttemptId(){
  try{sessionStorage.setItem(attemptStorageKey,activeAttemptId);}catch{}
  return activeAttemptId;
 }
-function showCheckoutRecovery(reference){
+function showCheckoutRecovery(reference,provider='paystack'){
  if(!/^hotel-[a-f0-9-]{36}$/.test(reference||''))return;
- const link=document.createElement('a');link.href='/payment-callback.html?reference='+encodeURIComponent(reference);link.textContent='Check previous payment';
+ const link=document.createElement('a');link.href='/payment-callback.html?reference='+encodeURIComponent(reference)+'&provider='+encodeURIComponent(provider);link.textContent='Check previous payment';
  const message=document.createElement('p');message.textContent='Only start a separate booking after checking the previous payment. This does not cancel an earlier reservation or payment.';
  const button=document.createElement('button');button.type='button';button.className='button';button.textContent='Start a separate booking';
  button.addEventListener('click',()=>{if(checkoutInFlight)return;activeAttemptId=null;try{sessionStorage.removeItem(attemptStorageKey);}catch{}note(payStatus,'Separate booking selected. Review the stay and submit checkout again.');});
@@ -46,6 +48,11 @@ function note(target,message,error=false){
  div.className='note'+(error?' error':'');
  div.textContent=message;
  target.appendChild(div);
+}
+
+function trustedStripeCheckoutUrl(value){
+ try{const url=new URL(value);return url.origin==='https://checkout.stripe.com'&&!url.username&&!url.password&&
+  /^\/c\/pay\/[A-Za-z0-9_-]+$/.test(url.pathname)&&url.search.length<2048&&url.hash.length<4096;}catch{return false;}
 }
 
 function dateNumber(value){
@@ -68,35 +75,32 @@ function currentSelection(){
 function applyCheckoutState(){
  // Server-readiness is informational. The POST endpoint independently enforces
  // the same conditions; changing a browser button can never bypass them.
- guestFields.hidden=!checkoutReady;
- alternative.hidden=checkoutReady;
+ const provider=providerInputs.find(input=>input.checked)?.value||'paystack';
+ const checkoutReady=providerReady[provider]===true;
+ guestFields.hidden=!Object.values(providerReady).some(Boolean);
+ alternative.hidden=Object.values(providerReady).some(Boolean);
+ for(const input of providerInputs)input.disabled=checkoutInFlight||!providerReady[input.value];
  payButton.disabled=!checkoutReady||checkoutInFlight;
- payButton.textContent=checkoutReady?'Continue to Paystack →':'Online payment unavailable';
+ payButton.textContent=checkoutReady?'Continue to '+(provider==='stripe'?'Stripe':'Paystack')+' →':'Selected payment unavailable';
  if(selected){
   note(readinessStatus,checkoutReady?
-   'Pay securely with Paystack.':
-   readinessChecked?
-    'Online checkout is temporarily unavailable. Please try again later.':
-    'Checking whether secure checkout is available…',!checkoutReady&&readinessChecked);
+   (provider==='stripe'?'Pay by international card through Stripe. The hotel price is charged in NGN.':'Pay through Paystack in NGN.'):
+   readinessChecked?'This payment method is currently unavailable. Choose another enabled method.':'Checking secure checkout availability…',!checkoutReady&&readinessChecked);
  }
 }
 
 async function fetchCheckoutReadiness(){
- checkoutReady=false;
+ providerReady.paystack=false;providerReady.stripe=false;
  readinessChecked=false;
  applyCheckoutState();
- try{
-  const response=await fetch('/api/paystack-checkout',{method:'GET',cache:'no-store'});
-  if(!response.ok)throw new Error('Checkout readiness unavailable');
-  const data=await response.json();
-  checkoutReady=data?.checkoutAvailable===true;
- }catch{
-  checkoutReady=false;
- }finally{
-  readinessChecked=true;
-  applyCheckoutState();
- }
+ const methods=[['paystack','/api/paystack-checkout'],['stripe','/api/stripe?action=checkout']];
+ await Promise.all(methods.map(async([provider,url])=>{try{const response=await fetch(url,{method:'GET',cache:'no-store'});if(!response.ok)throw Error('unavailable');const data=await response.json();providerReady[provider]=data?.checkoutAvailable===true;}catch{providerReady[provider]=false;}}));
+ if(!providerReady.paystack&&providerReady.stripe)providerInputs.find(input=>input.value==='stripe').checked=true;
+ for(const input of providerInputs){const label=input.closest('label');if(label)label.dataset.unavailable=String(!providerReady[input.value]);}
+ providerAvailability.textContent=providerReady.paystack&&providerReady.stripe?'Paystack is available for Nigerian payments; Stripe is available for international card payments.':providerReady.stripe?'International card checkout is available through Stripe.':providerReady.paystack?'Paystack checkout is available for Nigerian payments.':'No online payment method is currently enabled.';
+ readinessChecked=true;applyCheckoutState();
 }
+providerInputs.forEach(input=>input.addEventListener('change',applyCheckoutState));
 fetchCheckoutReadiness();
 
 // Room quotes belong to the exact dates and guest count that produced them.
@@ -176,7 +180,8 @@ form.addEventListener('submit',async(event)=>{
 payForm.addEventListener('submit',async(event)=>{
  event.preventDefault();
  if(checkoutInFlight)return;
- if(!checkoutReady){note(payStatus,'Online payment is not enabled for this property. No charge has been made.',true);return}
+ const provider=providerInputs.find(input=>input.checked)?.value||'paystack';
+ if(!providerReady[provider]){note(payStatus,'That online payment method is not enabled for this property. No charge has been made.',true);return}
  if(!selected||!selectedQuery||!payForm.reportValidity())return;
  const current=currentSelection();
  if(!current||current.checkIn!==selectedQuery.checkIn||current.checkOut!==selectedQuery.checkOut||current.guests!==selectedQuery.guests){
@@ -191,7 +196,7 @@ payForm.addEventListener('submit',async(event)=>{
  payButton.disabled=true;
  payForm.setAttribute('aria-busy','true');
  note(payStatus,'Preparing secure checkout…');
- let recoveryReference=null;
+ let recoveryReference=null,recoveryProvider=provider;
  try{
   const payload={
    checkIn:selectedQuery.checkIn,checkOut:selectedQuery.checkOut,guests:selectedQuery.guests,
@@ -203,13 +208,15 @@ payForm.addEventListener('submit',async(event)=>{
   };
   const attribution=window.HotelMarketing?.getAttribution?.();
   if(attribution)payload.attribution=attribution;
-  const response=await fetch('/api/paystack-checkout',{
+  const checkoutPath=provider==='stripe'?'/api/stripe?action=checkout':'/api/paystack-checkout';
+  const response=await fetch(checkoutPath,{
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify(payload),signal:AbortSignal.timeout(55000)
   });
   const data=await response.json();
-  if(!response.ok){if(data?.recoveryRequired===true)recoveryReference=data.reference;throw Error(data.error||'Secure checkout is unavailable.');}
-  if(!/^https:\/\/checkout\.paystack\.com\/[A-Za-z0-9]+\/?$/.test(data.authorizationUrl||''))
+  if(!response.ok){if(data?.recoveryRequired===true){recoveryReference=data.reference;if(['paystack','stripe'].includes(data.provider))recoveryProvider=data.provider;}throw Error(data.error||'Secure checkout is unavailable.');}
+  const trustedUrl=provider==='stripe'?trustedStripeCheckoutUrl(data.authorizationUrl):/^https:\/\/checkout\.paystack\.com\/[A-Za-z0-9]+\/?$/.test(data.authorizationUrl||'');
+  if(!trustedUrl||data.provider&&data.provider!==provider)
    throw Error('Unexpected payment provider response.');
   location.assign(data.authorizationUrl);
  }catch(error){
@@ -220,8 +227,8 @@ payForm.addEventListener('submit',async(event)=>{
    ?'Checkout could not be confirmed. Retry this same checkout to check whether a payment attempt already exists.'
    :error.message||'We could not confirm checkout initiation.';
   note(payStatus,recoveryReference?message:message+' Check any existing payment or receipt before starting another booking.',true);
-  if(recoveryReference)showCheckoutRecovery(recoveryReference);
-  payButton.disabled=!checkoutReady;
+  if(recoveryReference)showCheckoutRecovery(recoveryReference,recoveryProvider);
+  payButton.disabled=!providerReady[provider];
  }
 });
 

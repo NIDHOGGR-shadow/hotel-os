@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 const source=readFileSync(new URL('../booking.js',import.meta.url),'utf8');
 const room={id:'00000000-0000-4000-8000-000000000001',name:'King room',capacity:2,availableRooms:1,nightlyRateMinor:100000};
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
-function harness(execute){
+function harness(execute,stripeEnabled=false){
  const ids={};
  const make=(tag='div')=>({
   tag,children:[],listeners:{},attrs:{},hidden:false,disabled:false,value:'',textContent:'',
@@ -25,24 +25,26 @@ function harness(execute){
  const payButton=ids.payButton=make('button');
  for(const id of ['guestName','guestEmail','guestPhone']){ids[id]=make('input');payForm.append(ids[id]);}
  ids.guestName.value='Test guest';ids.guestEmail.value='guest@example.invalid';payForm.append(payButton);
- const document={getElementById:get,createElement:make};
+ const providerInputs=['paystack','stripe'].map((value,index)=>Object.assign(make('input'),{value,checked:index===0,closest:()=>({dataset:{}})}));
+ const document={getElementById:get,createElement:make,querySelectorAll:selector=>selector==='input[name="paymentProvider"]'?providerInputs:[]};
  const location={search:'',redirect:null,assign(url){this.redirect=url}};
  const requests=[],availability=deferred(),checkout=deferred();
  const fetch=async(url,opts={})=>{
   requests.push({url,opts});
   if(url==='/api/paystack-checkout'&&opts.method==='GET')return {ok:true,json:async()=>({checkoutAvailable:true})};
+  if(url==='/api/stripe?action=checkout'&&opts.method==='GET')return {ok:true,json:async()=>({checkoutAvailable:stripeEnabled})};
   if(url.startsWith('/api/public-availability?'))return availability.promise;
-  if(url==='/api/paystack-checkout'&&opts.method==='POST')return checkout.promise;
+  if((url==='/api/paystack-checkout'||url==='/api/stripe?action=checkout')&&opts.method==='POST')return checkout.promise;
   throw Error('Unexpected request: '+url);
  };
  const storage=new Map();
- execute({document,window:{},location,fetch,URLSearchParams,AbortSignal,crypto:{randomUUID},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
+ execute({document,window:{},location,fetch,URL,URLSearchParams,AbortSignal,crypto:{randomUUID},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
  const fire=(node,k)=>Promise.all((node.listeners[k]??[]).map(fn=>fn({preventDefault(){}})));
  const ready=async()=>{for(let i=0;i<10;i++)await Promise.resolve()};
  const search=async()=>{const pending=fire(form,'submit');availability.resolve({ok:true,json:async()=>({rooms:[room]})});await pending;await ready()};
  const select=async()=>fire(rooms.children[0].children[1],'click');
  const posts=()=>requests.filter(r=>r.opts.method==='POST');
- return {ids,form,payForm,rooms,arrival,departure,guests,date,payButton,location,requests,availability,checkout,fire,ready,search,select,posts};
+ return {ids,form,payForm,rooms,arrival,departure,guests,date,payButton,providerInputs,location,requests,availability,checkout,fire,ready,search,select,posts};
 }
 const create=()=>harness(globals=>vm.runInNewContext(source,globals));
 test('Changing dates invalidates displayed availability and checkout',async()=>{
@@ -71,6 +73,14 @@ test('Concurrent checkout submits issue one POST and preserve selected dates',as
  h.checkout.resolve({ok:true,json:async()=>({authorizationUrl:'https://checkout.paystack.com/abc123'})});await first;
  assert.equal(h.location.redirect,'https://checkout.paystack.com/abc123');
 });
+test('International card selection uses the Stripe route and accepts only its hosted checkout URL',async()=>{
+ const h=harness(globals=>vm.runInNewContext(source,globals),true);await h.ready();
+ assert.equal(h.providerInputs[1].disabled,false);h.providerInputs[0].checked=false;h.providerInputs[1].checked=true;await h.fire(h.providerInputs[1],'change');
+ await h.search();await h.select();const pending=h.fire(h.payForm,'submit');
+ const post=h.posts()[0];assert.equal(post.url,'/api/stripe?action=checkout');
+ h.checkout.resolve({ok:true,json:async()=>({provider:'stripe',authorizationUrl:'https://checkout.stripe.com/c/pay/cs_test_Abc123#secure-token'})});await pending;
+ assert.equal(h.location.redirect,'https://checkout.stripe.com/c/pay/cs_test_Abc123#secure-token');
+});
 test('Unconfirmed checkout restores controls and warns before retry',async()=>{
  const h=create();await h.ready();await h.search();await h.select();
  const pending=h.fire(h.payForm,'submit');h.checkout.reject(Error('Connection lost'));await pending;
@@ -89,6 +99,6 @@ test('B04 existing payment recovery presents a local status link without redirec
  const h=create();await h.ready();await h.search();await h.select();
  const pending=h.fire(h.payForm,'submit'),reference='hotel-00000000-0000-4000-8000-000000000005';
  h.checkout.resolve({ok:false,json:async()=>({error:'Check prior payment',reference,recoveryRequired:true})});await pending;
- assert.equal(h.location.redirect,null);assert.equal(h.ids.paymentStatus.children[1].href,'/payment-callback.html?reference='+reference);
+ assert.equal(h.location.redirect,null);assert.equal(h.ids.paymentStatus.children[1].href,'/payment-callback.html?reference='+reference+'&provider=paystack');
  assert.equal(h.ids.paymentStatus.children[3].textContent,'Start a separate booking');
 });

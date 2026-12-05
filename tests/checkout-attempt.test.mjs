@@ -22,11 +22,11 @@ for(const [name,body,nights] of [
  test('B01/B02 rejects '+name,()=>assert.equal(checkoutAttempt(body,property,nights),null));
 }
 test('B03 lookup only exposes minimal state for the exact property and reference',async()=>{
- const row={reference:attempt.reference,status:'initialized'};
+ const row={reference:attempt.reference,status:'initialized',payment_provider:null};
  const found=await findCheckoutAttempt(db,attempt.reference,async(url,opts)=>{
   const q=new URL(url).searchParams;
   assert.equal(q.get('property_id'),'eq.'+property);assert.equal(q.get('reference'),'eq.'+attempt.reference);
-  assert.equal(q.get('select'),'reference,status,expires_at');assert.equal(opts.method,'GET');
+  assert.equal(q.get('select'),'reference,status,expires_at,payment_provider');assert.equal(opts.method,'GET');
   return Response.json([row]);
  });assert.deepEqual(found,row);
 });

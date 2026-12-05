@@ -228,7 +228,7 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
   if(!attempt.legacy){
    try{
     const existing=await findCheckoutAttempt(db,ref,request);
-    if(existing)return reply(res,409,recoveryResponse(ref,existing.status));
+    if(existing)return reply(res,409,recoveryResponse(ref,existing.status,existing.payment_provider));
    }catch{/* The outcome remains unknown if storage is unavailable. */}
    return reply(res,503,recoveryResponse(ref));
   }

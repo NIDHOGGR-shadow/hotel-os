@@ -71,6 +71,8 @@ let savedVerifiedReceipt=null;
 const downloadButton=document.getElementById('download');
 const params=new URLSearchParams(location.search);
 const ref=params.get('reference')||params.get('trxref');
+const provider=params.get('provider')==='stripe'?'stripe':'paystack';
+const providerName=provider==='stripe'?'Stripe':'Paystack';
 const valid=typeof ref==='string'&&(/^(hotel-|hoteldemo-)[a-f0-9-]{36}$/).test(ref);
 const heading=document.getElementById('heading'),description=document.getElementById('description');
 const again=document.getElementById('again'),receipt=document.getElementById('receipt'),print=document.getElementById('print');
@@ -89,10 +91,11 @@ function displayReceipt(data,confirmed,demo=false){
 }
 async function checkPayment(){
  receipt.hidden=true;print.hidden=true;downloadButton.hidden=true;savedVerifiedReceipt=null;
- if(!valid){show('We need a valid payment reference','Your return link is missing a valid Hotel OS payment reference. If you paid, use your Paystack receipt to contact the hotel.','failed');again.hidden=true;return;}
- again.disabled=true;show('Checking your payment…','We are verifying your payment with Paystack and checking the hotel reservation record.');
+ if(!valid){show('We need a valid payment reference','Your return link is missing a valid Hotel OS payment reference. If you paid, use your '+providerName+' receipt to contact the hotel.','failed');again.hidden=true;return;}
+ again.disabled=true;show('Checking your payment…','We are verifying your payment with '+providerName+' and checking the hotel reservation record.');
  try{
-  const response=await fetch('/api/payment-status?reference='+encodeURIComponent(ref)+'&qr=1',{cache:'no-store'});
+  const endpoint=provider==='stripe'?'/api/stripe?action=status':'/api/payment-status';
+  const response=await fetch(endpoint+'?reference='+encodeURIComponent(ref)+'&qr=1',{cache:'no-store'});
   if(!response.ok)throw Error('Unavailable');
   const data=await response.json();
   const paid=data.paymentStatus==='verified';
@@ -102,7 +105,7 @@ async function checkPayment(){
       displayReceipt(data.receipt,false,true);
       savedVerifiedReceipt=window.HotelReceipts?.saveVerified?.(data,ref)||null;
     }else{
-      show('Test payment verified — receipt processing','Paystack reports a successful sandbox payment. We are waiting for the verified payment ledger to record it. Please check again shortly.','pending');
+      show('Test payment verified — receipt processing',providerName+' reports a successful payment. We are waiting for the verified payment ledger to record it. Please check again shortly.','pending');
     }
   }else if(paid){
     const confirmed=data.bookingConfirmed===true;
@@ -116,18 +119,18 @@ async function checkPayment(){
     savedVerifiedReceipt=window.HotelReceipts?.saveVerified?.(data,ref)||null;
   }else if(data.paymentStatus==='sandbox_only'){
     show('This was a test payment, not a room booking.',
-      'Paystack test-mode payments cannot confirm real hotel reservations. No room has been booked. Contact the hotel before making another payment.','pending');
+      'Test-mode payments cannot confirm real hotel reservations. No room has been booked. Contact the hotel before making another payment.','pending');
   }else if(data.paymentStatus==='reversed'){
-    show('This payment has been reversed','Paystack reports that this transaction was reversed, refunded or charged back. Contact the hotel before making another payment.','failed');
+    show('This payment has been reversed',providerName+' reports that this transaction was reversed, refunded or charged back. Contact the hotel before making another payment.','failed');
   }else if(data.paymentStatus==='review'){
     show('Your payment needs staff review','We could not match the payment to a valid hotel booking and verified ledger record. Do not pay again. Contact the hotel with your payment reference.','pending');
   }else if(data.paymentStatus==='failed'){
-    show('This payment was not completed','We could not confirm a successful payment. Please check with Paystack or contact the hotel before trying again.','failed');
+    show('This payment was not completed','We could not confirm a successful payment. Please check with '+providerName+' or contact the hotel before trying again.','failed');
   }else{
-    show('Your payment is still processing','Paystack has not confirmed this payment yet. Please check again shortly.','pending');
+    show('Your payment is still processing',providerName+' has not confirmed this payment yet. Please check again shortly.','pending');
   }
  }catch{
-   show('We could not confirm your payment yet','There may be a temporary connection issue. Please do not pay again until you check your Paystack receipt or speak with the hotel.','pending');
+   show('We could not confirm your payment yet','There may be a temporary connection issue. Please do not pay again until you check your '+providerName+' receipt or speak with the hotel.','pending');
  }finally{again.disabled=false;}
 }
 again.addEventListener('click',checkPayment);

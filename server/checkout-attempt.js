@@ -24,7 +24,7 @@ export function checkoutReference(property,id){
 }
 
 export async function findCheckoutAttempt(db,reference,request){
- const query=new URLSearchParams({reference:'eq.'+reference,property_id:'eq.'+db.property,select:'reference,status,expires_at',limit:'2'});
+ const query=new URLSearchParams({reference:'eq.'+reference,property_id:'eq.'+db.property,select:'reference,status,expires_at,payment_provider',limit:'2'});
  const response=await request(db.url+'/rest/v1/hotel_checkout_sessions?'+query,{
   method:'GET',headers:supabaseAdminHeaders(db),signal:AbortSignal.timeout(10000)
  });
@@ -37,10 +37,13 @@ export async function findCheckoutAttempt(db,reference,request){
  return row;
 }
 
-export function recoveryResponse(reference,state='unknown'){
+export function recoveryResponse(reference,state='unknown',provider=null){
  const status=STATES.has(state)?state:'unknown';
+ const assigned=['paystack','stripe'].includes(provider)?provider:null;
+ const providerQuery=assigned?'&provider='+assigned:'';
  return {reference,checkoutState:status,recoveryRequired:true,
-  paymentStatusUrl:'/payment-callback.html?reference='+encodeURIComponent(reference),
+  ...(assigned?{provider:assigned}:{}),
+  paymentStatusUrl:'/payment-callback.html?reference='+encodeURIComponent(reference)+providerQuery,
   error:'A payment attempt may already exist. Check its status before starting another payment.'};
 }
 
@@ -50,7 +53,7 @@ export function recoveryResponse(reference,state='unknown'){
 export async function allocateCheckoutAttempt(db,attempt,params,request,rpc){
  try{
   const existing=await findCheckoutAttempt(db,attempt.reference,request);
-  if(existing)return {status:409,body:recoveryResponse(attempt.reference,existing.status)};
+  if(existing)return {status:409,body:recoveryResponse(attempt.reference,existing.status,existing.payment_provider)};
   const rows=await rpc(db,'hotel_create_quoted_checkout',{
    ...params,p_reference:attempt.reference,p_quoted_rate_minor:attempt.quotedRateMinor
   },request);
@@ -58,7 +61,7 @@ export async function allocateCheckoutAttempt(db,attempt,params,request,rpc){
  }catch(error){
   try{
    const existing=await findCheckoutAttempt(db,attempt.reference,request);
-   if(existing)return {status:409,body:recoveryResponse(attempt.reference,existing.status)};
+   if(existing)return {status:409,body:recoveryResponse(attempt.reference,existing.status,existing.payment_provider)};
   }catch{}
   if(error?.code===409)return {status:409,body:{error:error.message}};
   return {status:503,body:recoveryResponse(attempt.reference)};

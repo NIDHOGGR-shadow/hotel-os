@@ -3,15 +3,16 @@
 **Status:** active development; not a production release. Sales remain paused.
 **Repository:** https://github.com/NIDHOGGR-shadow/hotel-os
 **Branch:** `chatgpt/guest-experience-20261204`
-**Handoff base inspected:** `ef45b1b088cf3cf3c88b83bdcea8fc7dadd0f5ce` (includes the inventory cycle-count review, published with both hosted CI jobs passing; manager audit review is the current local increment)
+**Handoff base inspected:** `dda7013f68bac3b926989bf40306d467b5a2c408` (includes the manager audit review, published with hosted CI passing; this working increment adds Stripe international card checkout locally)
 **Design archive:** separate local `Hotel-OS-Design-Handoff-260-Screens.zip`; see its manifest for checksums, screen IDs and source links. No design art is duplicated into this code repository.
 
 ## Verification evidence at this handoff
 
 A full local run from Node 22.23.1 in the feature checkout completed:
 
-- `npm test`: **619 total; 617 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled.
+- `npm test`: **628 total; 626 passed, 0 failed, 2 skipped**. The skipped tests are production HTTP smoke checks; they were not enabled. Includes Stripe checkout, signature, webhook, status, and booking-page provider-choice tests.
 - `npm run typecheck`: **passed** (`tsc --noEmit`).
+- Stripe PostgreSQL settlement assertions have been added to the guarded isolated CI job; they have not yet run in a PostgreSQL container for this unpushed local increment.
 - `node --check` across JavaScript under `api/` and `server/`: **passed**.
 - `git diff --check`: **passed**.
 - Disposable PostgreSQL 16 integration/concurrency tests: **35 passed, 0 failed** in a newly created temporary container. The complete migration chain was applied to the fresh temporary container. Coverage includes inventory count approval, role/property boundaries, stale ledger rejection, movement and purchase-receipt idempotency, reservation approval, housekeeping inspection/maintenance, restaurant handoff exceptions, event assignment, concierge and facilities authorization, current-version checks, no booking side effects and audit records. Hosted workflow run `47537579269` passed both regression/typecheck and PostgreSQL jobs for commit `ef45b1b088cf3cf3c88b83bdcea8fc7dadd0f5ce`.
@@ -19,7 +20,7 @@ A full local run from Node 22.23.1 in the feature checkout completed:
 - Production build: **not configured** (`package.json` has no build script/bundler). Vercel serves static files and serverless functions directly. Syntax/type checks are not a production build.
 - No live payment, production database, deployment, production smoke, real guest data, or authenticated hotel-user acceptance was used. Local browser checks used synthetic fixtures only.
 
-The test suite's two production smoke skips remain excluded from the pass total. Do not reuse prior test counts as evidence for an unrun current tree.
+The test suite's two production smoke skips remain excluded from the pass total. Hosted CI for the Stripe increment is pending; do not treat its SQL migration as database-verified until that run passes. Do not reuse prior test counts as evidence for an unrun current tree.
 
 The prior published increment adds inventory balances and retry-safe stock movements. The latest published increment adds internal suppliers, purchase orders, a manager approval gate, draft cancellation, partial/final receiving and atomic stock movements. Inventory staff can create a draft and request approval; owner/manager approval is required before an order becomes submitted or can be received. Receipt retries bind the same actor and payload and update order lines, balances, movements and audit in one transaction. No supplier message or payment is sent. It passed the full test suite (589 total, 587 passed, 0 failed, 2 skipped), type checking, syntax checks, a fresh PostgreSQL 16 migration plus 28 database tests, and a synthetic owner-browser fixture at 390/834/1440 px. The latest published checkpoint's GitHub Actions run `47526265476` passed both regression and PostgreSQL jobs. It has not received authenticated hotel-user acceptance.
 
@@ -54,7 +55,7 @@ Exclude `.env*`, credentials, guest/payment data, `node_modules`, local logs, an
 - Audit: owners and managers can review a property-scoped recent activity summary; details that may contain private content are omitted from the read projection and UI.
 - Server: Vercel serverless route adapters in `api/` dispatch to domain handlers in `server/`; `server/api-core.ts` centralizes validation and property-scoped operations.
 - Persistence: Supabase PostgreSQL; migrations define RPCs, row-level permissions, audit/state transitions, locks and constraints. The application must not be represented as integrated with a live tenant until isolated environment configuration and acceptance are verified.
-- Payments: Paystack adapters/webhook and reconciliation code. Product direction is Paystack for Nigerian NGN and Stripe for international guests. Stripe routing is not implemented yet. Keep live checkout disabled until the code is reviewed and separately authorized for activation; no real transactions during development.
+- Payments: Paystack remains the Nigerian NGN checkout; a local Stripe Checkout integration for international card payments is added in this working increment. It uses one `/api/stripe` action route for checkout, status and webhook processing, stores provider/session identity, verifies signatures and server-retrieved amounts, and settles through a service-only database RPC. See [Stripe setup](STRIPE_SETUP.md). The UI offers an explicit provider choice; it does not infer guest nationality. Flags default off. The migration/route need hosted PostgreSQL CI and code review before publishing; actual provider-account eligibility, isolated provider acceptance, fees/payouts and hotel-user acceptance remain unverified. Do not activate live checkout or issue real transactions during development.
 - Decision: retain existing HTML/JS + TypeScript API + Vercel + Supabase architecture. Do not rewrite to a new framework merely to match older architecture notes. `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` describe earlier recommendations and are not a description of the active implementation.
 - Reservation decision: hotel approval precedes cancellation/reschedule/refund. Preserve the original booking until replacement confirmation. A refund is a separate authorized financial action tied to verified capture, not an automatic consequence of cancellation.
 
@@ -96,7 +97,7 @@ Staff operations are not a completed hotel-wide operational system. Existing wor
 
 ### Payment sandbox, refund and reconciliation
 
-Local tests cover synthetic checkout validation, stable references, webhook evidence, guarded settlement, receipt/fulfillment constraints, selected retries/concurrency logic and read-only reconciliation logic. These do not equal Paystack sandbox acceptance. Outstanding acceptance: isolated provider test keys and callback; success/decline/timeout/duplicate/out-of-order webhook lifecycle; ambiguous initialization recovery; provider amount/currency/reference/merchant verification; settlement rollback/replay; guest receipt access; room/food fulfillment; reconciliation across charge, order/reservation, folio, refund and payout; refund policy authorization/limits/partial and duplicate requests; chargeback/reversal/manual review; operator audit and alerting. Refund execution remains off until isolated end-to-end acceptance. Never issue a second refund on an uncertain result.
+Local tests cover synthetic Paystack behavior and a new Stripe Checkout flow: server-priced NGN sessions, stable reference/idempotency, raw-body signature validation, server-side session retrieval, payment mode/amount/currency checks, service-only settlement, event deduplication and receipt status. They do not equal provider acceptance. Stripe routing is local and its PostgreSQL migration assertions await hosted CI. Outstanding acceptance: provider account/currency eligibility, callback/signing configuration, ambiguous initialization recovery, merchant identity, authenticated guest receipt access, room/food fulfillment, reconciliation across charges/reservations/folios/refunds/payouts, refund authorization/limits/partial and duplicate requests, disputes/reversals/manual review, operator audit and alerting. Per instruction, no payment sandbox or real transaction has been run; the automated checks are synthetic. Refund execution and live checkout remain off pending the hotel's activation decision. Never issue a second refund on an uncertain result.
 
 ### Responsive, accessibility, theme and permissions
 

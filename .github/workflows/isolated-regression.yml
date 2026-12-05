@@ -75,5 +75,5 @@ jobs:
       - name: Verify SQL constraints and real concurrent transactions
         env:
           HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: node --test tests/postgres-payment-concurrency.pg.mjs tests/postgres-reservation-approval.pg.mjs
+        run: node --test tests/postgres-payment-concurrency.pg.mjs tests/postgres-reservation-approval.pg.mjs tests/postgres-stripe-settlement.pg.mjs
 

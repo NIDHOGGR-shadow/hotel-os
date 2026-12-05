@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {handleStripeCheckout} from '../server/stripe-checkout.js';
+import {handleStripeWebhook} from '../server/stripe-webhook.js';
+import {handleStripePaymentStatus} from '../server/stripe-payment-status.js';
+import {checkoutReference} from '../server/checkout-attempt.js';
+import {stripeCheckoutForm,validStripeCheckoutResponse,validStripeSession,validateStripeSignature} from '../server/stripe-payments.js';
+
+const property='00000000-0000-4000-8000-000000000001';
+const room='00000000-0000-4000-8000-000000000002';
+const attemptId='30000000-0000-4000-8000-000000000003';
+const reference=checkoutReference(property,attemptId);
+const sessionId='cs_test_Abc123';
+const paymentIntent='pi_Abc123';
+const now=Date.parse('2030-11-12T12:00:00Z');
+const env={SUPABASE_URL:'https://demo.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_abcdefgh0123456789abcdefgh',
+ HOTEL_PROPERTY_ID:property,HOTEL_PAYMENTS_ENABLED:'true',HOTEL_STRIPE_CHECKOUT_ENABLED:'true',
+ STRIPE_SECRET_KEY:'sk_test_samplevalidkey',STRIPE_WEBHOOK_SECRET:'whsec_samplevalidkey',
+ HOTEL_PUBLIC_BASE_URL:'https://staging.example',VERCEL_ENV:'preview'};
+function response(){let status=200,body;return{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;},get(){return{status,body}}};}
+function stripeSession(overrides={}){return {id:sessionId,object:'checkout.session',mode:'payment',payment_status:'paid',status:'complete',
+ client_reference_id:reference,metadata:{hotel_reference:reference},amount_total:200000,currency:'ngn',livemode:false,
+ payment_intent:{id:paymentIntent,object:'payment_intent'},created:Date.parse('2030-11-12T11:00:00Z')/1000,...overrides};}
+function signed(raw,secret=env.STRIPE_WEBHOOK_SECRET,at=now){const ts=Math.floor(at/1000);return't='+ts+',v1='+createHmac('sha256',secret).update(String(ts)+'.').update(raw).digest('hex');}
+
+test('Stripe signature checks exact raw payload and a bounded timestamp',()=>{
+ const raw=Buffer.from('{"type":"checkout.session.completed"}');
+ assert.equal(validateStripeSignature(raw,signed(raw),env.STRIPE_WEBHOOK_SECRET,now),true);
+ assert.equal(validateStripeSignature(Buffer.from(raw.toString()+' '),signed(raw),env.STRIPE_WEBHOOK_SECRET,now),false);
+ assert.equal(validateStripeSignature(raw,signed(raw,env.STRIPE_WEBHOOK_SECRET,now-301000),env.STRIPE_WEBHOOK_SECRET,now),false);
+ assert.equal(validateStripeSignature(raw,signed(raw),undefined,now),false);
+});
+
+test('Stripe checkout form fixes NGN amount, card method and trusted callback',()=>{
+ const form=stripeCheckoutForm({reference,amountMinor:200000,email:'guest@example.invalid',callback:'https://staging.example/payment-callback.html',expiresAt:Math.floor(now/1000)+3000});
+ assert.equal(form.get('line_items[0][price_data][currency]'),'ngn');
+ assert.equal(form.get('line_items[0][price_data][unit_amount]'),'200000');
+ assert.equal(form.get('payment_method_types[0]'),'card');
+ const success=new URL(form.get('success_url'));
+ assert.equal(success.origin,'https://staging.example');assert.equal(success.searchParams.get('provider'),'stripe');assert.equal(success.searchParams.get('reference'),reference);
+ assert.equal(validStripeSession(stripeSession(),{reference,amountMinor:200000,currency:'NGN',environment:'test'}),true);
+ assert.equal(validStripeSession(stripeSession({amount_total:1}),{reference,amountMinor:200000,currency:'NGN',environment:'test'}),false);
+ assert.equal(validStripeSession(stripeSession({client_reference_id:'../../foreign',metadata:{hotel_reference:'../../foreign'}}),{reference,amountMinor:200000,currency:'NGN',environment:'test'}),false);
+ const hosted={object:'checkout.session',id:sessionId,url:'https://checkout.stripe.com/c/pay/cs_test_Abc123#secure-token',client_reference_id:reference,metadata:{hotel_reference:reference},currency:'ngn',livemode:false};
+ assert.equal(validStripeCheckoutResponse(hosted,reference,'test'),true);
+ assert.equal(validStripeCheckoutResponse({...hosted,url:'https://attacker.example/c/pay/cs_test_Abc123'},reference,'test'),false);
+});
+
+test('Stripe checkout stays unavailable by default and refuses live key outside production',async()=>{
+ for(const config of [{...env,HOTEL_STRIPE_CHECKOUT_ENABLED:'false'}, {...env,STRIPE_SECRET_KEY:'sk_live_fixture'}, {...env,HOTEL_PUBLIC_BASE_URL:undefined}, {...env,STRIPE_WEBHOOK_SECRET:undefined}]){
+  const res=response(),calls=[];await handleStripeCheckout({method:'POST',body:{}},res,config,async()=>{calls.push(1);throw Error('Unexpected request');});
+  assert.equal(res.get().status,503);assert.equal(calls.length,0);
+ }
+});
+
+test('Stripe room checkout creates one idempotent hosted session and persists its identity',async()=>{
+ const res=response(),calls=[];
+ const body={checkIn:'2030-11-13',checkOut:'2030-11-15',guests:2,roomTypeId:room,guestName:'Synthetic Guest',guestEmail:'guest@example.invalid',guestPhone:'',checkoutAttemptId:attemptId,quotedRateMinor:100000};
+ const request=async(url,options={})=>{
+  const u=new URL(url);calls.push({url:String(url),options});
+  if(u.pathname.endsWith('/hotel_checkout_sessions')&&options.method==='GET')return Response.json([]);
+  if(u.pathname.endsWith('/hotel_create_quoted_checkout'))return Response.json([{reference,amount_minor:200000,currency:'NGN'}]);
+  if(u.pathname.endsWith('/hotel_checkout_sessions')&&options.method==='PATCH'&&JSON.parse(options.body).payment_provider==='stripe')return Response.json([{reference,payment_provider:'stripe'}]);
+  if(u.origin==='https://api.stripe.com'&&u.pathname==='/v1/checkout/sessions'){
+   assert.match(options.headers['Idempotency-Key'],/^hotel-room-hotel-/);
+   return Response.json({id:sessionId,object:'checkout.session',url:'https://checkout.stripe.com/c/pay/cs_test_Abc123',client_reference_id:reference,metadata:{hotel_reference:reference},amount_total:200000,currency:'ngn',livemode:false});
+  }
+  if(u.pathname.endsWith('/hotel_checkout_sessions')&&options.method==='PATCH')return Response.json([{reference,status:'initialized',provider_session_id:sessionId}]);
+  throw Error('Unexpected URL '+url);
+ };
+ await handleStripeCheckout({method:'POST',body},res,env,request,now);
+ assert.equal(res.get().status,200);assert.equal(res.get().body.provider,'stripe');assert.equal(res.get().body.reference,reference);
+ assert.equal(res.get().body.authorizationUrl,'https://checkout.stripe.com/c/pay/cs_test_Abc123');
+ assert.equal(calls.filter(x=>x.url==='https://api.stripe.com/v1/checkout/sessions').length,1);
+ assert.equal(calls.some(x=>x.url.includes('api.paystack.co')),false);
+});
+
+test('Signed Stripe webhook settles only a server-retrieved paid session',async()=>{
+ const event={id:'evt_Abc123',type:'checkout.session.completed',data:{object:{id:sessionId,object:'checkout.session',client_reference_id:reference,metadata:{hotel_reference:reference},amount_total:200000,currency:'ngn',livemode:false,payment_status:'paid'}}};
+ const raw=Buffer.from(JSON.stringify(event)),calls=[];
+ const req={method:'POST',headers:{'stripe-signature':signed(raw)},body:raw};
+ const request=async(url,options={})=>{
+  calls.push({url:String(url),options});const u=new URL(url);
+  if(u.pathname.endsWith('/hotel_checkout_sessions'))return Response.json([{reference,status:'initialized',amount_minor:200000,currency:'NGN',provider_session_id:sessionId}]);
+  if(u.origin==='https://api.stripe.com')return Response.json(stripeSession());
+  if(u.pathname.endsWith('/rpc/hotel_complete_stripe_checkout'))return Response.json('confirmed');
+  throw Error('Unexpected URL '+url);
+ };
+ const res=response();await handleStripeWebhook(req,res,env,request,now);
+ assert.equal(res.get().status,200);assert.equal(res.get().body.bookingStatus,'confirmed');
+ const settlement=calls.find(c=>c.url.includes('/rpc/hotel_complete_stripe_checkout'));
+ assert.equal(JSON.parse(settlement.options.body).p_event_id,event.id);
+ assert.equal(calls.filter(c=>c.url.includes('api.stripe.com')).length,1);
+});
+
+test('Stripe webhook rejects bad signatures before touching booking records',async()=>{
+ const req={method:'POST',headers:{'stripe-signature':'t=1,v1='+('0'.repeat(64))},body:Buffer.from('{}')};
+ const calls=[],res=response();await handleStripeWebhook(req,res,env,async()=>{calls.push(1);throw Error('No call');},now);
+ assert.equal(res.get().status,401);assert.equal(calls.length,0);
+});
+
+test('Stripe payment status does not settle from browser input or reveal another provider record',async()=>{
+ const calls=[],res=response();
+ await handleStripePaymentStatus({method:'GET',query:{reference:'hotel-00000000-0000-4000-8000-000000000001'}},res,env,async(url)=>{calls.push(String(url));return Response.json([]);});
+ assert.equal(res.get().status,404);assert.deepEqual(res.get().body,{paymentStatus:'unknown',bookingConfirmed:false});
+ assert.equal(calls.length,1);assert.match(calls[0],/payment_provider=eq\.stripe/);
+});
+
+test('Stripe reference inputs remain opaque and cannot inject provider paths',()=>{
+ assert.equal(/^hotel-[a-f0-9-]{36}$/i.test(reference),true);
+ assert.throws(()=>stripeCheckoutForm({reference:'../../foreign',amountMinor:200000,email:'guest@example.invalid',callback:'https://staging.example/payment-callback.html',expiresAt:Math.floor(now/1000)+3000}));
+});
