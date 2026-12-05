@@ -2,6 +2,7 @@ import {config,resolveStaff} from './staff-reconciliation.js';
 import {supabaseAdminHeaders} from './supabase-admin.js';
 import {readProviderJson,isNonProduction,paymentMode,validPaidAt} from './payment-integrity.js';
 import {fulfillmentVerified,insertRedemption} from './food-settlement.js';
+import {readCurrentStay} from './payment-observation.js';
 import {auditPayment} from './payment-audit.js';
 import {readTerminalAction,claimTerminalAction} from './payment-terminal-action.js';
 const FINANCE_ROLES=new Set(['owner','manager','accountant']);
@@ -29,11 +30,12 @@ export async function handleReceiptVerification(req,res,env=process.env,request=
  if(row.reference!==ref||row.property_id!==property||!Number.isSafeInteger(row.amount_minor)||row.amount_minor<=0)throw Error('Invalid receipt record');
  const [charge,used]=await Promise.all([single('paystack_verified_charges?reference=eq.'+encodeURIComponent(ref)+'&limit=2'),single('hotel_receipt_redemptions?'+f+'&limit=2')]);
  if(used&&(used.reference!==ref||used.property_id!==property||!validPaidAt(used.redeemed_at)))throw Error('Invalid redemption record');
+ const stay=!food&&row.status==='verified'?await readCurrentStay(db.url,supabaseAdminHeaders(db),property,row,request):null;
  let redeemedAt=used?.redeemed_at||null;
  let verified=false;
  // A locally paid flag alone is never authority to deliver food or a room.
  if(charge?.environment==='live'&&charge.currency==='NGN'&&charge.amount_minor===row.amount_minor&&
-    (food?!!row.paid_at:row.status==='verified')&&!isNonProduction(env)&&paymentMode(env.PAYSTACK_SECRET_KEY)==='live'){
+    (food?!!row.paid_at:!!stay&&['confirmed','checked_in'].includes(stay.status))&&!isNonProduction(env)&&paymentMode(env.PAYSTACK_SECRET_KEY)==='live'){
   const response=await request('https://api.paystack.co/transaction/verify/'+encodeURIComponent(ref),{method:'GET',headers:{Authorization:'Bearer '+env.PAYSTACK_SECRET_KEY,Accept:'application/json'},signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error('Provider unavailable');
   const result=await readProviderJson(response);

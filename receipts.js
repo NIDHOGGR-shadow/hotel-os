@@ -10,7 +10,7 @@ function el(tag,cls,text) {
 }
 function label(r) {
  if(r.demoPurchase)return 'Sandbox test — no room reserved';
- return r.bookingConfirmed?'Reservation confirmed':'Verified payment · booking processing';
+ return ({cancelled:'Cancelled · historical payment',no_show:'No-show · historical payment',checked_out:'Stay completed · historical payment'}[r.bookingStatus])||(r.bookingConfirmed?'Confirmed at last check · verify current status':'Verified payment · booking processing');
 }
 function render(){
  listEl.replaceChildren();
@@ -101,7 +101,8 @@ recoverForm.addEventListener('submit',async event=>{
      recoveredDownload.hidden=false;
      recoverStatus.textContent=result.demoPurchase?
        'Verified sandbox receipt recovered. This is not a real booking.':
-       result.bookingConfirmed?
+       ['cancelled','no_show','checked_out'].includes(result.bookingStatus)?
+         'Historical payment recovered. This is not an active reservation or evidence of a refund.':result.bookingConfirmed?
          'Verified payment and confirmed reservation recovered.':
          'Verified payment recovered. Your room reservation is still processing.';
      render();

@@ -24,7 +24,8 @@ function validEvent(event,id,property,reference){
     !ACTIONS.has(event.action)||event.entity_type!=='payment'||event.details?.reference!==reference)return false;
  if(event.action==='payment.fulfillment.claimed')return true;
  return positive(event.details.amountMinor)&&event.details.currency==='NGN'&&
-   transactionId(event.details.providerTransactionId)===event.details.providerTransactionId&&validRefundReason(event.details.reason);
+   !!transactionId(event.details.providerTransactionId)&&transactionId(event.details.providerTransactionId)===event.details.providerTransactionId&&validRefundReason(event.details.reason)&&
+   (event.details.approvalId===undefined||UUID.test(event.details.approvalId));
 }
 async function readRows(ctx,path,options={}){
  const response=await ctx.request(ctx.base+'/rest/v1/'+path,{
@@ -44,19 +45,19 @@ export async function readTerminalAction(ctx,reference){
 }
 // Both refund dispatch and fulfillment use the SAME immutable claim ID.
 // An uncertain insert is never authority to send a refund or release goods.
-export async function claimTerminalAction(ctx,{reference,actor,kind,amountMinor,reason,providerTransactionId}){
+export async function claimTerminalAction(ctx,{reference,actor,kind,amountMinor,reason,providerTransactionId,approvalId}){
  if(!validScope(ctx.property,reference)||typeof actor!=='string'||!UUID.test(actor)||!['refund','fulfillment'].includes(kind))throw Error('Invalid terminal action');
- if(kind==='refund'&&(!positive(amountMinor)||!validRefundReason(reason)||transactionId(providerTransactionId)!==providerTransactionId))throw Error('Invalid refund claim');
+ if(kind==='refund'&&(!positive(amountMinor)||!validRefundReason(reason)||!transactionId(providerTransactionId)||transactionId(providerTransactionId)!==providerTransactionId||(approvalId!==undefined&&!UUID.test(approvalId))))throw Error('Invalid refund claim');
  const id=terminalActionId(ctx.property,reference),action=kind==='refund'?'payment.refund.dispatch_claimed':'payment.fulfillment.claimed';
  const body={id,property_id:ctx.property,actor_user_id:actor,action,entity_type:'payment',
-  details:kind==='refund'?{reference,amountMinor,currency:'NGN',reason,providerTransactionId}:{reference}};
+  details:kind==='refund'?{reference,amountMinor,currency:'NGN',reason,providerTransactionId,...(approvalId?{approvalId}:{})}:{reference}};
  const rows=await readRows(ctx,'audit_events?on_conflict=id&select='+FIELDS,{
   method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},body:JSON.stringify(body)
  });
  if(rows.length){
   const event=rows[0];
   if(!validEvent(event,id,ctx.property,reference)||event.action!==action||event.actor_user_id!==actor||
-     (kind==='refund'&&(event.details.amountMinor!==amountMinor||event.details.reason!==reason||event.details.providerTransactionId!==providerTransactionId)))throw Error('Terminal action claim not acknowledged');
+     (kind==='refund'&&(event.details.amountMinor!==amountMinor||event.details.reason!==reason||event.details.providerTransactionId!==providerTransactionId||event.details.approvalId!==approvalId)))throw Error('Terminal action claim not acknowledged');
   return {claimed:true,event};
  }
  const event=await readTerminalAction(ctx,reference);

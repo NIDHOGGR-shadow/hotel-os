@@ -280,6 +280,12 @@ begin
        v_booking.room_id is distinct from v_request.original_room_id or v_booking.check_in<>v_request.original_check_in or v_booking.check_out<>v_request.original_check_out or
        v_booking.total_minor<>v_request.original_total_minor or v_booking.nightly_rate_minor<>v_request.original_rate_minor or v_booking.currency<>'NGN' then
   v_outcome:='review_required';v_reason:='Original reservation changed';
+ elsif v_request.kind in ('cancel','no_show') and exists(
+  select 1 from public.hotel_checkout_sessions s join public.hotel_receipt_redemptions d
+    on d.reference=s.reference and d.property_id=s.property_id
+  where s.property_id=p_property and s.reservation_id=v_reservation
+ ) then
+  v_outcome:='review_required';v_reason:='Receipt already redeemed; manual review required';
  elsif v_request.kind='reschedule' then
   select * into strict v_snapshot from hotel_private.reservation_policy_snapshots where property_id=p_property and reservation_id=v_reservation;
   select * into strict v_policy from public.reservation_change_policies where property_id=p_property and version=v_request.policy_version;
@@ -331,5 +337,24 @@ begin
 end $$;
 revoke all on function public.hotel_decide_reservation_change(uuid,uuid,boolean,text) from public,anon,authenticated,service_role;
 grant execute on function public.hotel_decide_reservation_change(uuid,uuid,boolean,text) to authenticated;
+
+-- The database, not a stale API read, arbitrates cancellation versus
+-- redemption. Both paths acquire the same reservation row lock.
+create function hotel_private.guard_room_redemption() returns trigger
+language plpgsql security definer set search_path='' as $
+declare v_session public.hotel_checkout_sessions%rowtype;v_booking public.reservations%rowtype;
+begin
+ if new.reference not like 'hotel-%' then return new;end if;
+ select * into v_session from public.hotel_checkout_sessions where property_id=new.property_id and reference=new.reference;
+ if not found or v_session.status<>'verified' or v_session.currency<>'NGN' then raise exception 'Room payment is not verified' using errcode='22023';end if;
+ select * into v_booking from public.reservations where property_id=new.property_id and id=v_session.reservation_id for update;
+ if not found or v_booking.status not in ('confirmed','checked_in') or v_booking.currency<>'NGN' or v_booking.total_minor<>v_session.amount_minor then
+  raise exception 'Reservation no longer authorizes room fulfillment' using errcode='22023';
+ end if;
+ return new;
+end $;
+revoke all on function hotel_private.guard_room_redemption() from public,anon,authenticated,service_role;
+create trigger room_redemption_requires_current_stay before insert on public.hotel_receipt_redemptions
+for each row execute function hotel_private.guard_room_redemption();
 
 commit;

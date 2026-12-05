@@ -106,10 +106,13 @@ async function checkPayment(){
     }
   }else if(paid){
     const confirmed=data.bookingConfirmed===true;
-    show(confirmed?'Your stay is confirmed.':'Payment received. We are on it.',confirmed?
+    const inactive={cancelled:'Reservation cancelled',no_show:'Reservation closed as no-show',checked_out:'Stay completed'}[data.bookingStatus];
+    if(inactive)show(inactive,'Your original payment record is available below. It is not an active room reservation or proof of a refund. Contact the hotel for financial review.','pending');
+    else show(confirmed?'Your stay is confirmed.':'Payment received. We are on it.',confirmed?
       'Thank you for choosing to stay with us. Your payment is verified and your reservation is confirmed. We look forward to welcoming you.':
       'Your payment was successful, but the hotel has not yet confirmed a room. Please check again shortly. Do not pay a second time.','success');
     displayReceipt(data.receipt,confirmed);
+    if(inactive)document.getElementById('reservationState').textContent=inactive+' · historical payment only';
     savedVerifiedReceipt=window.HotelReceipts?.saveVerified?.(data,ref)||null;
   }else if(data.paymentStatus==='sandbox_only'){
     show('This was a test payment, not a room booking.',

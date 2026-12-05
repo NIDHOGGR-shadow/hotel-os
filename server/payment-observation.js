@@ -34,6 +34,15 @@ async function readOne(base,headers,path,request){
  if(!Array.isArray(rows)||rows.length>1)throw Error('Ambiguous payment record');
  return rows[0]??null;
 }
+// A verified checkout is historical payment evidence, not current room authority.
+export async function readCurrentStay(base,headers,property,session,request){
+ if(!session||session.property_id!==property||!PROPERTY.test(session.reservation_id||'')||session.currency!=='NGN'||
+    !Number.isSafeInteger(session.amount_minor)||session.amount_minor<=0)return null;
+ const stay=await readOne(base,headers,'reservations?property_id=eq.'+encodeURIComponent(property)+'&id=eq.'+encodeURIComponent(session.reservation_id)+'&select=id,property_id,status,currency,total_minor&limit=2',request);
+ if(!stay||stay.id!==session.reservation_id||stay.property_id!==property||stay.currency!=='NGN'||stay.total_minor!==session.amount_minor||
+    !['confirmed','checked_in','checked_out','cancelled','no_show'].includes(stay.status))return null;
+ return stay;
+}
 export async function readLedgerMatch(base,headers,charge,request){
  const row=await readOne(base,headers,'paystack_verified_charges?reference=eq.'+encodeURIComponent(charge.reference)+'&select=reference,paystack_transaction_id,amount_minor,currency,environment&limit=2',request);
  return row===null?'missing':sameCharge(row,charge)?'matched':'conflict';
@@ -52,8 +61,10 @@ export async function roomPaymentEvidence(base,headers,property,charge,request){
  if(ledger==='conflict')return review;
  if(['expired','failed','manual_review'].includes(row.status))return review;
  if(ledger==='missing')return pending;
- const confirmed=row.status==='verified';
+ const stay=row.status==='verified'?await readCurrentStay(base,headers,property,row,request):null;
+ if(row.status==='verified'&&!stay)return review;
+ const confirmed=!!stay&&['confirmed','checked_in'].includes(stay.status);
  const receipt={reference:charge.reference,amountMinor:charge.amount_minor,currency:'NGN',paidAt:charge.paid_at,
-  ...(confirmed&&typeof row.reservation_id==='string'&&PROPERTY.test(row.reservation_id)?{reservationId:row.reservation_id}:{})};
- return {...pending,bookingConfirmed:confirmed,receipt};
+  ...(stay?{reservationId:stay.id}:{})};
+ return {...pending,bookingConfirmed:confirmed,...(stay&&!confirmed?{bookingStatus:stay.status}:{}),receipt};
 }

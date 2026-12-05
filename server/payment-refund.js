@@ -37,7 +37,7 @@ function eligible(audit,amount){
  return audit?.state==='verified_current'&&audit.providerState==='success'&&audit.ledgerState==='matched'&&
   audit.adjustmentsComplete===true&&audit.refunds?.count===0&&audit.disputes?.count===0&&
   positive(audit.amountMinor)&&audit.unadjustedPaymentMinor===audit.amountMinor&&amount<=audit.amountMinor&&
-  transactionId(audit.providerTransactionId)===audit.providerTransactionId;
+  !!transactionId(audit.providerTransactionId)&&transactionId(audit.providerTransactionId)===audit.providerTransactionId;
 }
 const unknown=event=>resultFor(event,'review',{instruction:'Refund dispatch may have occurred. Check the existing request and Paystack before any further action.'});
 
@@ -49,21 +49,21 @@ export async function executeRefund(ctx,input,staff){
  if(staff?.role!=='owner')return message(403,{error:'Only the property owner can authorize refunds'});
  if(!validRefundRequest(input))return message(422,{error:'Confirm the exact reference and refund amount'});
  if(!refundExecutionEnabled(ctx.env))return message(503,{error:'Refund execution is not enabled for this environment'});
- const {reference,amountMinor,reason}=input;
+ const {reference,amountMinor,reason,approvalId}=input;
  const existing=await readTerminalAction(ctx,reference);
  if(existing){
   if(existing.action!=='payment.refund.dispatch_claimed')return message(409,{error:'Fulfillment was claimed. Manual refund review required'});
-  if(existing.details.amountMinor!==amountMinor||existing.details.reason!==reason)return message(409,{error:'An immutable refund request already exists for this payment'});
+  if(existing.details.amountMinor!==amountMinor||existing.details.reason!==reason||existing.details.approvalId!==approvalId)return message(409,{error:'An immutable refund request already exists for this payment'});
   return message(202,unknown(existing));
  }
  if(await wasRedeemed(ctx,reference))return message(409,{error:'Receipt already redeemed. Manual refund review required'});
  const audit=await auditPayment({...ctx,reference});
  if(!audit)return message(404,{error:'Payment not found for this property'});
  if(!eligible(audit,amountMinor))return message(409,{error:'Current payment, refund or dispute evidence is insufficient for automatic refund'});
- const claim=await claimTerminalAction(ctx,{reference,actor:staff.userId,kind:'refund',amountMinor,reason,providerTransactionId:audit.providerTransactionId});
+ const claim=await claimTerminalAction(ctx,{reference,actor:staff.userId,kind:'refund',amountMinor,reason,providerTransactionId:audit.providerTransactionId,approvalId});
  const event=claim.event;
  if(!claim.claimed){
-  if(event.action!=='payment.refund.dispatch_claimed'||event.details.amountMinor!==amountMinor||event.details.reason!==reason)return message(409,{error:'A conflicting terminal payment action already exists'});
+  if(event.action!=='payment.refund.dispatch_claimed'||event.details.amountMinor!==amountMinor||event.details.reason!==reason||event.details.approvalId!==approvalId)return message(409,{error:'A conflicting terminal payment action already exists'});
   return message(202,unknown(event));
  }
  try{

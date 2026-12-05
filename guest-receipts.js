@@ -24,6 +24,7 @@ function saveVerified(data,ref){
   amountMinor:data.receipt.amountMinor,
   paidAt:typeof data.receipt.paidAt==='string'?data.receipt.paidAt:null,
   bookingConfirmed:data.demoPurchase===true?false:data.bookingConfirmed===true,
+  bookingStatus:['cancelled','no_show','checked_out'].includes(data.bookingStatus)?data.bookingStatus:null,
   demoPurchase:data.demoPurchase===true,
   reservationId:typeof data.receipt.reservationId==='string'&&UUID.test(data.receipt.reservationId)?data.receipt.reservationId:null,
   savedAt:new Date().toISOString()
@@ -41,7 +42,7 @@ function download(record){
  const date=record.paidAt?new Date(record.paidAt):null;
  const when=date&&!Number.isNaN(date.getTime())?date.toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short'}):'Date unavailable';
  const sandbox=record.demoPurchase===true;
- const status=sandbox?'Simulated transaction — no room booked':record.bookingConfirmed===true?'Room reservation confirmed':'Payment verified — reservation not yet confirmed';
+ const status=sandbox?'Simulated transaction — no room booked':({cancelled:'Cancelled reservation — historical payment',no_show:'No-show — historical payment',checked_out:'Stay completed — historical payment'}[record.bookingStatus]|| (record.bookingConfirmed===true?'Reservation was confirmed at last check; verify current status with hotel':'Payment verified — reservation not yet confirmed'));
  const detail=sandbox?'SANDBOX PAYMENT · NO REAL MONEY':'VERIFIED PAYMENT COPY';
  const documentHtml='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hotel payment receipt</title><style>body{background:#f6f2ed;color:#2f292b;font:15px/1.6 system-ui;padding:25px}main{max-width:550px;margin:20px auto;background:white;border:1px solid #e7ded5;border-radius:15px;padding:35px}h1{font:400 34px Georgia,serif}.stamp{font-size:11px;letter-spacing:2px;color:#904d51;font-weight:750}dl div{padding:14px 0;border-bottom:1px solid #e8e0d8;display:flex;justify-content:space-between;gap:15px}dt{color:#706864}dd{margin:0;text-align:right;overflow-wrap:anywhere;font-weight:650}.small{font-size:12px;color:#776f69}@media print{body{background:white}main{border:0;padding:10px}}</style></head><body><main><div class="stamp">'+detail+'</div><h1>Thank you for choosing Hotel.</h1><p>Your payment details are below. Please keep your reference for support.</p><dl><div><dt>Amount</dt><dd>'+esc(fmt(record.amountMinor))+'</dd></div><div><dt>Reference</dt><dd>'+esc(record.reference)+'</dd></div><div><dt>Payment date</dt><dd>'+esc(when)+'</dd></div><div><dt>Status</dt><dd>'+esc(status)+'</dd></div>'+(record.reservationId?'<div><dt>Reservation ID</dt><dd>'+esc(record.reservationId)+'</dd></div>':'')+'</dl><p class="small">This is a downloaded copy stored on the guest device, not an independently authenticated payment certificate. Confirm the reference with the hotel’s server records before making operational or financial decisions.</p>'+(sandbox?'<p class="small"><strong>TEST ONLY — NOT A REAL PURCHASE.</strong></p>':'')+'</main></body></html>';
  const blob=new Blob([documentHtml],{type:'text/html;charset=utf-8'});

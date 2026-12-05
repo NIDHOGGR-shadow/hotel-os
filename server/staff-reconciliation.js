@@ -1,6 +1,7 @@
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {auditPayment,validAuditReference} from './payment-audit.js';
-import {executeRefund,readRefundStatus,refundExecutionEnabled} from './payment-refund.js';
+import {readCurrentStay} from './payment-observation.js';
+import {executeRefund,readRefundStatus,refundExecutionEnabled,validRefundRequest} from './payment-refund.js';
 import {transactionId,validPaidAt} from './payment-integrity.js';
 
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -169,8 +170,44 @@ export async function handlePaymentAudit(req,res,env=process.env,request=fetch){
   if(!staff)return reply(res,403,{error:'Staff finance access required.'});
   const audit=await auditPayment({base:db.url,headers:supabaseAdminHeaders(db),property:db.property,reference,env,request});
   if(!audit)return reply(res,404,{error:'Payment reference not found for this property'});
-  return reply(res,200,{...audit,refundExecutionAvailable:staff.role==='owner'&&refundExecutionEnabled(env),observedAt:new Date().toISOString()});
+  return reply(res,200,{...audit,refundExecutionAvailable:false,refundRequiresCancellationApproval:true,observedAt:new Date().toISOString()});
  }catch{return reply(res,503,{error:'Unable to audit payment. Do not treat the payment as currently verified.'});}
+}
+
+// Only an authenticated owner can explicitly confirm the exact refund derived
+// from an executed cancellation decision. RLS protects the approval read.
+async function approvedCancellationRefund(req,db,staff,request){
+ const input=req.body;
+ if(!validRefundRequest(input)||input.reason!=='booking_cancelled'||!input.reference.startsWith('hotel-')||
+    typeof input.approvalId!=='string'||!UUID.test(input.approvalId))return null;
+ const approvalId=input.approvalId.toLowerCase();
+ const scope='property_id=eq.'+encodeURIComponent(db.property);
+ const sessions=await supabaseGet(db,'/rest/v1/hotel_checkout_sessions?'+scope+'&reference=eq.'+encodeURIComponent(input.reference)+'&select=reference,property_id,reservation_id,status,currency,amount_minor&limit=2',request);
+ if(sessions.length!==1)return null;
+ const session=sessions[0];
+ if(session.reference!==input.reference||session.property_id!==db.property||session.status!=='verified'||
+    session.currency!=='NGN'||!Number.isSafeInteger(session.amount_minor)||session.amount_minor<input.amountMinor||
+    !UUID.test(session.reservation_id||''))return null;
+ const stay=await readCurrentStay(db.url,supabaseAdminHeaders(db),db.property,session,request);
+ if(!stay||stay.status!=='cancelled')return null;
+ const token=(req.headers?.authorization||req.headers?.Authorization).slice(7);
+ const result=await request(db.url+'/rest/v1/reservation_change_requests?'+scope+'&id=eq.'+approvalId+
+  '&reservation_id=eq.'+session.reservation_id+'&select=id,property_id,reservation_id,kind,status,decision,decided_by,executed_at,refund_estimate_minor,original_total_minor,financial_review_required,policy_version&limit=2',{
+  method:'GET',headers:{...publicHeaders(db),Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000),redirect:'error'
+ });
+ if(!result.ok)throw Error('Cancellation approval unavailable');
+ const rows=await result.json();
+ if(!Array.isArray(rows)||rows.length!==1)return null;
+ const approval=rows[0];
+ if(!approval||approval.id!==approvalId||approval.property_id!==db.property||approval.reservation_id!==stay.id||
+    approval.kind!=='cancel'||approval.status!=='executed'||approval.decision!=='approve'||!UUID.test(approval.decided_by||'')||
+    !validPaidAt(approval.executed_at)||approval.original_total_minor!==session.amount_minor||
+    approval.refund_estimate_minor!==input.amountMinor||approval.financial_review_required!==true||
+    !Number.isInteger(approval.policy_version)||approval.policy_version<1)return null;
+ // Re-read active membership after reviewing evidence. The terminal audit
+ // claim itself records this owner and the approved cancellation ID.
+ if(await roleFor(db,staff.userId,request,new Set(['owner']))!=='owner')return null;
+ return approvalId;
 }
 
 export async function handlePaymentRefund(req,res,env=process.env,request=fetch){
@@ -182,7 +219,14 @@ export async function handlePaymentRefund(req,res,env=process.env,request=fetch)
   if(!staff)return reply(res,403,{error:'Authorized finance access required'});
   const ctx={base:db.url,headers:supabaseAdminHeaders(db),property:db.property,env,request};
   if(req.method==='POST'&&(!req.body||typeof req.body!=='object'||Array.isArray(req.body)||Buffer.byteLength(JSON.stringify(req.body),'utf8')>4096))return reply(res,422,{error:'Invalid refund request'});
-  const result=req.method==='GET'?await readRefundStatus(ctx,req.query?.reference,staff):await executeRefund(ctx,req.body,staff);
+  if(req.method==='GET'){
+   const result=await readRefundStatus(ctx,req.query?.reference,staff);
+   return reply(res,result.status,{...result.body,executionEnabled:false,requiresCancellationApproval:true});
+  }
+  if(!refundExecutionEnabled(env))return reply(res,503,{error:'Refund execution is not enabled for this environment'});
+  const approvalId=await approvedCancellationRefund(req,db,staff,request);
+  if(!approvalId)return reply(res,409,{error:'An executed cancellation approval and exact policy refund amount are required. Other cases need manual financial review.'});
+  const result=await executeRefund(ctx,{...req.body,approvalId},staff);
   return reply(res,result.status,result.body);
  }catch{return reply(res,503,{error:'Refund state is unavailable. Check the existing refund request before attempting any further action.'});}
 }

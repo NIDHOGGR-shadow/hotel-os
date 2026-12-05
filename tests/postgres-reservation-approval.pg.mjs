@@ -126,3 +126,31 @@ test('R13 original snapshot deadline stays authoritative after policy revision',
  const second=await user(x.desk,"select public.create_room_reservation("+[x.p,x.g,x.t].map(q).join(',')+",current_date+20,current_date+22,"+q(randomUUID())+")");
  await fail(request({...x,res:second}),/Outside the original reservation change window/);
 });
+
+async function verifiedSession(x){
+ const reference='hotel-'+randomUUID();
+ await run("insert into public.hotel_checkout_sessions(reference,property_id,reservation_id,amount_minor,currency,status) values ("+q(reference)+","+q(x.p)+","+q(x.res)+",150000,'NGN','verified')");
+ return reference;
+}
+const redeem=(x,ref)=>run("set role service_role; insert into public.hotel_receipt_redemptions(reference,property_id,staff_user_id) values ("+q(ref)+","+q(x.p)+","+q(x.desk)+") returning reference");
+test('R19 redeemed reservation requires manual cancellation review',async()=>{
+ const x=await seed(),ref=await verifiedSession(x),id=await request(x);
+ assert.equal(await redeem(x,ref),ref);
+ assert.equal(await decide(x,id),'review_required');assert.equal(await row(x,'status'),'confirmed');
+});
+test('R20 cancelled reservation cannot be redeemed despite verified checkout',async()=>{
+ const x=await seed(),ref=await verifiedSession(x),id=await request(x);
+ assert.equal(await decide(x,id),'executed');
+ await fail(redeem(x,ref),/Reservation no longer authorizes/);
+ assert.equal(await row(x,'status'),'cancelled');
+});
+test('R21 concurrent cancellation and redemption cannot both succeed',async()=>{
+ for(let i=0;i<4;i++){
+ const x=await seed(),ref=await verifiedSession(x),id=await request(x);
+ const [decisionResult,redemption]=await Promise.allSettled([decide(x,id),redeem(x,ref)]);
+ assert.equal(decisionResult.status,'fulfilled');
+ const status=await row(x,'status');
+ if(status==='cancelled'){assert.equal(decisionResult.value,'executed');assert.equal(redemption.status,'rejected');}
+ else{assert.equal(status,'confirmed');assert.equal(decisionResult.value,'review_required');assert.equal(redemption.status,'fulfilled');}
+ }
+});
