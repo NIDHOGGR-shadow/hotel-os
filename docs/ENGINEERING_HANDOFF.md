@@ -46,6 +46,50 @@ Exclude `.env*`, credentials, guest/payment data, `node_modules`, local logs, an
 5. Vercel project settings and any preview database linkage require independent verification. Do not deploy or point previews at production for convenience.
 6. Tests can be run with `npm test` and `npm run typecheck`. The isolated branch CI workflow starts a disposable PostgreSQL 16 container before applying every migration and running the database concurrency/approval suites. Do not run those guarded tests against an arbitrary existing database.
 
+## Workstream 3 — department operations and handoffs
+
+**Feature branch:** `codex/workstream-3-department-operations`  
+**Base:** `cb75082cd61ac64b3d680ef9c8e6e42e7b4f1c0d` (latest development branch head before this increment)  
+**Scope:** assigned operational work, event/facility availability and handoffs. Guest service intake remains in Workstream 2; billing and payment remain in Workstream 4.
+
+### Source-backed responsibility audit
+
+- Owner/manager: existing staff invitations, role changes, access withdrawal, audit review, housekeeping dispatch/inspection, inventory approvals, department assignment and reservation controls. This increment adds manager-owned event/facility resources and hotel-local availability.
+- Front desk: existing reservation and general guest-service workflows. Event enquiries are no longer routed to front desk by default and front desk cannot read or mutate event-department work.
+- Events: new invitation-only `events` membership role. Staff can read only event enquiries assigned to their active same-property membership, accept/update the enquiry, confirm a matching venue slot, record an exception, resume and complete.
+- Facilities: existing assigned room-maintenance and facility-enquiry role. Assigned facilities staff can confirm a matching appointment slot, report/resume exceptions and complete the appointment.
+- Housekeeping: existing pending-turnover assignment, staff cleaning, manager inspection, reclean loop and facilities-maintenance handoff.
+- Restaurant: existing paid-order preparation, delivery exception, verified receipt redemption and guest progress; payment/refund work remains outside this stream.
+- Concierge: existing assigned concierge/transport enquiries; service availability remains an explicit hotel follow-up and is not treated as booked.
+- Inventory: existing draft purchase requests, manager approval, receiving, stock movement and manager-reviewed physical counts.
+
+### Event and facility availability
+
+The repository had guest preferred date/time fields and assignment RPCs, but no event-space or appointment availability model. The new migration adds property-scoped resources and hotel-local availability slots. Managers create resources and windows. Event resources require a party limit and allow one event booking per slot; a facility slot has an explicit appointment capacity. Overlapping active windows for one resource are rejected while the resource row is locked.
+
+Assignment and acceptance do not reserve a slot. A current assigned event/facilities staff member or owner/manager must explicitly confirm a resource and matching slot. The transaction locks the enquiry and slot, checks active same-property authorization, department, preferred date/time, party limit and remaining capacity, then records the booking, updates the enquiry and audit trail atomically. A capacity race returns a recoverable conflict without changing the enquiry or consuming capacity. The booking request key makes retry after a lost response return the original booking.
+
+Booked arrangements have version-checked `confirmed`, `in_progress`, `exception` and `completed` transitions. An exception needs an internal note; a completion resolves the original enquiry. Guest tracking returns only resource name, date, local start/end and booking status; internal notes and staff identity are excluded. Hotel OS records confirmation but does not send an email or message. Staff must contact the guest through the hotel's approved channel; notification delivery is not implemented by this increment.
+
+Calendar times are hotel-local times stored without a timezone offset. The staff screen labels them as hotel local time. This follows the resource schedule model and avoids pretending the request's preferred time is a reservation.
+
+### Changed screens and source IDs
+
+The 260 visual design frames remain unchanged. The screen-route CSV now maps two code routes that have no supplied design asset:
+
+- `W3-OPS-CALENDAR`: manager event/facility resource and slot management at `manage.html#enquiriesTab`.
+- `W3-OPS-EVENT-QUEUE`: assigned event staff workspace at `manage.html#staffWorkspace`.
+
+Existing `GS-EVT-*`, `GS-FAC-*` and `GE-08-*` route rows were updated for the new event role, explicit slot confirmation and guest-visible appointment details. The referenced 260-screen ZIP was not attached or opened; no staff-specific Brilliant board was present in the shared links.
+
+### Verification and remaining acceptance
+
+- Feature-branch changes: hosted CI pending until the draft PR is opened. The feature branch is based on the inspected development head above; no code has been pushed to the shared branch.
+- Local tests and local PostgreSQL/Supabase tests: not run, per instruction.
+- GitHub Actions will run isolated regression/typechecking and the repository migration chain plus focused disposable PostgreSQL department tests when the draft PR targets `chatgpt/guest-experience-20261204`.
+- Responsive/accessibility checks in this branch cover labeled form controls and live status regions only. Full browser checks at 390/834/1440 px, keyboard/screen-reader review, visual parity and authenticated hotel acceptance remain open.
+- No real guest records, live payment, production resource, production database, deployment or live site was used. No notification was sent.
+
 ## Design inventory and route mapping
 
 The canonical CSV is [DESIGN_SCREEN_ROUTE_MAP.csv](DESIGN_SCREEN_ROUTE_MAP.csv): every row maps a screen ID to board/module, exported asset, variant, related current route/source files, actor, current coverage classification, and remaining verification/gap. Its 260 entries are grouped:
@@ -71,8 +115,9 @@ Still open: a complete durable guest account/profile lifecycle; policy-approved 
 
 ### Hotel departments and handoffs
 
-Staff operations are not a completed hotel-wide operational system. Existing workflows cover selected reservation approvals, front-desk requests and event enquiry assignment, restaurant paid orders/preparation, delivery exceptions and guest progress, receipt verification, manager assignment and housekeeping inspection/maintenance turnover, arrival/departure handoffs, and locally tested inventory count review. Verify role matrix and tenant scoping per department using real authenticated isolated accounts. Owner staff invitations, invitation withdrawal, directory, role changes, access deactivation and audit review are implemented and hosted-CI verified; owner acceptance remains open. Other outstanding or partial areas include concierge dispatch, facilities appointment availability/fulfillment, event space/date capacity checks and confirmed fulfillment, front-desk exception handling, inventory-team hotel acceptance, finance posting and daily close, owner reporting/exports, system-wide Auth session revocation, and notification/shift handoffs. Supplier/order tracking exists but has no external supplier integration and has not had hotel-user acceptance. A separate staff/department design source was not verified; do not invent a screen inventory for it.
+Staff operations are not a completed hotel-wide operational system. Existing workflows cover selected reservation approvals, front-desk requests, event enquiry assignment, restaurant paid orders/preparation and delivery exceptions, receipt verification, manager assignment, housekeeping inspection/maintenance turnover, arrival/departure handoffs, and inventory count review. This increment separates event enquiries from front desk, adds an invitation-only events role, and adds manager-managed resource calendars with assigned events/facilities confirmation, exception, resume and completion transitions. SQL locks confirmed slots and checks capacity, membership, property, expected versions and idempotency; assignment still does not reserve capacity or confirm service. Guest status reveals only confirmed resource/date/time. Staff notifications are not sent by this increment.
 
+Remaining partial areas include concierge dispatch without booking availability, front-desk exception handling, independent handoff/notification delivery, inventory team hotel acceptance, finance posting and daily close, owner reports/exports, and system-wide auth session revocation. Housekeeping, restaurant and inventory review remain existing workflows; this increment does not replace them. A separate staff or department design source was not verified.
 ### Payment, refund and reconciliation
 
 Local tests cover synthetic Paystack behavior and Stripe Checkout: server-priced NGN sessions, stable reference/idempotency, raw-body signature validation, server-side session retrieval, payment mode/amount/currency checks, service-only settlement, event deduplication and receipt status. Hosted CI run `47542651240` included all 39 PostgreSQL tests. This does not equal provider acceptance. Outstanding acceptance: provider account/currency eligibility, callback/signing configuration, ambiguous initialization recovery, merchant identity, authenticated guest receipt access, room/food fulfillment, reconciliation across charges/reservations/folios/refunds/payouts, refund authorization/limits/partial and duplicate requests, disputes/reversals/manual review, operator audit and alerting. No provider sandbox or real transaction has been run; the user declined payment-sandbox work. Refund execution and live checkout remain off pending the hotel's activation decision. Never issue a second refund on an uncertain result.

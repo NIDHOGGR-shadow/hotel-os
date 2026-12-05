@@ -353,12 +353,12 @@ async function loadAuditReview(){
     list.replaceChildren(node('p','Activity is unavailable. Refresh to try again.','helper'));
   }
 }
-const ENQUIRY_ROLES=new Set(['owner','manager','front_desk','concierge','facilities','restaurant','housekeeping']);
+const ENQUIRY_ROLES=new Set(['owner','manager','front_desk','events','concierge','facilities','restaurant','housekeeping']);
 const ENQUIRY_STATUS={open:'New request',in_progress:'In progress',resolved:'Resolved',cancelled:'Cancelled'};
 const ENQUIRY_KINDS={general:'Contact',dining:'Dining',event:'Event',service:'Service'};
 const ENQUIRY_TOPICS={private_feedback:'Private feedback',complaint_follow_up:'Complaint follow-up',facility_appointment:'Facility appointment'};
 const enquiryLoads=new WeakMap();
-function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[],facilityStaff=[]){
+function enquiryItem(record,eventStaff=[],conciergeStaff=[],facilityStaff=[],serviceResources=[],serviceSlots=[],serviceBookings=[],reload=()=>{}){
   const card=node('article',undefined,'admin-record enquiry-record');
   const heading=node('div',undefined,'enquiry-heading');
   heading.append(node('strong',record.reference),node('span',ENQUIRY_KINDS[record.kind]||'Request','eyebrow'));
@@ -367,14 +367,79 @@ function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[],facilityStaff=[]
   card.append(node('h3',record.guest_name+' · '+(ENQUIRY_TOPICS[record.topic]||record.topic.replace(/_/g,' '))));
   card.append(node('p',[record.guest_email,record.guest_phone].filter(Boolean).join(' · '),'enquiry-contact'));
   const preference=[record.preferred_date,record.preferred_time?.slice(0,5),record.party_size?record.party_size+' guests':null].filter(Boolean).join(' · ');
+  const department=record.kind==='event'?'events':record.kind==='service'&&record.topic==='facility_appointment'?'facilities':null;
+  const arrangement=department?serviceBookings.find(item=>item.enquiry_id===record.id):null;
   if(preference)card.append(node('p','Requested: '+preference,'helper'));
   card.append(node('p',record.detail,'enquiry-detail'));
-  if(record.kind==='event')card.append(node('p','This is an enquiry only. Check event dates, space and capacity before confirming arrangements.','helper'));
-  if(record.kind==='service'&&record.topic==='facility_appointment')card.append(node('p','This is an appointment request only. Check facility availability before confirming a time.','helper'));
+  if(record.kind==='event')card.append(node('p',arrangement?'A venue and time are confirmed in Hotel OS. Contact the guest through the hotel approved channel.':'This is an enquiry only. Check event dates, space and capacity before confirming arrangements.','helper'));
+  if(record.kind==='service'&&record.topic==='facility_appointment')card.append(node('p',arrangement?'A facility time is confirmed in Hotel OS. Contact the guest through the hotel approved channel.':'This is an appointment request only. Check facility availability before confirming a time.','helper'));
+  const resourceById=new Map(serviceResources.map(item=>[item.id,item]));
+  const slotById=new Map(serviceSlots.map(item=>[item.id,item]));
+  const authorized=department&&(['owner','manager'].includes(currentRole)||(record.assigned_to===identity?.id&&currentRole===department));
+  if(arrangement){
+    const resource=resourceById.get(arrangement.resource_id),slot=slotById.get(arrangement.slot_id);
+    if(resource&&slot)card.append(node('p','Confirmed: '+resource.name+' · '+slot.service_date+' · '+slot.starts_at.slice(0,5)+'–'+slot.ends_at.slice(0,5)+' (hotel local time).','helper'));
+    card.append(node('p','Arrangement status: '+arrangement.status.replaceAll('_',' '),'helper'));
+    if(authorized&&arrangement.status!=='completed'){
+      const workflow=node('div',undefined,'enquiry-update');
+      const noteLabel=node('label',arrangement.status==='exception'?'Follow-up note':'Internal exception note'),workflowNote=document.createElement('textarea');
+      workflowNote.rows=2;workflowNote.maxLength=1000;workflowNote.setAttribute('aria-label','Internal arrangement note for '+record.reference);
+      noteLabel.append(workflowNote);workflow.append(noteLabel);
+      const choices=arrangement.status==='confirmed'?[['in_progress','Start arrangement'],['exception','Report exception']]:
+        arrangement.status==='in_progress'?[['completed','Complete arrangement'],['exception','Report exception']]:
+        [['in_progress','Resume arrangement']];
+      for(const [next,label] of choices){
+        const action=node('button',label,next==='exception'?'button outline':'button');action.type='button';
+        action.addEventListener('click',async()=>{
+          const text=workflowNote.value.trim();
+          if(next==='exception'&&text.length<5){workflowNote.setCustomValidity('Describe the issue in at least five characters.');workflowNote.reportValidity();return;}
+          workflowNote.setCustomValidity('');action.disabled=true;
+          try{await operations('transition_service_booking',{p_property:config.propertyId,p_booking:arrangement.id,p_status:next,p_note:text,p_version:arrangement.version});await reload();}
+          catch(error){message.textContent=(error.message||'Could not update the arrangement.')+' Refresh the request before trying again.';action.disabled=false;}
+        });
+        workflow.append(action);
+      }
+      card.append(workflow);
+    }
+  }else if(authorized){
+    const matching=serviceSlots.filter(slot=>{
+      const resource=resourceById.get(slot.resource_id);
+      return slot.active&&slot.service_date===record.preferred_date&&Number(slot.reserved_bookings)<Number(slot.max_bookings)
+        &&resource?.active&&resource.department===department
+        &&(!record.preferred_time||(slot.starts_at.slice(0,5)<=record.preferred_time.slice(0,5)&&slot.ends_at.slice(0,5)>record.preferred_time.slice(0,5)))
+        &&(resource.party_limit===null||resource.party_limit===undefined||Number(record.party_size)<=Number(resource.party_limit));
+    });
+    const confirmForm=node('form',undefined,'enquiry-update'),slotLabel=node('label','Available '+(department==='events'?'event venue':'facility time'));
+    const slotSelect=document.createElement('select');slotSelect.required=true;slotSelect.setAttribute('aria-label','Available slot for '+record.reference);
+    const empty=node('option','Choose a matching availability slot');empty.value='';slotSelect.append(empty);
+    for(const slot of matching){
+      const resource=resourceById.get(slot.resource_id),option=node('option',resource.name+' · '+slot.starts_at.slice(0,5)+'–'+slot.ends_at.slice(0,5)+' · '+slot.reserved_bookings+'/'+slot.max_bookings+' booked');
+      option.value=slot.id;option.dataset.resource=resource.id;slotSelect.append(option);
+    }
+    slotLabel.append(slotSelect);confirmForm.append(slotLabel);
+    const confirm=node('button','Confirm and reserve slot','button');confirm.type='submit';confirm.disabled=!matching.length;confirmForm.append(confirm);
+    const availabilityMessage=node('p',matching.length?'Selecting a slot here confirms it and reserves its capacity atomically.':'No active matching availability is listed. The enquiry remains unconfirmed.','form-message');
+    availabilityMessage.setAttribute('role','status');availabilityMessage.setAttribute('aria-live','polite');
+    confirmForm.addEventListener('submit',async event=>{
+      event.preventDefault();const selected=slotSelect.selectedOptions[0];if(!selected?.value)return;
+      confirm.disabled=slotSelect.disabled=true;availabilityMessage.textContent='Checking current availability…';
+      const storageKey='hotel-os.service-booking-request.v1:'+config.propertyId+':'+record.id;
+      let requestKey='';
+      try{requestKey=sessionStorage.getItem(storageKey)||'';}catch{}
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestKey)){
+        requestKey=window.crypto.randomUUID();try{sessionStorage.setItem(storageKey,requestKey);}catch{}
+      }
+      try{await operations('confirm_service_booking',{p_property:config.propertyId,p_enquiry:record.id,p_resource:selected.dataset.resource,p_slot:selected.value,p_request_key:requestKey,p_version:record.version});try{sessionStorage.removeItem(storageKey);}catch{}await reload();}
+      catch(error){availabilityMessage.textContent=(error.message||'Could not confirm this arrangement.')+' Refresh availability before trying again.';confirm.disabled=false;slotSelect.disabled=false;}
+    });
+    card.append(confirmForm,availabilityMessage);
+  }
   card.append(node('small','Received '+new Date(record.created_at).toLocaleString('en-GB',{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'})+' (Lagos time)'));
   const controls=node('div',undefined,'enquiry-update');
   const statusLabel=node('label','Status'),select=document.createElement('select');
   for(const [value,label] of Object.entries(ENQUIRY_STATUS)){
+    if(department&&value==='resolved'&&record.status!=='resolved')continue;
+    if(department&&arrangement&&value==='cancelled')continue;
     const option=node('option',label);option.value=value;select.append(option);
   }
   select.value=record.status;select.setAttribute('aria-label','Status for '+record.reference);statusLabel.append(select);
@@ -392,7 +457,7 @@ function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[],facilityStaff=[]
         p_status:nextStatus,p_note:nextNote,p_version:record.version});
       record.status=nextStatus;record.staff_note=nextNote;record.version+=1;
       badge.textContent=ENQUIRY_STATUS[nextStatus];note.value=nextNote;
-      message.textContent='Saved. Contact the guest separately to confirm any arrangements.';
+      message.textContent='Saved. Contact the guest through the hotel approved channel if an arrangement needs confirmation.';
     }catch(error){message.textContent=(error.message||'Could not confirm the update.')+' Use Refresh requests to read the latest record.';}
     finally{save.disabled=false;select.disabled=false;note.disabled=false;}
   });
@@ -401,8 +466,8 @@ function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[],facilityStaff=[]
   const conciergeRouting=record.kind==='service'&&['concierge','transport'].includes(record.topic);
   const facilityRouting=record.kind==='service'&&record.topic==='facility_appointment';
   if((eventRouting||conciergeRouting||facilityRouting)&&['owner','manager'].includes(currentRole)){
-    const staff=eventRouting?frontDeskStaff:conciergeRouting?conciergeStaff:facilityStaff;
-    const team=eventRouting?'front desk':conciergeRouting?'concierge':'facilities';
+    const staff=eventRouting?eventStaff:conciergeRouting?conciergeStaff:facilityStaff;
+    const team=eventRouting?'events':conciergeRouting?'concierge':'facilities';
     const dispatch=node('form',undefined,'enquiry-update'),assigneeLabel=node('label','Assign to '+team),assignee=document.createElement('select');
     assignee.required=true;assignee.setAttribute('aria-label',team+' owner for '+record.reference);
     const placeholder=node('option','Choose active '+team+' staff');placeholder.value='';assignee.append(placeholder);
@@ -450,10 +515,18 @@ async function loadEnquiries(rootId,reference){
     if(!stillCurrent())return;
     const records=Array.isArray(response.data)?response.data:[];
     const staffRows=Array.isArray(staffResponse.data)?staffResponse.data:[];
-    const frontDeskStaff=staffRows.filter(person=>person.active&&person.role==='front_desk');
+    const eventStaff=staffRows.filter(person=>person.active&&person.role==='events');
     const conciergeStaff=staffRows.filter(person=>person.active&&person.role==='concierge');
     const facilityStaff=staffRows.filter(person=>person.active&&person.role==='facilities');
-    records.forEach(record=>root.append(enquiryItem(record,frontDeskStaff,conciergeStaff,facilityStaff)));
+    if(['owner','manager'].includes(currentRole))void loadServiceCalendar();
+    const resourceResult=await operations('hotel_service_resources').catch(()=>({data:[]}));
+    const slotResult=await operations('hotel_service_availability_slots').catch(()=>({data:[]}));
+    const bookingResult=await operations('hotel_service_bookings').catch(()=>({data:[]}));
+    if(!stillCurrent())return;
+    const serviceResources=Array.isArray(resourceResult.data)?resourceResult.data:[];
+    const serviceSlots=Array.isArray(slotResult.data)?slotResult.data:[];
+    const serviceBookings=Array.isArray(bookingResult.data)?bookingResult.data:[];
+    records.forEach(record=>root.append(enquiryItem(record,eventStaff,conciergeStaff,facilityStaff,serviceResources,serviceSlots,serviceBookings,()=>loadEnquiries(rootId,reference))));
     if(reference){
       msg(statusId,records.length?'Request found.':'No matching request available for your role.',true);
       return;
@@ -461,6 +534,50 @@ async function loadEnquiries(rootId,reference){
     if(!records.length)root.append(node('p','No requests for your team yet.','helper'));
     msg(statusId,records.length?records.length+' recent requests. '+records.filter(record=>record.status==='open').length+' new.':'Your inbox is up to date.',true);
   }catch(error){if(stillCurrent())msg(statusId,error.message||'Requests are temporarily unavailable.');}
+}
+const serviceCalendarState={resources:[],slots:[]};
+async function loadServiceCalendar(){
+  const section=maybeEl('serviceCalendarAdmin');if(!section)return;
+  const manager=['owner','manager'].includes(currentRole);section.hidden=!manager;if(!manager)return;
+  const list=maybeEl('serviceCalendarList'),resourceSelect=maybeEl('serviceSlotResource');
+  if(!list||!resourceSelect)return;
+  const property=config?.propertyId,role=currentRole,person=identity?.id;
+  const current=()=>session&&config?.propertyId===property&&currentRole===role&&identity?.id===person;
+  try{
+    const [resourceResult,slotResult]=await Promise.all([
+      operations('hotel_service_resources'),operations('hotel_service_availability_slots')
+    ]);
+    if(!current())return;
+    serviceCalendarState.resources=Array.isArray(resourceResult.data)?resourceResult.data:[];
+    serviceCalendarState.slots=Array.isArray(slotResult.data)?slotResult.data:[];
+    resourceSelect.replaceChildren();
+    const placeholder=node('option','Choose resource');placeholder.value='';resourceSelect.append(placeholder);
+    for(const resource of serviceCalendarState.resources.filter(item=>item.active)){
+      const option=node('option',resource.department==='events'?'Event venue · '+resource.name:'Facility · '+resource.name);
+      option.value=resource.id;option.dataset.department=resource.department;resourceSelect.append(option);
+    }
+    const capacity=maybeEl('serviceSlotCapacity');
+    const setCapacity=()=>{const events=resourceSelect.selectedOptions[0]?.dataset.department==='events';if(capacity){capacity.disabled=events;capacity.required=!events;capacity.value=events?'1':capacity.value||'1';}};
+    resourceSelect.onchange=setCapacity;setCapacity();
+    list.replaceChildren();
+    if(!serviceCalendarState.resources.length)list.append(node('p','No event or facility resources configured yet.','helper'));
+    for(const resource of serviceCalendarState.resources){
+      const card=node('article',undefined,'admin-record'),heading=node('h3',resource.name+' · '+resource.department);
+      card.append(heading,node('p',resource.department==='events'?'Maximum party size: '+resource.party_limit:'Facility appointment resource','helper'));
+      const matching=serviceCalendarState.slots.filter(slot=>slot.resource_id===resource.id);
+      for(const slot of matching){
+        const row=node('div',undefined,'enquiry-update');
+        row.append(node('span',slot.service_date+' · '+slot.starts_at.slice(0,5)+'–'+slot.ends_at.slice(0,5)+' · '+slot.reserved_bookings+'/'+slot.max_bookings+' booked'+(slot.active?'':' · inactive')));
+        if(slot.active&&Number(slot.reserved_bookings)===0){
+          const disable=node('button','Remove availability','button outline');disable.type='button';
+          disable.addEventListener('click',async()=>{disable.disabled=true;try{await operations('deactivate_service_slot',{p_property:property,p_slot:slot.id,p_active:false,p_version:slot.version});await loadServiceCalendar();await loadEnquiries('enquiriesList');}catch(error){msg('serviceSlotStatus',(error.message||'Could not remove availability.')+' Refresh the calendar and try again.');disable.disabled=false;}});
+          row.append(disable);
+        }
+        card.append(row);
+      }
+      list.append(card);
+    }
+  }catch(error){if(current())msg('serviceSlotStatus',error.message||'Department availability is temporarily unavailable.');}
 }
 const stayHandoffRoles=new Set(['owner','manager','front_desk']);
 const stayHandoffLoads=new WeakMap();
@@ -600,6 +717,7 @@ async function loadHousekeepingDispatch(){
  }catch(error){if(current())status.textContent=error.message||'Housekeeping tasks are temporarily unavailable.';}
 }
 const STAFF_VIEWS={
+  events:{resource:'guest_enquiries',title:'Event enquiries',description:'Review assigned event enquiries. Confirm only after selecting an available event venue and time.'},
   front_desk:{resource:'reservations',title:'Reservations',description:'View the reservation records assigned to HOTEL front desk.'},
   concierge:{resource:'guest_enquiries',title:'Concierge requests',description:'Follow up on concierge and transport enquiries. Requests remain unconfirmed until the guest receives a separate confirmation.'},
   facilities:{resource:'room_maintenance_issues',title:'Facilities maintenance',description:'Work assigned room maintenance issues. A repaired room returns to housekeeping and stays unavailable until cleaning and inspection pass.'},
@@ -1006,7 +1124,7 @@ async function loadStaffMembers(){
         const controls=node('div',undefined,'admin-controls');
         const roleLabel=node('label','Role for '+accountLabel+' '),roleSelect=document.createElement('select');
         roleSelect.setAttribute('aria-label','Role for '+accountLabel);
-        for(const [value,label] of [['manager','Manager'],['front_desk','Front desk'],['concierge','Concierge'],['facilities','Facilities'],['restaurant','Restaurant'],['inventory','Inventory'],['housekeeping','Housekeeping'],['accountant','Accountant']]){
+        for(const [value,label] of [['manager','Manager'],['front_desk','Front desk'],['concierge','Concierge'],['facilities','Facilities'],['events','Events'],['restaurant','Restaurant'],['inventory','Inventory'],['housekeeping','Housekeeping'],['accountant','Accountant']]){
           const option=document.createElement('option');option.value=value;option.textContent=label;roleSelect.append(option);
         }
         roleSelect.value=person.role;
@@ -1299,6 +1417,33 @@ document.querySelectorAll('[data-find-enquiry]').forEach(form=>form.addEventList
   referenceField.value=reference;
   void loadEnquiries(form.dataset.findEnquiry,reference);
 }));
+const serviceResourceForm=maybeEl('serviceResourceForm'),serviceSlotForm=maybeEl('serviceSlotForm');
+const updateServiceResourcePartyLimit=()=>{
+  const department=serviceResourceForm?.elements?.namedItem('department')?.value,field=serviceResourceForm?.elements?.namedItem('partyLimit');
+  if(!field)return;field.required=department==='events';field.disabled=department!=='events';
+};
+serviceResourceForm?.elements?.namedItem('department')?.addEventListener('change',updateServiceResourcePartyLimit);
+updateServiceResourcePartyLimit();
+serviceResourceForm?.addEventListener('submit',async event=>{
+  event.preventDefault();if(!formValid(serviceResourceForm))return;
+  const fields=new FormData(serviceResourceForm),department=String(fields.get('department')),name=String(fields.get('name')).trim();
+  const partyLimit=department==='events'?Number(fields.get('partyLimit')):null;
+  const submit=serviceResourceForm.querySelector('button[type=submit]');submit.disabled=true;
+  try{await operations('create_service_resource',{p_property:config.propertyId,p_department:department,p_name:name,p_party_limit:partyLimit});serviceResourceForm.reset();await loadServiceCalendar();await loadEnquiries('enquiriesList');msg('serviceResourceStatus','Resource added. Add hotel-local availability slots before confirming a request.',true);}
+  catch(error){msg('serviceResourceStatus',error.message||'Could not add the resource.');}
+  finally{submit.disabled=false;}
+});
+serviceSlotForm?.addEventListener('submit',async event=>{
+  event.preventDefault();if(!formValid(serviceSlotForm))return;
+  const fields=new FormData(serviceSlotForm),resourceId=String(fields.get('resource')),resource=serviceCalendarState.resources.find(item=>item.id===resourceId);
+  const start=String(fields.get('start')),end=String(fields.get('end')),date=String(fields.get('date'));
+  if(!resource||end<=start){msg('serviceSlotStatus','Choose a resource and an end time after the start time.');return;}
+  const submit=serviceSlotForm.querySelector('button[type=submit]');submit.disabled=true;
+  try{await operations('create_service_slot',{p_property:config.propertyId,p_resource:resourceId,p_date:date,p_start:start,p_end:end,p_max_bookings:resource.department==='events'?1:Number(fields.get('maxBookings'))});serviceSlotForm.reset();await loadServiceCalendar();await loadEnquiries('enquiriesList');msg('serviceSlotStatus','Availability added in hotel local time.',true);}
+  catch(error){msg('serviceSlotStatus',error.message||'Could not add availability.');}
+  finally{submit.disabled=false;}
+});
+maybeEl('refreshServiceCalendar')?.addEventListener('click',()=>void loadServiceCalendar());
 document.querySelectorAll('[data-refresh-enquiries]').forEach(button=>button.addEventListener('click',async()=>{
   button.disabled=true;
   try{await loadEnquiries(button.dataset.refreshEnquiries);}finally{button.disabled=false;}

@@ -89,7 +89,7 @@ async function trackService(body,res,base,headers,key,property,request){
   if(Object.keys(body).length!==3||typeof reference!=='string'||!REFERENCE.test(reference)
     ||typeof token!=='string'||!TRACKING_TOKEN.test(token))throw new InputError('Invalid tracking request.');
   const params=new URLSearchParams({
-    select:'request_key,status',property_id:'eq.'+property,kind:'eq.service',reference:'eq.'+reference,limit:'1'
+    select:'id,request_key,status',property_id:'eq.'+property,kind:'eq.service',reference:'eq.'+reference,limit:'1'
   });
   const upstream=await request(base+'/rest/v1/guest_enquiries?'+params,{headers,signal:AbortSignal.timeout(10000)});
   if(!upstream.ok)return reply(res,503,{error:'Request tracking is temporarily unavailable.'});
@@ -100,7 +100,18 @@ async function trackService(body,res,base,headers,key,property,request){
   const matches=timingSafeEqual(Buffer.from(token,'hex'),Buffer.from(expected,'hex'));
   if(!hasRecord||!matches||!SERVICE_STATES.has(record.status))
     return reply(res,404,{error:'This request is not available for tracking. Contact the hotel with your reference.'});
-  return reply(res,200,{reference,status:record.status});
+  const bookingParams=new URLSearchParams({
+    select:'status,hotel_service_resources!hotel_service_bookings_property_id_resource_id_fkey(name),hotel_service_availability_slots!hotel_service_bookings_property_id_slot_id_fkey(service_date,starts_at,ends_at)',
+    property_id:'eq.'+property,enquiry_id:'eq.'+record.id,limit:'1'
+  });
+  const bookingResponse=await request(base+'/rest/v1/hotel_service_bookings?'+bookingParams,{headers,signal:AbortSignal.timeout(10000)});
+  if(!bookingResponse.ok)return reply(res,503,{error:'Request tracking is temporarily unavailable.'});
+  const bookingRows=await bookingResponse.json(),booking=Array.isArray(bookingRows)?bookingRows[0]:null;
+  const resource=booking?.hotel_service_resources,slot=booking?.hotel_service_availability_slots;
+  const safeBooking=booking&&typeof resource?.name==='string'&&typeof slot?.service_date==='string'
+    ?{status:booking.status,resourceName:resource.name,date:slot.service_date,startsAt:String(slot.starts_at).slice(0,5),endsAt:String(slot.ends_at).slice(0,5)}
+    :null;
+  return reply(res,200,{reference,status:record.status,...(safeBooking?{booking:safeBooking}:{})});
 }
 export async function handleGuestEnquiries(req,res,env=process.env,request=fetch){
   if(req.method!=='GET'&&req.method!=='POST'){

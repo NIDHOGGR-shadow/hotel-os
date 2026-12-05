@@ -1,5 +1,7 @@
 name: Isolated Hotel OS regression
 on:
+  pull_request:
+    branches: ['chatgpt/guest-experience-20261204']
   push:
     branches: ['chatgpt/guest-experience-20261204']
   workflow_dispatch:
@@ -7,7 +9,7 @@ permissions:
   contents: read
 jobs:
   regression:
-    if: github.ref == 'refs/heads/chatgpt/guest-experience-20261204'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/chatgpt/guest-experience-20261204'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -35,7 +37,7 @@ jobs:
         run: npm run typecheck
 
   postgres-payment:
-    if: github.ref == 'refs/heads/chatgpt/guest-experience-20261204'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/chatgpt/guest-experience-20261204'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     services:
@@ -75,5 +77,5 @@ jobs:
       - name: Verify SQL constraints and real concurrent transactions
         env:
           HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: node --test tests/postgres-payment-concurrency.pg.mjs tests/postgres-reservation-approval.pg.mjs tests/postgres-stripe-settlement.pg.mjs tests/postgres-guest-stay-transfer.pg.mjs
+        run: node --test tests/postgres-payment-concurrency.pg.mjs tests/postgres-reservation-approval.pg.mjs tests/postgres-stripe-settlement.pg.mjs tests/postgres-guest-stay-transfer.pg.mjs tests/postgres-department-booking.pg.mjs
 

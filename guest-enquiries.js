@@ -65,11 +65,14 @@
       });
       const data=await response.json();
       if(trackingReceipt!==receipt)return;
-      output.textContent=response.ok&&data.reference===receipt.reference&&Object.hasOwn(trackingLabels,data.status)
-        ?trackingLabels[data.status]
-        :response.status===404
-          ?'This request is unavailable. Contact the hotel with your reference.'
-          :'Could not check status. Please try again.';
+      if(response.ok&&data.reference===receipt.reference&&Object.hasOwn(trackingLabels,data.status)){
+        const booking=data.booking;
+        output.textContent=booking&&typeof booking.resourceName==='string'&&typeof booking.date==='string'
+          ?'Confirmed: '+booking.resourceName+' on '+booking.date+' from '+booking.startsAt+' to '+booking.endsAt+' (hotel local time). '+trackingLabels[data.status]
+          :trackingLabels[data.status];
+      }else output.textContent=response.status===404
+        ?'This request is unavailable. Contact the hotel with your reference.'
+        :'Could not check status. Please try again.';
     }catch{
       if(trackingReceipt===receipt)output.textContent='Could not check status. Please try again.';
     }finally{button.disabled=false;}

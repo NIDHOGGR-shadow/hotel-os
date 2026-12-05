@@ -26,7 +26,7 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,49);
+ assert.equal(Object.keys(actions).length,54);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
@@ -290,4 +290,20 @@ test('kitchen preparation action cannot accept fulfillment as a transition',()=>
  assert.equal(validateAction('update_food_handoff',{p_property:property,p_reference:'food-'+key,p_status:'exception',p_note:'Guest could not be reached at room 101',p_version:3}).fn,'hotel_update_food_handoff');
  assert.throws(()=>validateAction('update_food_handoff',{p_property:property,p_reference:'food-'+key,p_status:'delivered',p_note:'',p_version:3}),/Invalid food handoff status/);
  assert.throws(()=>validateAction('update_food_handoff',{p_property:property,p_reference:'food-'+key,p_status:'exception',p_note:'No',p_version:3}),/at least 10 characters/);
+});
+
+test('Department availability mutations validate hotel-local slots and explicit current-version confirmation',()=>{
+ const id='66666666-6666-4666-8666-666666666666',requestKey='77777777-7777-4777-8777-777777777777';
+ assert.equal(validateAction('create_service_resource',{p_property:property,p_department:'events',p_name:'Ballroom',p_party_limit:120}).fn,'hotel_create_service_resource');
+ assert.equal(validateAction('create_service_resource',{p_property:property,p_department:'facilities',p_name:'Spa room',p_party_limit:null}).params.p_party_limit,null);
+ assert.throws(()=>validateAction('create_service_resource',{p_property:property,p_department:'front_desk',p_name:'Ballroom',p_party_limit:120}));
+ assert.throws(()=>validateAction('create_service_resource',{p_property:property,p_department:'events',p_name:'Ballroom',p_party_limit:0}));
+ assert.equal(validateAction('create_service_slot',{p_property:property,p_resource:id,p_date:'2027-01-10',p_start:'09:30',p_end:'10:00',p_max_bookings:3}).fn,'hotel_create_service_slot');
+ assert.throws(()=>validateAction('create_service_slot',{p_property:property,p_resource:id,p_date:'2027-01-10',p_start:'9:30',p_end:'10:00',p_max_bookings:3}));
+ const confirm=validateAction('confirm_service_booking',{p_property:property,p_enquiry:id,p_resource:id,p_slot:id,p_request_key:requestKey,p_version:2});
+ assert.equal(confirm.fn,'hotel_confirm_service_booking');
+ assert.equal(validateAction('transition_service_booking',{p_property:property,p_booking:id,p_status:'exception',p_note:'Guest needs a later time',p_version:2}).fn,'hotel_transition_service_booking');
+ assert.throws(()=>validateAction('transition_service_booking',{p_property:property,p_booking:id,p_status:'confirmed',p_note:'',p_version:2}));
+ assert.throws(()=>validateAction('confirm_service_booking',{p_property:property,p_enquiry:id,p_resource:id,p_slot:id,p_request_key:requestKey,p_version:0}));
+ assert.equal(validateAction('update_staff_access',{p_property:property,p_user:id,p_expected_role:'events',p_expected_active:true,p_role:'facilities',p_active:true}).fn,'hotel_update_staff_access');
 });
