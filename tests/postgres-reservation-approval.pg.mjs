@@ -69,7 +69,7 @@ test('Event enquiries route only to active same-property events staff and never 
  assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='event_enquiry.assigned' and entity_id="+q(event)),'1');
  assert.equal(await row(x,'status'),'confirmed');
  assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
- assert.equal(await user(x.desk,"select count(*) from public.guest_enquiries where property_id="+q(x.p)+" and kind='event"),'0');
+ assert.equal(await user(x.desk,"select count(*) from public.guest_enquiries where property_id="+q(x.p)+" and kind="+q('event')),'0');
  await run("update public.guest_enquiries set status='resolved' where property_id="+q(x.p)+" and id="+q(event));
  await fail(assign(x.manager,eventsStaff,2),/Event enquiry unavailable/);
  assert.equal(await user(x.other,"select count(*) from public.guest_enquiries where property_id="+q(x.p)), '0');

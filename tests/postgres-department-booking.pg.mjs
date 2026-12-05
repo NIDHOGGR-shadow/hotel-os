@@ -48,11 +48,11 @@ test('Event role invitation, assignment, read isolation and explicit venue confi
  await fail(assignEvent(id,inactiveEvent,Number(version)),/Events staff member unavailable/);
  await fail(assignEvent(id,foreignEvent,Number(version)),/Events staff member unavailable/);
  await fail(user(eventOne,"select public.hotel_assign_event_enquiry("+[prop,id,eventOne,Number(version)].map(q).join(',')+")"),/42501/);
- await fail(assignEvent(id,eventOne,Number(version)-1),/40001/);
+ await fail(assignEvent(id,eventOne,Number(version)+1),/40001/);
  assert.equal(await assignEvent(id,eventOne,Number(version)),id);
  assert.equal(await assignEvent(id,eventOne,Number(version)),id,'same assignment retry is idempotent');
- assert.equal(await user(frontDesk,"select count(*) from public.guest_enquiries where property_id="+q(prop)+" and kind='event"),'0','front desk cannot read event-department work');
- assert.equal(await user(eventTwo,"select count(*) from public.guest_enquiries where property_id="+q(prop)+" and kind='event"),'0','events staff sees only assigned work');
+ assert.equal(await user(frontDesk,"select count(*) from public.guest_enquiries where property_id="+q(prop)+" and kind="+q('event')),'0','front desk cannot read event-department work');
+ assert.equal(await user(eventTwo,"select count(*) from public.guest_enquiries where property_id="+q(prop)+" and kind="+q('event')),'0','events staff sees only assigned work');
  assert.equal(await user(eventOne,"select count(*) from public.guest_enquiries where property_id="+q(prop)+" and id="+q(id)),'1');
  const venue=await resource('events','Conference room',60),venueId=venue;
  await fail(confirm(eventOne,id,venueId,randomUUID(),randomUUID(),Number(version)+1),/no longer available|availability does not match/);
