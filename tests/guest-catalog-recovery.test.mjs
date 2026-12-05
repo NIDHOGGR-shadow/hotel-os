@@ -1,5 +1,3 @@
-/home/noirxvii/.bashrc: line 45: /home/noirxvii/.var/app/com.visualstudio.code/data/../bin/env: No such file or directory
-/home/noirxvii/.bash_profile: line 10: /home/noirxvii/.var/app/com.visualstudio.code/data/../bin/env: No such file or directory
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {handleGuestEnquiries} from '../server/guest-enquiries.js';import {handlePublicCatalog} from '../server/public-catalog.js';
 const env={SUPABASE_URL:'https://example.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_abcdefgh0123456789abcdefgh',HOTEL_PROPERTY_ID:'00000000-0000-4000-8000-000000000001',HOTEL_PUBLIC_URL:'https://hotel.example'};
 function res(){let code,body;return {setHeader(){},status(v){code=v;return this},json(v){body=v;return this},get(){return {code,body}}}}
