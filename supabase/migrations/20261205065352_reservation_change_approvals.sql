@@ -341,7 +341,7 @@ grant execute on function public.hotel_decide_reservation_change(uuid,uuid,boole
 -- The database, not a stale API read, arbitrates cancellation versus
 -- redemption. Both paths acquire the same reservation row lock.
 create function hotel_private.guard_room_redemption() returns trigger
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $room_redemption$
 declare v_session public.hotel_checkout_sessions%rowtype;v_booking public.reservations%rowtype;
 begin
  if new.reference not like 'hotel-%' then return new;end if;
@@ -352,7 +352,7 @@ begin
   raise exception 'Reservation no longer authorizes room fulfillment' using errcode='22023';
  end if;
  return new;
-end $;
+end $room_redemption$;
 revoke all on function hotel_private.guard_room_redemption() from public,anon,authenticated,service_role;
 create trigger room_redemption_requires_current_stay before insert on public.hotel_receipt_redemptions
 for each row execute function hotel_private.guard_room_redemption();
