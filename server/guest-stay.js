@@ -271,7 +271,7 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
   }
   const changes=new URLSearchParams({
    property_id:'eq.'+property,reservation_id:'eq.'+stay.id,requested_by:'is.null',
-   select:'kind,status',order:'created_at.desc',limit:'1'
+   select:'kind,status',order:'created_at.desc,id.desc',limit:'1'
   });
   const upstream=await request(admin.url+'/rest/v1/reservation_change_requests?'+changes,{
    headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000)

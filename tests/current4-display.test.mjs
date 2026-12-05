@@ -79,6 +79,13 @@ test('My Stay explains recovery after declined or expired requests and keeps the
   assert.equal(g.get('stay-change').hidden,false);
  }
 });
+test('My Stay explains missing and reversed replacement dates before asking for a price estimate',async()=>{
+ const g=await guest();
+ await g.quote();assert.match(g.get('stay-price-quote-status').textContent,/choose both check-in and check-out dates/i);
+ g.get('stay-new-in').value='2027-03-18';g.get('stay-new-out').value='2027-03-15';
+ await g.quote();assert.match(g.get('stay-price-quote-status').textContent,/check-out must be later than check-in/i);
+ assert.equal(g.calls.filter(call=>call.view==='quote').length,0);
+});
 test('My Stay requires a current-date quote and explicit consent before a hotel review request',async()=>{
  const g=await guest(),submit=g.get('stay-change-submit'),checkIn=g.get('stay-new-in'),checkOut=g.get('stay-new-out');
  assert.equal(submit.disabled,true);

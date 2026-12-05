@@ -48,7 +48,14 @@
   return new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(whole)+'.'+String(cents).padStart(2,'0');
  };
  quoteButton.addEventListener('click',async()=>{
-  if(!attempt||!replacementCheckIn.value||!replacementCheckOut.value||quoteButton.disabled)return;
+  if(!attempt||quoteButton.disabled)return;
+  if(!replacementCheckIn.value||!replacementCheckOut.value){
+   quoteStatus.textContent='Choose both check-in and check-out dates before requesting the room-price estimate.';
+   (!replacementCheckIn.value?replacementCheckIn:replacementCheckOut).focus?.();return;
+  }
+  if(replacementCheckOut.value<=replacementCheckIn.value){
+   quoteStatus.textContent='Check-out must be later than check-in.';replacementCheckOut.focus?.();return;
+  }
   clearQuote();const sequence=quoteSequence;quoteButton.disabled=true;quoteStatus.textContent='Checking the current room-price estimate…';
   try{
    const response=await send({view:'quote',quote:{checkIn:replacementCheckIn.value,checkOut:replacementCheckOut.value}});
