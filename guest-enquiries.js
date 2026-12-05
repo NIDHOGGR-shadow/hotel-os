@@ -1,3 +1,5 @@
+/home/noirxvii/.bashrc: line 45: /home/noirxvii/.var/app/com.visualstudio.code/data/../bin/env: No such file or directory
+/home/noirxvii/.bash_profile: line 10: /home/noirxvii/.var/app/com.visualstudio.code/data/../bin/env: No such file or directory
 'use strict';
 // Receipts are shown only after the server confirms the request was persisted.
 (()=>{
@@ -10,6 +12,7 @@
     return area;
   };
   const tracker=document.querySelector('#service-status');
+  const trackingForm=tracker?.querySelector('[data-service-tracking-form]');
   const trackingKey='hotel-os-latest-service-request';
   const trackingLabels={
     open:'Received. The hotel team will review your request.',
@@ -31,9 +34,24 @@
     const reference=tracker.querySelector('[data-service-reference]');
     reference.hidden=false;
     reference.textContent='Request '+trackingReceipt.reference;
+    if(trackingForm){
+      trackingForm.elements.namedItem('reference').value=trackingReceipt.reference;
+      trackingForm.elements.namedItem('token').value=trackingReceipt.token;
+    }
     tracker.querySelector('[data-check-service]').hidden=false;
     tracker.querySelector('[data-service-status]').textContent='Check for the latest update from the hotel.';
   }
+  trackingForm?.addEventListener('submit',event=>{
+    event.preventDefault();
+    if(!trackingForm.reportValidity())return;
+    const values=new FormData(trackingForm);
+    const receipt={reference:String(values.get('reference')||'').trim(),token:String(values.get('token')||'').trim()};
+    if(!isTrackingReceipt(receipt))return;
+    trackingReceipt=receipt;
+    tracker.querySelector('[data-service-reference]').hidden=false;
+    tracker.querySelector('[data-service-reference]').textContent='Request '+receipt.reference;
+    tracker.querySelector('[data-check-service]').click();
+  });
   tracker?.querySelector('[data-check-service]').addEventListener('click',async event=>{
     const button=event.currentTarget,receipt=trackingReceipt;
     if(!receipt)return;
@@ -123,6 +141,20 @@
         area.append(reference,document.createTextNode(' — Pending confirmation. Keep this reference for your records.'));
         const copy=document.createElement('button');copy.type='button';copy.className='button outline copy-reference';copy.textContent='Copy reference';
         copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(data.reference);copy.textContent='Reference copied';}catch{copy.textContent='Select and copy the reference above';}});area.append(copy);
+        if(payload.kind==='service'&&isTrackingReceipt({reference:data.reference,token:data.trackingToken})){
+          const access=document.createElement('p');
+          access.className='service-tracking-code';
+          access.append(document.createTextNode('Private tracking code: '));
+          const code=document.createElement('strong');code.textContent=data.trackingToken;access.append(code);
+          const copyAccess=document.createElement('button');copyAccess.type='button';copyAccess.className='button outline copy-reference';copyAccess.textContent='Copy tracking details';
+          copyAccess.addEventListener('click',async()=>{
+            try{await navigator.clipboard.writeText(data.reference+'\n'+data.trackingToken);copyAccess.textContent='Tracking details copied';}
+            catch{copyAccess.textContent='Select and copy the reference and private code above';}
+          });
+          access.append(document.createElement('br'),copyAccess);
+          const note=document.createElement('small');note.textContent='Save both values now. The private code cannot be recovered if you lose it.';access.append(document.createElement('br'),note);
+          area.append(access);
+        }
         if(tracker&&payload.kind==='service'&&isTrackingReceipt({reference:data.reference,token:data.trackingToken})){
           trackingReceipt={reference:data.reference,token:data.trackingToken};
           try{sessionStorage.setItem(trackingKey,JSON.stringify(trackingReceipt));}catch{/* Keep the receipt in memory. */}

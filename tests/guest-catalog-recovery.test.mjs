@@ -1,3 +1,5 @@
+/home/noirxvii/.bashrc: line 45: /home/noirxvii/.var/app/com.visualstudio.code/data/../bin/env: No such file or directory
+/home/noirxvii/.bash_profile: line 10: /home/noirxvii/.var/app/com.visualstudio.code/data/../bin/env: No such file or directory
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {handleGuestEnquiries} from '../server/guest-enquiries.js';import {handlePublicCatalog} from '../server/public-catalog.js';
 const env={SUPABASE_URL:'https://example.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_abcdefgh0123456789abcdefgh',HOTEL_PROPERTY_ID:'00000000-0000-4000-8000-000000000001',HOTEL_PUBLIC_URL:'https://hotel.example'};
 function res(){let code,body;return {setHeader(){},status(v){code=v;return this},json(v){body=v;return this},get(){return {code,body}}}}
@@ -80,6 +82,13 @@ test('guest service form submits only listed topics and preserves availability e
 });
 
 test('service tracking returns only status and requires the property-bound receipt token', async () => {
+  const services = readFileSync(new URL('../services.html', import.meta.url), 'utf8');
+  const guestScript = readFileSync(new URL('../guest-enquiries.js', import.meta.url), 'utf8');
+  assert.match(services, /data-service-tracking-form/);
+  assert.match(services, /name="reference"[^>]+pattern="HREQ-\[A-F0-9\]\{16\}"/);
+  assert.match(services, /name="token"[^>]+pattern="\[a-f0-9\]\{64\}"/);
+  assert.match(guestScript, /Copy tracking details/);
+  assert.match(guestScript, /private code cannot be recovered/);
   const key = '00000000-0000-4000-8000-000000000004';
   const reference = 'HREQ-0000000000000004';
   const run = async (body, adapter, config = env) => {
