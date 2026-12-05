@@ -1,10 +1,16 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "git": {
     "deploymentEnabled": {
       "chatgpt/guest-experience-20261204": false
     }
   },
   "rewrites": [
+    {
+      "source": "/api/marketing-config",
+      "destination": "/api/public-availability?service=marketing-config"
+    },
     {
       "source": "/api/guest-stay",
       "destination": "/api/public-availability?service=guest-stay"

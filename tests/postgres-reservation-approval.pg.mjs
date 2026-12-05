@@ -12,12 +12,12 @@ const user=(actor,sql)=>run("set role authenticated; select set_config('request.
 const fail=(promise,pattern)=>assert.rejects(promise,e=>pattern.test(String(e.stderr||e)));
 const note='Guest requested a change in writing',decision='Reviewed original reservation terms';
 const q=s=>"'"+String(s).replaceAll("'","''")+"'";
-async function seed({policy=true,rooms=1}={}){
+async function seed({policy=true,rooms=1,daysUntilArrival=10}={}){
  const p=randomUUID(),owner=randomUUID(),manager=randomUUID(),desk=randomUUID(),other=randomUUID(),g=randomUUID(),t=randomUUID(),r=randomUUID();
  await run("insert into public.properties(id,name) values ("+q(p)+",'Approval CI hotel'); insert into auth.users(id) values "+[owner,manager,desk,other].map(x=>"("+q(x)+")").join(",")+"; insert into public.staff_memberships(property_id,user_id,role) values ("+q(p)+","+q(owner)+",'owner'),("+q(p)+","+q(manager)+",'manager'),("+q(p)+","+q(desk)+",'front_desk'); insert into public.property_features(property_id,feature) values ("+q(p)+",'reservations'); insert into public.guests(id,property_id,full_name) values ("+q(g)+","+q(p)+",'Fixture guest'); insert into public.room_types(id,property_id,name,capacity,nightly_rate_minor) values ("+q(t)+","+q(p)+",'Fixture rooms',2,75000); insert into public.rooms(id,property_id,room_type_id,room_number) values ("+q(r)+","+q(p)+","+q(t)+",'101'); "+Array.from({length:rooms-1},(_,i)=>"insert into public.rooms(property_id,room_type_id,room_number) values ("+q(p)+","+q(t)+","+q(102+i)+");").join(' '));
  const x={p,owner,manager,desk,other,g,t,r};
  if(policy)assert.equal(await publish(x),'1');
- const res=await user(desk,"select public.create_room_reservation("+[p,g,t].map(q).join(',')+",current_date+10,current_date+12,"+q(randomUUID())+");");
+ const res=await user(desk,"select public.create_room_reservation("+[p,g,t].map(q).join(',')+",current_date+"+daysUntilArrival+",current_date+"+(daysUntilArrival+2)+","+q(randomUUID())+");");
  return {...x,res};
 }
 const publish=(x,version=0,actor=x.owner,cutoff=0,refund=8000)=>user(actor,"select public.hotel_publish_reservation_policy("+q(x.p)+","+version+",'14:00',"+cutoff+",0,120,"+refund+");");
@@ -207,10 +207,13 @@ test('R07 legacy booking without policy never receives a retroactively published
  const x=await seed({policy:false});await publish(x);await fail(request(x),/No original policy snapshot/);assert.equal(await row(x,'status'),'confirmed');
 });
 test('R08 equal-price reschedule moves the same reservation and folio atomically',async()=>{
- const x=await seed(),id=await request(x,{kind:'reschedule',start:'current_date+15',end:'current_date+17'});
- const original=await row(x,'check_in::text');
+ const x=await seed();
+ const original=await row(x,"status||':'||check_in::text||':'||check_out::text||':'||room_id");
+ const id=await request(x,{kind:'reschedule',start:'current_date+15',end:'current_date+17'});
+ assert.equal(await req(x,id,'status'),'pending');
+ assert.equal(await row(x,"status||':'||check_in::text||':'||check_out::text||':'||room_id"),original);
  assert.equal(await decide(x,id),'executed');
- assert.notEqual(await row(x,'check_in::text'),original);
+ assert.equal(await row(x,"check_in::text||':'||check_out::text"),await run("select (current_date+15)::text||':'||(current_date+17)::text"));
  assert.equal(await row(x,"status||':'||total_minor"),'confirmed:150000');
  assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
  assert.equal(await run("select count(*) from public.folios where reservation_id="+q(x.res)),'1');
@@ -260,6 +263,27 @@ async function verifiedSession(x){
  await run("insert into public.hotel_checkout_sessions(reference,property_id,reservation_id,amount_minor,currency,status) values ("+q(reference)+","+q(x.p)+","+q(x.res)+",150000,'NGN','verified')");
  return reference;
 }
+test('Verified arrival and departure requests require front desk approval and hand the room off to housekeeping',async()=>{
+ const x=await seed({daysUntilArrival:0});
+ const reference=await verifiedSession(x);
+ const handoff=(id,category)=>run("set role service_role; select public.hotel_request_stay_handoff("+[x.p,reference,id,category].map(q).join(',')+")");
+ const approval=(id,actor=x.desk)=>user(actor,"select public.hotel_decide_stay_handoff("+[x.p,id].map(q).join(',')+",true)");
+ const arrival=randomUUID(),departure=randomUUID();
+ await fail(handoff(departure,'departure_handoff'),/22023/);
+ assert.equal(await handoff(arrival,'arrival_handoff'),arrival);
+ assert.equal(await handoff(randomUUID(),'arrival_handoff'),arrival);
+ await fail(approval(arrival,x.other),/42501/);
+ assert.equal(await row(x,'status'),'confirmed');
+ assert.equal(await approval(arrival),'resolved');
+ assert.equal(await row(x,'status'),'checked_in');
+ assert.equal(await handoff(departure,'departure_handoff'),departure);
+ assert.equal(await row(x,'status'),'checked_in');
+ assert.equal(await approval(departure),'resolved');
+ assert.equal(await approval(departure),'resolved');
+ assert.equal(await row(x,'status'),'checked_out');
+ assert.equal(await run("select condition from public.rooms where property_id="+q(x.p)+" and id="+q(x.r)),'dirty');
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='reservation.handoff_decided'"),'2');
+});
 const redeem=(x,ref)=>run("set role service_role; insert into public.hotel_receipt_redemptions(reference,property_id,staff_user_id) values ("+q(ref)+","+q(x.p)+","+q(x.desk)+") returning reference");
 test('R19 redeemed reservation requires manual cancellation review',async()=>{
  const x=await seed(),ref=await verifiedSession(x),id=await request(x);

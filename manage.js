@@ -619,7 +619,10 @@ async function loadStayHandoffs(rootId,reload){
       await operations('decide_stay_handoff',{p_property:property,p_request:row.id,p_approve:approved});
       if(current())await reload();
      }catch(error){if(current())status.textContent=error.message||'Could not confirm the decision.';}
-     finally{approve.disabled=decline.disabled=false;}
+     finally{
+      approve.disabled=decline.disabled=false;
+      if(button.isConnected&&document.activeElement===document.body)button.focus({preventScroll:true});
+     }
     });
     controls.append(button);
    }

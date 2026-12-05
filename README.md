@@ -24,7 +24,7 @@ npm run typecheck
 
 `npm test` runs Node's built-in test runner; two production HTTP smoke checks are intentionally skipped by the current local configuration. Do not enable them against production or add mutating production checks. `npm run typecheck` runs `tsc --noEmit`.
 
-There is no configured ESLint/linter or application build script in `package.json`. Vercel configuration serves the repository's static HTML and serverless API files directly; this is not a bundled build. Use `node --check` for JavaScript syntax checks. Before changing toolchain/build setup, record the reason and keep checks isolated.
+Run `npm run build` to copy the browser assets to `dist/`. Vercel builds the API functions separately from the public assets. Use `node --check` for JavaScript syntax checks.
 
 ## Architecture and environment
 

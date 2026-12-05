@@ -3,8 +3,10 @@ import {handleFood,handleFoodReceipt,handleFoodProgress} from '../server/food-pu
 import {handlePublicAvailability} from '../server/public-booking.js';
 import {handlePublicCatalog} from '../server/public-catalog.js';
 import {handleGuestEnquiries} from '../server/guest-enquiries.js';
+import handleMarketingConfig from '../server/marketing-config.js';
 export default async function handler(req,res){
  const service=req.query?.service;
+ if(service==='marketing-config')return handleMarketingConfig(req,res);
  if(service==='food')return handleFood(req,res);
  if(service==='food-progress')return handleFoodProgress(req,res);
  if(service==='food-receipt')return handleFoodReceipt(req,res);

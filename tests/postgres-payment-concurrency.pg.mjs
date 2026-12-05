@@ -54,6 +54,12 @@ test('B03 16 distinct references competing for one room cannot double book',asyn
  assert.equal(await run("select count(*) from public.reservations where property_id='"+x.p+"' and status='payment_pending'"),'1');
  assert.equal(await run("select count(*) from public.hotel_checkout_sessions where property_id='"+x.p+"'"),'1');
 });
+test('Simultaneous bookings fill distinct rooms up to the room type capacity',async()=>{
+ const x=await seed(3);
+ await outcomes(Array.from({length:16},()=>allocate(x,ref())),3);
+ assert.equal(await run("select count(*)||':'||count(distinct room_id) from public.reservations where property_id='"+x.p+"' and status='payment_pending'"),'3:3');
+ assert.equal(await run("select count(*) from public.hotel_checkout_sessions where property_id='"+x.p+"'"),'3');
+});
 test('B07 wrong amount and currency leave the original reservation pending',async()=>{
  const x=await seed(),reference=ref();await allocate(x,reference);
  await assert.rejects(complete(reference,1),e=>/Payment amount does not match reservation/.test(e.stderr||''));

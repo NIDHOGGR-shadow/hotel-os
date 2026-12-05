@@ -8,10 +8,11 @@ const room={id:'00000000-0000-4000-8000-000000000001',name:'King room',capacity:
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
 function harness(execute,stripeEnabled=false){
  const ids={};
+ let focused;
  const make=(tag='div')=>({
   tag,children:[],listeners:{},attrs:{},hidden:false,disabled:false,value:'',textContent:'',
   classList:{add(){}},append(...children){this.children.push(...children)},appendChild(child){this.children.push(child)},
-  replaceChildren(...children){this.children=children},reportValidity(){return true},scrollIntoView(){},
+  replaceChildren(...children){this.children=children},reportValidity(){return true},scrollIntoView(){},focus(){focused=this},
   setAttribute(k,v){this.attrs[k]=String(v)},addEventListener(k,fn){(this.listeners[k]??=[]).push(fn)},
   querySelectorAll(selector){return this.children.flatMap(n=>[...(selector.split(',').includes(n.tag)?[n]:[]),...n.querySelectorAll(selector)])}
  });
@@ -26,7 +27,7 @@ function harness(execute,stripeEnabled=false){
  for(const id of ['guestName','guestEmail','guestPhone']){ids[id]=make('input');payForm.append(ids[id]);}
  ids.guestName.value='Test guest';ids.guestEmail.value='guest@example.invalid';payForm.append(payButton);
  const providerInputs=['paystack','stripe'].map((value,index)=>Object.assign(make('input'),{value,checked:index===0,closest:()=>({dataset:{}})}));
- const document={getElementById:get,createElement:make,querySelectorAll:selector=>selector==='input[name="paymentProvider"]'?providerInputs:[]};
+ const document={body:make('body'),get activeElement(){return focused??this.body},getElementById:get,createElement:make,querySelectorAll:selector=>selector==='input[name="paymentProvider"]'?providerInputs:[]};
  const location={search:'',redirect:null,assign(url){this.redirect=url}};
  const requests=[],availability=deferred(),checkout=deferred();
  const fetch=async(url,opts={})=>{
@@ -44,12 +45,13 @@ function harness(execute,stripeEnabled=false){
  const search=async()=>{const pending=fire(form,'submit');availability.resolve({ok:true,json:async()=>({rooms:[room]})});await pending;await ready()};
  const select=async()=>fire(rooms.children[0].children[1],'click');
  const posts=()=>requests.filter(r=>r.opts.method==='POST');
- return {ids,form,payForm,rooms,arrival,departure,guests,date,payButton,providerInputs,location,requests,availability,checkout,fire,ready,search,select,posts};
+ return {document,ids,form,payForm,rooms,arrival,departure,guests,date,payButton,providerInputs,location,requests,availability,checkout,fire,ready,search,select,posts};
 }
 const create=()=>harness(globals=>vm.runInNewContext(source,globals));
 test('Changing dates invalidates displayed availability and checkout',async()=>{
  const h=create();await h.ready();await h.search();await h.select();
  assert.equal(h.payForm.hidden,false);
+ assert.equal(h.document.activeElement,h.ids.selectedRoom);
  h.departure.value=h.date(7);await h.fire(h.form,'input');
  assert.equal(h.payForm.hidden,true);assert.equal(h.rooms.children.length,0);
  await h.fire(h.payForm,'submit');assert.equal(h.posts().length,0);

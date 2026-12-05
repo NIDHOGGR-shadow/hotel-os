@@ -157,15 +157,18 @@ form.addEventListener('submit',async(event)=>{
    const canSelect=room.availableRooms>0&&room.capacity>=query.guests;
    button.disabled=!canSelect;
    button.textContent=canSelect?'Select room →':'Unavailable';
+   if(canSelect)button.setAttribute('aria-label','Select room: '+room.name);
    button.addEventListener('click',()=>{
     if(token!==requestNumber||checkoutInFlight)return;
     selected=room;
     payForm.hidden=false;
-    document.getElementById('selectedRoom').textContent=room.name;
+    const selectedHeading=document.getElementById('selectedRoom');
+    selectedHeading.textContent=room.name;
     document.getElementById('selectedDetails').textContent='Check in '+query.checkIn+' · Check out '+query.checkOut+' · '+query.nights+' night'+(query.nights===1?'':'s');
     document.getElementById('amount').textContent=money(room.nightlyRateMinor*query.nights);
     payStatus.replaceChildren();
     applyCheckoutState();
+    selectedHeading.focus({preventScroll:true});
     payForm.scrollIntoView({behavior:'smooth',block:'start'});
    });
    card.append(body,button);
@@ -229,6 +232,7 @@ payForm.addEventListener('submit',async(event)=>{
   note(payStatus,recoveryReference?message:message+' Check any existing payment or receipt before starting another booking.',true);
   if(recoveryReference)showCheckoutRecovery(recoveryReference,recoveryProvider);
   payButton.disabled=!providerReady[provider];
+  if(document.activeElement===document.body)payButton.focus({preventScroll:true});
  }
 });
 

@@ -13,13 +13,13 @@
 main{width:min(100%,600px);background:#fffdfa;border:1px solid #e8dfd6;border-radius:20px;box-shadow:0 28px 70px #3b282215;overflow:hidden}
 .top{padding:23px 32px;border-bottom:1px solid #e8dfd6;display:flex;justify-content:space-between;align-items:center}
 .brand{font:400 29px/1 Georgia,serif;letter-spacing:-.055em}
-.top>span:last-child{color:#81746d;font-size:11px;text-transform:uppercase;letter-spacing:.13em;font-weight:700}
+.top>span:last-child{color:#6f625c;font-size:11px;text-transform:uppercase;letter-spacing:.13em;font-weight:700}
 .body{padding:42px 32px 34px}
 .symbol{height:55px;width:55px;border-radius:50%;background:#f1e7dc;color:#8f4b4c;display:grid;place-items:center;font-size:28px;margin-bottom:25px}
 .eyebrow{color:#8d6558;font-size:11px;letter-spacing:.18em;text-transform:uppercase;font-weight:700}
 h1{font:400 clamp(32px,6vw,43px)/1.12 Georgia,serif;letter-spacing:-.043em;margin:13px 0 16px}
 p{margin:0 0 17px;color:#6a6260;line-height:1.7;font-size:14px}
-.small{font-size:12px;color:#80756f}
+.small{font-size:12px;color:#6f625c}
 .receipt{margin-top:28px;border:1px solid #e7ddd3;border-radius:12px;padding:22px 22px 12px;background:#f9f6f2}
 .receipt h2{font:400 23px Georgia,serif;margin:0 0 15px}
 .receipt dl{margin:0}
@@ -59,6 +59,7 @@ p{margin:0 0 17px;color:#6a6260;line-height:1.7;font-size:14px}
       <button class="button" id="again" type="button">Check status again</button>
       <button class="button secondary" id="print" type="button" hidden>Save as PDF / print</button>
       <button class="button secondary" id="download" type="button" hidden>Download receipt</button>
+      <a class="button secondary" id="myStay" href="/stay.html" hidden>My Stay</a>
       <a class="button secondary" href="/receipts.html">My receipts</a>
       <a class="button secondary" href="/book.html">Reservations</a>
     </div>
@@ -76,6 +77,7 @@ const providerName=provider==='stripe'?'Stripe':'Paystack';
 const valid=typeof ref==='string'&&(/^(hotel-|hoteldemo-)[a-f0-9-]{36}$/).test(ref);
 const heading=document.getElementById('heading'),description=document.getElementById('description');
 const again=document.getElementById('again'),receipt=document.getElementById('receipt'),print=document.getElementById('print');
+const myStay=document.getElementById('myStay');
 const symbol=document.getElementById('symbol'),eyebrow=document.getElementById('eyebrow');
 function show(title,detail,kind='pending'){heading.textContent=title;description.textContent=detail;symbol.textContent=kind==='success'?'✓':kind==='failed'?'!':'…';eyebrow.textContent=kind==='success'?'Thank you for choosing us':kind==='failed'?'Payment update':'Your reservation';}
 function displayReceipt(data,confirmed,demo=false){
@@ -89,8 +91,8 @@ function displayReceipt(data,confirmed,demo=false){
  document.getElementById('paidAt').textContent=date&&!Number.isNaN(date.valueOf())?date.toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short'}):'Provider date unavailable';
  document.getElementById('reservationState').textContent=demo?'Test purchase · No room reserved':confirmed?'Confirmed':'Processing — not yet confirmed';
 }
-async function checkPayment(){
- receipt.hidden=true;print.hidden=true;downloadButton.hidden=true;savedVerifiedReceipt=null;
+async function checkPayment(retrying=false){
+ receipt.hidden=true;print.hidden=true;downloadButton.hidden=true;myStay.hidden=true;savedVerifiedReceipt=null;
  if(!valid){show('We need a valid payment reference','Your return link is missing a valid Hotel OS payment reference. If you paid, use your '+providerName+' receipt to contact the hotel.','failed');again.hidden=true;return;}
  again.disabled=true;show('Checking your payment…','We are verifying your payment with '+providerName+' and checking the hotel reservation record.');
  try{
@@ -115,6 +117,7 @@ async function checkPayment(){
       'Thank you for choosing to stay with us. Your payment is verified and your reservation is confirmed. We look forward to welcoming you.':
       'Your payment was successful, but the hotel has not yet confirmed a room. Please check again shortly. Do not pay a second time.','success');
     displayReceipt(data.receipt,confirmed);
+    myStay.hidden=!confirmed||receipt.hidden;
     if(inactive)document.getElementById('reservationState').textContent=inactive+' · historical payment only';
     savedVerifiedReceipt=window.HotelReceipts?.saveVerified?.(data,ref)||null;
   }else if(data.paymentStatus==='sandbox_only'){
@@ -131,9 +134,9 @@ async function checkPayment(){
   }
  }catch{
    show('We could not confirm your payment yet','There may be a temporary connection issue. Please do not pay again until you check your '+providerName+' receipt or speak with the hotel.','pending');
- }finally{again.disabled=false;}
+ }finally{again.disabled=false;if(retrying&&document.activeElement===document.body)again.focus({preventScroll:true});}
 }
-again.addEventListener('click',checkPayment);
+again.addEventListener('click',()=>checkPayment(true));
 print.addEventListener('click',()=>window.print());
 downloadButton.addEventListener('click',()=>{if(savedVerifiedReceipt)window.HotelReceipts?.download?.(savedVerifiedReceipt);});
 checkPayment();

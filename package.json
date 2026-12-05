@@ -8,6 +8,7 @@
   },
   "description": "Hotel OS public website and authenticated hospitality operations API",
   "scripts": {
+    "build": "node scripts/build-static.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
