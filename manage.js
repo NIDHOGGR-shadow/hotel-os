@@ -987,19 +987,55 @@ async function loadStaffWorkspace(){
 }
 async function loadStaffMembers(){
   if(currentRole!=='owner')return;
-  const root=el('staffMembersList');root.replaceChildren();
+  const root=el('staffMembersList'),status=el('staffMembersStatus'),account=identity?.id;
+  root.replaceChildren();status.textContent='Loading staff access…';
   try{
-    const data=await operations('staff_memberships');
+    const data=await operations('list_staff_access',{p_property:config.propertyId});
+    if(!session||identity?.id!==account||currentRole!=='owner')return;
     const rows=Array.isArray(data.data)?data.data:[];
-    if(!rows.length){root.append(node('p','There are no staff members yet.','helper'));return;}
+    if(!rows.length){status.textContent='No staff accounts have access yet.';return;}
     for(const person of rows){
       const card=node('div',undefined,'admin-record');
       const info=node('div');
-      info.append(node('div',String(person.role).replace(/_/g,' '),'name'));
-      info.append(node('small',person.active?'Active access':'Inactive access'));
-      card.append(info);root.append(card);
+      const accountLabel=typeof person.email==='string'&&person.email?person.email:'Staff account · '+String(person.user_id||'').slice(-8);
+      info.append(node('div',accountLabel,'name'));
+      info.append(node('small',person.role==='owner'?'Hotel owner · ownership changes require a separate process':
+        (person.active?'Active access':'Inactive access')));
+      card.append(info);
+      if(person.role!=='owner'&&typeof person.user_id==='string'&&typeof person.active==='boolean'){
+        const controls=node('div',undefined,'admin-controls');
+        const roleLabel=node('label','Role for '+accountLabel+' '),roleSelect=document.createElement('select');
+        roleSelect.setAttribute('aria-label','Role for '+accountLabel);
+        for(const [value,label] of [['manager','Manager'],['front_desk','Front desk'],['concierge','Concierge'],['facilities','Facilities'],['restaurant','Restaurant'],['inventory','Inventory'],['housekeeping','Housekeeping'],['accountant','Accountant']]){
+          const option=document.createElement('option');option.value=value;option.textContent=label;roleSelect.append(option);
+        }
+        roleSelect.value=person.role;
+        const activeLabel=node('label','Access for '+accountLabel+' '),activeSelect=document.createElement('select');
+        activeSelect.setAttribute('aria-label','Access for '+accountLabel);
+        for(const [value,label] of [['true','Active'],['false','Inactive']]){const option=document.createElement('option');option.value=value;option.textContent=label;activeSelect.append(option);}
+        activeSelect.value=String(person.active);
+        roleLabel.append(roleSelect);activeLabel.append(activeSelect);
+        const save=node('button','Save access','button outline');save.type='button';save.disabled=true;
+        const message=node('p',undefined,'form-message');message.setAttribute('role','status');message.setAttribute('aria-live','polite');
+        const changed=()=>{save.disabled=roleSelect.value===person.role&&activeSelect.value===String(person.active);};
+        roleSelect.addEventListener('change',changed);activeSelect.addEventListener('change',changed);
+        save.addEventListener('click',async()=>{
+          if(save.disabled||currentRole!=='owner')return;
+          if(activeSelect.value==='false'&&person.active&&!window.confirm('Deactivate '+accountLabel+'? Their hotel access will be denied on their next request.'))return;
+          save.disabled=true;roleSelect.disabled=true;activeSelect.disabled=true;message.textContent='Saving access…';
+          try{
+            await operations('update_staff_access',{p_property:config.propertyId,p_user:person.user_id,
+              p_expected_role:person.role,p_expected_active:person.active,p_role:roleSelect.value,p_active:activeSelect.value==='true'});
+            message.textContent='Staff access updated. The account change is recorded in the hotel audit log.';
+            await loadStaffMembers();
+          }catch(error){message.textContent=error.message||'Could not update staff access. Refresh the list before trying again.';save.disabled=false;roleSelect.disabled=false;activeSelect.disabled=false;}
+        });
+        controls.append(roleLabel,activeLabel,save);card.append(controls,message);
+      }
+      root.append(card);
     }
-  }catch(err){root.append(node('p',err.message||'Unable to load staff access.','form-message'));}
+    status.textContent='Staff access loaded. Role and active status changes are audited.';
+  }catch(err){status.textContent=err.message||'Unable to load staff access.';}
 }
 async function enterDashboard(){
   const role=await validateStaff();
@@ -1091,6 +1127,7 @@ el('inviteStaffForm').addEventListener('submit',async e=>{
   }catch(err){msg('inviteStaffStatus',err.message||'Could not invite staff.');}
   finally{button.disabled=false;}
 });
+el('refreshStaffMembers').addEventListener('click',()=>void loadStaffMembers());
 // Supabase sends one-time recovery links; this never creates a new staff account.
 el('forgotPasswordButton').addEventListener('click',()=>{
   el('resetPasswordEmail').value=el('loginEmail').value.trim();

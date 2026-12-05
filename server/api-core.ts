@@ -11,7 +11,7 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
+type ParamType = 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
@@ -28,6 +28,8 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   create_property:{fn:'create_hotel_property',fields:[['p_name','name'],['p_timezone','timezone',true]]},
   set_feature:{fn:'set_hotel_feature',fields:[['p_property','uuid'],['p_feature','feature'],['p_enabled','boolean']]},
   add_staff:{fn:'add_hotel_staff',fields:[['p_property','uuid'],['p_user','uuid'],['p_role','role']]},
+  list_staff_access:{fn:'hotel_list_staff_access',fields:[['p_property','uuid']]},
+  update_staff_access:{fn:'hotel_update_staff_access',fields:[['p_property','uuid'],['p_user','uuid'],['p_expected_role','staff_role'],['p_expected_active','boolean'],['p_role','staff_role'],['p_active','boolean']]},
   create_room_type:{fn:'create_hotel_room_type',fields:[['p_property','uuid'],['p_name','name'],['p_rate_minor','money'],['p_capacity','count']]},
   create_room:{fn:'create_hotel_room',fields:[['p_property','uuid'],['p_room_type','uuid'],['p_room_number','text']]},
   create_guest:{fn:'create_hotel_guest',fields:[['p_property','uuid'],['p_name','name'],['p_email','email',true],['p_phone','phone',true]]},
@@ -156,6 +158,7 @@ function check(type:ParamType,value:unknown):unknown {
   if(type==='enquiry_status'&&!['open','in_progress','resolved','cancelled'].includes(s))throw new ApiError(422,'Invalid enquiry status');
   if(type==='timezone'&&(s.length<2||s.length>80))throw new ApiError(422,'Invalid timezone');
   if(type==='role'&&!['manager','front_desk','restaurant','inventory','housekeeping','accountant'].includes(s))throw new ApiError(422,'Invalid role');
+  if(type==='staff_role'&&!['manager','front_desk','concierge','facilities','restaurant','inventory','housekeeping','accountant'].includes(s))throw new ApiError(422,'Invalid staff role');
   if(type==='status'&&!['checked_in','checked_out','cancelled','no_show'].includes(s))throw new ApiError(422,'Invalid status');
   if(type==='reason'&&!['receipt','waste','adjustment','return'].includes(s))throw new ApiError(422,'Invalid reason');
   if(type==='condition'&&!['ready','dirty','cleaning','maintenance'].includes(s))throw new ApiError(422,'Invalid condition');

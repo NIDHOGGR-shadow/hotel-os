@@ -13,7 +13,19 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,45);
+ assert.equal(Object.keys(actions).length,47);
+});
+test('Staff access directory and updates are owner-only, optimistic, property-scoped, and audited',()=>{
+ assert.match(allMigrations,/create function public\.hotel_list_staff_access\(p_property uuid\)/);
+ assert.match(allMigrations,/join auth\.users u on u\.id=m\.user_id/);
+ assert.match(allMigrations,/public\.has_staff_role\(p_property,array\['owner'\]\)/);
+ assert.match(allMigrations,/create function public\.hotel_update_staff_access\(/);
+ assert.match(allMigrations,/for update/);
+ assert.match(allMigrations,/v_target\.role is distinct from p_expected_role or v_target\.active is distinct from p_expected_active/);
+ assert.match(allMigrations,/owner access cannot be changed here/);
+ assert.match(allMigrations,/staff\.access_updated/);
+ assert.match(allMigrations,/grant execute on function public\.hotel_list_staff_access\(uuid\) to authenticated/);
+ assert.match(allMigrations,/grant execute on function public\.hotel_update_staff_access\(uuid,uuid,text,boolean,text,boolean\) to authenticated/);
 });
 test('Food delivery exceptions are separate from payment and only receipt redemption marks delivery complete',()=>{
  const migration=allMigrations;

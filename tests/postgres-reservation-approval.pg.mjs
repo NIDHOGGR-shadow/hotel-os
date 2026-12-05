@@ -276,3 +276,30 @@ test('R21 concurrent cancellation and redemption cannot both succeed',async()=>{
  else{assert.equal(status,'confirmed');assert.equal(decisionResult.value,'review_required');assert.equal(redemption.status,'fulfilled');}
  }
 });
+
+test('Owner staff administration identifies members, audits role/access changes, and cannot cross property or edit ownership',async()=>{
+ const x=await seed(),foreignProperty=randomUUID(),foreignStaff=randomUUID();
+ await run("update auth.users set email=case id when "+q(x.owner)+" then 'owner@example.invalid' when "+q(x.manager)+" then 'manager@example.invalid' when "+q(x.desk)+" then 'desk@example.invalid' else email end where id in ("+[x.owner,x.manager,x.desk].map(q).join(',')+"); insert into public.properties(id,name) values ("+q(foreignProperty)+",'Other staff property'); insert into auth.users(id,email) values ("+q(foreignStaff)+",'foreign@example.invalid'); insert into public.staff_memberships(property_id,user_id,role) values ("+q(foreignProperty)+","+q(foreignStaff)+",'inventory')");
+ const listing=await user(x.owner,"select user_id::text||'|'||email||'|'||role||'|'||active from public.hotel_list_staff_access("+q(x.p)+")");
+ assert.match(listing,new RegExp(x.owner+'\\|owner@example\\.invalid\\|owner\\|true'));
+ assert.match(listing,new RegExp(x.desk+'\\|desk@example\\.invalid\\|front_desk\\|true'));
+ await fail(user(x.manager,"select * from public.hotel_list_staff_access("+q(x.p)+")"),/42501/);
+ await fail(user(x.desk,"select * from public.hotel_list_staff_access("+q(x.p)+")"),/42501/);
+ await fail(user(x.manager,"select public.hotel_update_staff_access("+[x.p,x.desk,'front_desk',true,'facilities',false].map(q).join(',')+")"),/42501/);
+ await fail(user(x.owner,"select public.hotel_update_staff_access("+[x.p,foreignStaff,'inventory',true,'concierge',false].map(q).join(',')+")"),/22023/);
+ await fail(user(x.owner,"select public.hotel_update_staff_access("+[x.p,x.owner,'manager',true,'manager',false].map(q).join(',')+")"),/42501/);
+ assert.equal(await run("select has_table_privilege('authenticated','public.staff_memberships','UPDATE')"),'f');
+
+ const update="select public.hotel_update_staff_access("+[x.p,x.desk,'front_desk',true,'facilities',false].map(q).join(',')+")";
+ assert.match(await user(x.owner,update),/\"changed\": true/);
+ assert.equal(await run("select role||':'||active from public.staff_memberships where property_id="+q(x.p)+" and user_id="+q(x.desk)),'facilities:false');
+ assert.equal(await user(x.desk,"select public.has_staff_role("+q(x.p)+",array['facilities'])"),'f');
+ await fail(user(x.owner,update),/40001/);
+ const noOp="select public.hotel_update_staff_access("+[x.p,x.desk,'facilities',false,'facilities',false].map(q).join(',')+")";
+ assert.match(await user(x.owner,noOp),/\"changed\": false/);
+ const reactivate="select public.hotel_update_staff_access("+[x.p,x.desk,'facilities',false,'concierge',true].map(q).join(',')+")";
+ assert.match(await user(x.owner,reactivate),/\"changed\": true/);
+ assert.equal(await run("select role||':'||active from public.staff_memberships where property_id="+q(x.p)+" and user_id="+q(x.desk)),'concierge:true');
+ assert.equal(await user(x.desk,"select public.has_staff_role("+q(x.p)+",array['concierge'])"),'t');
+ assert.equal(await run("select action||':'||count(*) from public.audit_events where property_id="+q(x.p)+" and action='staff.access_updated' group by action"),'staff.access_updated:2');
+});

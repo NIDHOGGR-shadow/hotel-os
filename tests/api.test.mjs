@@ -26,12 +26,32 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,45);
+ assert.equal(Object.keys(actions).length,47);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
   assert.ok(a.fields.length>0);
  }
+});
+test('Owner staff-access actions validate supported roles and compare the saved access state',async()=>{
+ const target='66666666-6666-4666-8666-666666666666';
+ assert.deepEqual(validateAction('list_staff_access',{p_property:property}),{
+  fn:'hotel_list_staff_access',params:{p_property:property}
+ });
+ const input={p_property:property,p_user:target,p_expected_role:'front_desk',p_expected_active:true,p_role:'facilities',p_active:false};
+ assert.deepEqual(validateAction('update_staff_access',input),{fn:'hotel_update_staff_access',params:input});
+ for(const invalid of [
+  {...input,p_role:'owner'},
+  {...input,p_expected_role:'owner'},
+  {...input,p_active:'false'},
+  {...input,active:false},
+  {...input,p_property:'wrong'}
+ ])assert.throws(()=>validateAction('update_staff_access',invalid));
+ const calls=[],result=await run({method:'POST',query:{action:'update_staff_access'},body:input},remote(calls,{changed:true,role:'facilities',active:false}));
+ assert.equal(result.status,200);assert.deepEqual(result.body,{data:{changed:true,role:'facilities',active:false}});
+ assert.equal(calls[1].url,env.SUPABASE_URL+'/rest/v1/rpc/hotel_update_staff_access');
+ assert.equal(calls[1].options.headers.Authorization,'Bearer valid-jwt');
+ assert.deepEqual(JSON.parse(calls[1].options.body),input);
 });
 test('Inventory purchasing actions validate item lines, prices, and durable request keys',()=>{
  const item='66666666-6666-4666-8666-666666666666',supplier='77777777-7777-4777-8777-777777777777',order='88888888-8888-4888-8888-888888888888';
