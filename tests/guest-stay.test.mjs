@@ -90,6 +90,7 @@ test('guest change submits only to the pending approval RPC with exact price con
  const status=await lookup({changeRows:[{kind:'reschedule',status:'pending',decision_note:'Private staff note'}]});
  assert.deepEqual(status.result.changeStatus,{kind:'reschedule',status:'pending'});
  assert.equal(status.calls[2].url.searchParams.get('requested_by'),'is.null');
+ assert.equal(status.calls[2].url.searchParams.get('order'),'created_at.desc,id.desc');
 });
 test('guest reschedule requires an explicit positive total; cancellation carries no price consent',async()=>{
  const change={requestId:'55555555-5555-4555-8555-555555555555',kind:'reschedule',reason:'Fixture travel change.',checkIn:'2027-03-15',checkOut:'2027-03-18'};
