@@ -322,12 +322,12 @@ async function loadData(){
   const roomStep=maybeEl('publishRoomStep');
   if(roomStep)roomStep.textContent=hasPublishedRoom?'Your first room is available for unreserved dates.':'Add the available room numbers.';
 }
-const ENQUIRY_ROLES=new Set(['owner','manager','front_desk','concierge','restaurant','housekeeping']);
+const ENQUIRY_ROLES=new Set(['owner','manager','front_desk','concierge','facilities','restaurant','housekeeping']);
 const ENQUIRY_STATUS={open:'New request',in_progress:'In progress',resolved:'Resolved',cancelled:'Cancelled'};
 const ENQUIRY_KINDS={general:'Contact',dining:'Dining',event:'Event',service:'Service'};
 const ENQUIRY_TOPICS={private_feedback:'Private feedback',complaint_follow_up:'Complaint follow-up',facility_appointment:'Facility appointment'};
 const enquiryLoads=new WeakMap();
-function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[]){
+function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[],facilityStaff=[]){
   const card=node('article',undefined,'admin-record enquiry-record');
   const heading=node('div',undefined,'enquiry-heading');
   heading.append(node('strong',record.reference),node('span',ENQUIRY_KINDS[record.kind]||'Request','eyebrow'));
@@ -339,6 +339,7 @@ function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[]){
   if(preference)card.append(node('p','Requested: '+preference,'helper'));
   card.append(node('p',record.detail,'enquiry-detail'));
   if(record.kind==='event')card.append(node('p','This is an enquiry only. Check event dates, space and capacity before confirming arrangements.','helper'));
+  if(record.kind==='service'&&record.topic==='facility_appointment')card.append(node('p','This is an appointment request only. Check facility availability before confirming a time.','helper'));
   card.append(node('small','Received '+new Date(record.created_at).toLocaleString('en-GB',{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'})+' (Lagos time)'));
   const controls=node('div',undefined,'enquiry-update');
   const statusLabel=node('label','Status'),select=document.createElement('select');
@@ -367,9 +368,10 @@ function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[]){
   controls.append(statusLabel,noteLabel,save);card.append(controls,message);
   const eventRouting=record.kind==='event';
   const conciergeRouting=record.kind==='service'&&['concierge','transport'].includes(record.topic);
-  if((eventRouting||conciergeRouting)&&['owner','manager'].includes(currentRole)){
-    const staff=eventRouting?frontDeskStaff:conciergeStaff;
-    const team=eventRouting?'front desk':'concierge';
+  const facilityRouting=record.kind==='service'&&record.topic==='facility_appointment';
+  if((eventRouting||conciergeRouting||facilityRouting)&&['owner','manager'].includes(currentRole)){
+    const staff=eventRouting?frontDeskStaff:conciergeRouting?conciergeStaff:facilityStaff;
+    const team=eventRouting?'front desk':conciergeRouting?'concierge':'facilities';
     const dispatch=node('form',undefined,'enquiry-update'),assigneeLabel=node('label','Assign to '+team),assignee=document.createElement('select');
     assignee.required=true;assignee.setAttribute('aria-label',team+' owner for '+record.reference);
     const placeholder=node('option','Choose active '+team+' staff');placeholder.value='';assignee.append(placeholder);
@@ -384,8 +386,9 @@ function enquiryItem(record,frontDeskStaff=[],conciergeStaff=[]){
       event.preventDefault();const next=assignee.value;if(!next||next===record.assigned_to)return;
       dispatchButton.disabled=assignee.disabled=true;dispatchStatus.textContent='Saving assignment…';
       try{
-        await operations(eventRouting?'assign_event_enquiry':'assign_service_enquiry',{p_property:config.propertyId,p_enquiry:record.id,p_assignee:next,p_version:record.version});
-        record.assigned_to=next;record.version+=1;dispatchStatus.textContent=eventRouting?'Assigned. Event availability is not confirmed; contact the guest after checking hotel capacity.':'Assigned. Transport or concierge fulfillment is not confirmed; contact the guest after checking availability.';
+        const action=eventRouting?'assign_event_enquiry':conciergeRouting?'assign_service_enquiry':'assign_facility_enquiry';
+        await operations(action,{p_property:config.propertyId,p_enquiry:record.id,p_assignee:next,p_version:record.version});
+        record.assigned_to=next;record.version+=1;dispatchStatus.textContent=eventRouting?'Assigned. Event availability is not confirmed; contact the guest after checking hotel capacity.':conciergeRouting?'Assigned. Transport or concierge fulfillment is not confirmed; contact the guest after checking availability.':'Assigned. Facility availability is not confirmed; contact the guest after checking the schedule.';
       }catch(error){dispatchStatus.textContent=(error.message||'Could not assign this enquiry.')+' Refresh the inbox before trying again.';}
       finally{dispatchButton.disabled=!staff.length;assignee.disabled=false;}
     });
@@ -418,7 +421,8 @@ async function loadEnquiries(rootId,reference){
     const staffRows=Array.isArray(staffResponse.data)?staffResponse.data:[];
     const frontDeskStaff=staffRows.filter(person=>person.active&&person.role==='front_desk');
     const conciergeStaff=staffRows.filter(person=>person.active&&person.role==='concierge');
-    records.forEach(record=>root.append(enquiryItem(record,frontDeskStaff,conciergeStaff)));
+    const facilityStaff=staffRows.filter(person=>person.active&&person.role==='facilities');
+    records.forEach(record=>root.append(enquiryItem(record,frontDeskStaff,conciergeStaff,facilityStaff)));
     if(reference){
       msg(statusId,records.length?'Request found.':'No matching request available for your role.',true);
       return;
@@ -525,6 +529,7 @@ async function loadHousekeepingDispatch(){
 const STAFF_VIEWS={
   front_desk:{resource:'reservations',title:'Reservations',description:'View the reservation records assigned to HOTEL front desk.'},
   concierge:{resource:'guest_enquiries',title:'Concierge requests',description:'Follow up on concierge and transport enquiries. Requests remain unconfirmed until the guest receives a separate confirmation.'},
+  facilities:{resource:'guest_enquiries',title:'Facility appointments',description:'Review facility appointment requests and confirm a time only after checking the hotel schedule.'},
   restaurant:{resource:'restaurant_orders',title:'Restaurant orders',description:'Review restaurant orders authorized for your role.'},
   inventory:{resource:'stock_balances',title:'Inventory items',description:'Review stock balances and record authorized stock movements for this property.'},
   housekeeping:{resource:'housekeeping_tasks',title:'Room turnover',description:'Start cleaning after checkout, then mark the room ready.'},
@@ -794,7 +799,7 @@ async function loadStaffWorkspace(){
     const housekeeping=currentRole==='housekeeping';
     const account=identity?.id,role=currentRole;
     const [data,roomData]=await Promise.all([
-      role==='concierge'?Promise.resolve({data:[]}):operations(view.resource,undefined,housekeeping?{lane:'turnover'}:{}),
+      ['concierge','facilities'].includes(role)?Promise.resolve({data:[]}):operations(view.resource,undefined,housekeeping?{lane:'turnover'}:{}),
       housekeeping?operations('rooms').catch(()=>({data:[]})):Promise.resolve({data:[]})
     ]);
     if(!session||identity?.id!==account||currentRole!==role)return;

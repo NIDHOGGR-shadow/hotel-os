@@ -13,12 +13,12 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,38);
+ assert.equal(Object.keys(actions).length,39);
 });
 test('Concierge role invitation and service enquiry access are property scoped',()=>{
  const migration=allMigrations;
- assert.match(migration,/role in \('owner','manager','front_desk','concierge','restaurant'/);
- assert.match(migration,/role in \('manager','front_desk','concierge','restaurant'/);
+ assert.match(migration,/role in \('owner','manager','front_desk','concierge','facilities','restaurant'/);
+ assert.match(migration,/role in \('manager','front_desk','concierge','facilities','restaurant'/);
  assert.match(migration,/concierge_view_guest_service_enquiries/);
  assert.match(migration,/topic in \('concierge','transport'\).*has_staff_role\(property_id,array\['concierge'\]\)/s);
  assert.match(migration,/grant execute on function public\.hotel_assign_service_enquiry\(uuid,uuid,uuid,integer\) to authenticated/);

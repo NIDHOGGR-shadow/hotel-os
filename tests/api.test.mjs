@@ -26,7 +26,7 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,38);
+ assert.equal(Object.keys(actions).length,39);
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
@@ -61,6 +61,12 @@ test('Concierge service assignment requires a valid staff member and current rec
  assert.equal(action.fn,'hotel_assign_service_enquiry');assert.equal(action.params.p_version,3);
  assert.throws(()=>validateAction('assign_service_enquiry',{p_property:property,p_enquiry:enquiry,p_assignee:user,p_version:0}),/record version/);
  assert.throws(()=>validateAction('assign_service_enquiry',{p_property:property,p_enquiry:enquiry,p_assignee:user,p_version:3,role:'owner'}),/Unrecognized field/);
+});
+test('Facility appointment assignment requires a valid assignee and record version',()=>{
+ const enquiry='66666666-6666-4666-8666-666666666666';
+ const action=validateAction('assign_facility_enquiry',{p_property:property,p_enquiry:enquiry,p_assignee:user,p_version:1});
+ assert.equal(action.fn,'hotel_assign_facility_enquiry');
+ assert.throws(()=>validateAction('assign_facility_enquiry',{p_property:property,p_enquiry:enquiry,p_assignee:user,p_version:-1}),/record version/);
 });
 test('Arbitrary tables and database SQL are inaccessible',async()=>{
  const calls=[];const res=await run({method:'GET',query:{resource:'auth.users',property_id:property}},remote(calls));

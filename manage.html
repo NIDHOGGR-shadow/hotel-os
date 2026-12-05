@@ -267,6 +267,7 @@
         <label>Role <select id="inviteStaffRole" name="role" required>
           <option value="front_desk">Front desk</option>
           <option value="concierge">Concierge</option>
+          <option value="facilities">Facilities</option>
           <option value="manager">Manager</option>
           <option value="restaurant">Restaurant</option>
           <option value="inventory">Inventory</option>
@@ -278,7 +279,7 @@
       <p class="form-message" id="inviteStaffStatus" role="status" aria-live="polite"></p>
     </div>
     <div class="admin-card">
-      <h2>Granted staff access</h2><p class="helper">Rank controls access. Owner assigns a role when inviting staff.</p><div class="role-access-table"><table><thead><tr><th>Role</th><th>Workspace</th><th>Payment access</th></tr></thead><tbody><tr><td>Owner</td><td>All departments and staff invitations</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Manager</td><td>All operational departments</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Accountant</td><td>Financial records</td><td>All receipts, read only</td></tr><tr><td>Front desk</td><td>Reservations and guest requests</td><td>Room receipts and redemption</td></tr><tr><td>Concierge</td><td>Concierge and transport enquiries</td><td>None</td></tr><tr><td>Restaurant</td><td>Restaurant orders and dining requests</td><td>Food receipts and redemption</td></tr><tr><td>Inventory</td><td>Stock records</td><td>None</td></tr><tr><td>Housekeeping</td><td>Housekeeping records and requests</td><td>None</td></tr></tbody></table></div>
+      <h2>Granted staff access</h2><p class="helper">Rank controls access. Owner assigns a role when inviting staff.</p><div class="role-access-table"><table><thead><tr><th>Role</th><th>Workspace</th><th>Payment access</th></tr></thead><tbody><tr><td>Owner</td><td>All departments and staff invitations</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Manager</td><td>All operational departments</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Accountant</td><td>Financial records</td><td>All receipts, read only</td></tr><tr><td>Front desk</td><td>Reservations and guest requests</td><td>Room receipts and redemption</td></tr><tr><td>Concierge</td><td>Concierge and transport enquiries</td><td>None</td></tr><tr><td>Facilities</td><td>Facility appointment enquiries</td><td>None</td></tr><tr><td>Restaurant</td><td>Restaurant orders and dining requests</td><td>Food receipts and redemption</td></tr><tr><td>Inventory</td><td>Stock records</td><td>None</td></tr><tr><td>Housekeeping</td><td>Housekeeping records and requests</td><td>None</td></tr></tbody></table></div>
       <p class="helper">Account roles are assigned by the owner and enforced in the database. Invitation links expire after seven days.</p>
       <div class="admin-list" id="staffMembersList"></div>
     </div>

@@ -80,7 +80,8 @@ test('Concierge can receive and update only transport and concierge enquiries wi
  assert.equal(await assign(x.manager,concierge),transport);
  assert.equal(await assign(x.manager,concierge,2),transport);
  await fail(assign(x.manager,concierge,1),/40001/);
- assert.equal(await user(concierge,"select count(*) from public.guest_enquiries where property_id="+q(x.p)), '2');
+ assert.equal(await user(concierge,"select count(*) from public.guest_enquiries where property_id="+q(x.p)), '1');
+ await fail(user(concierge,"select public.hotel_update_enquiry("+[x.p,conciergeRequest,'in_progress','',1].map(q).join(',')+")"),/42501/);
  await fail(user(concierge,"select public.hotel_update_enquiry("+[x.p,housekeeping,'in_progress','',1].map(q).join(',')+")"),/42501/);
  assert.equal(await user(concierge,"select public.hotel_update_enquiry("+[x.p,transport,'in_progress','Driver availability check started',2].map(q).join(',')+")"),transport);
  assert.equal(await assign(x.manager,concierge,3),transport);
@@ -89,6 +90,26 @@ test('Concierge can receive and update only transport and concierge enquiries wi
  assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='service_enquiry.assigned' and entity_id="+q(transport)),'1');
  assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
  assert.equal(await user(x.owner,"select public.hotel_invite_staff("+q(x.p)+",'concierge-fixture@example.invalid','concierge') is not null"),'t');
+});
+test('Facilities can receive and update only facility appointment requests without reserving a slot',async()=>{
+ const x=await seed(),facilities=randomUUID(),inactive=randomUUID(),foreignFacilities=randomUUID(),restaurant=randomUUID(),otherProperty=randomUUID(),appointment=randomUUID(),transport=randomUUID();
+ await run("insert into auth.users(id) values "+[facilities,inactive,foreignFacilities,restaurant,otherProperty].map(q).map(id=>"("+id+")").join(',')+
+  "; insert into public.properties(id,name) values ("+q(otherProperty)+",'Other facilities hotel'); insert into public.staff_memberships(property_id,user_id,role,active) values ("+q(x.p)+","+q(facilities)+",'facilities',true),("+q(x.p)+","+q(inactive)+",'facilities',false),("+q(otherProperty)+","+q(foreignFacilities)+",'facilities',true),("+q(x.p)+","+q(restaurant)+",'restaurant',true); insert into public.guest_enquiries(id,property_id,request_key,kind,topic,guest_name,guest_email,preferred_date,preferred_time,party_size,detail,submission_fingerprint) values ("+q(appointment)+","+q(x.p)+","+q(randomUUID())+",'service','facility_appointment','Fixture Guest','fixture@example.invalid',current_date+30,'15:00',4,'Poolside meeting room request','facility-fixture'),("+q(transport)+","+q(x.p)+","+q(randomUUID())+",'service','transport','Fixture Guest','fixture@example.invalid',null,null,null,'Airport transfer request','transport-fixture')");
+ const assign=(actor,person,version=1,id=appointment)=>user(actor,"select public.hotel_assign_facility_enquiry("+[x.p,id,person,version].map(q).join(',')+")");
+ await fail(assign(x.desk,facilities),/42501/);
+ await fail(assign(x.manager,inactive),/Facilities staff member unavailable/);
+ await fail(assign(x.manager,foreignFacilities),/Facilities staff member unavailable/);
+ await fail(assign(x.manager,facilities,1,transport),/Facility appointment enquiry unavailable/);
+ assert.equal(await assign(x.manager,facilities),appointment);
+ assert.equal(await assign(x.manager,facilities,2),appointment);
+ assert.equal(await user(facilities,"select count(*) from public.guest_enquiries where property_id="+q(x.p)), '1');
+ await fail(user(facilities,"select public.hotel_update_enquiry("+[x.p,transport,'in_progress','',1].map(q).join(',')+")"),/42501/);
+ await fail(user(restaurant,"select public.hotel_update_enquiry("+[x.p,appointment,'in_progress','',1].map(q).join(',')+")"),/42501/);
+ assert.equal(await user(facilities,"select public.hotel_update_enquiry("+[x.p,appointment,'in_progress','Checking poolside room calendar',2].map(q).join(',')+")"),appointment);
+ await fail(assign(x.manager,facilities,2),/40001/);
+ assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='facility_enquiry.assigned' and entity_id="+q(appointment)),'1');
+ assert.equal(await run("select count(*) from public.reservations where property_id="+q(x.p)),'1');
+ assert.equal(await user(x.owner,"select public.hotel_invite_staff("+q(x.p)+",'facilities-fixture@example.invalid','facilities') is not null"),'t');
 });
 test('R02 request is durable, idempotent and cannot cancel or send a refund',async()=>{
  const x=await seed(),id=randomUUID();assert.equal(await request(x,{id}),id);assert.equal(await request(x,{id}),id);
