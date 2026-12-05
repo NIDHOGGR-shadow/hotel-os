@@ -3,7 +3,7 @@
 **Status:** active development; not a production release. Sales remain paused.
 **Repository:** https://github.com/NIDHOGGR-shadow/hotel-os
 **Branch:** `chatgpt/guest-experience-20261204`
-**Handoff base inspected:** `0198d4c7542a458dfc9a13fb9a05ad3459ce2a2c` (latest verified branch checkpoint before the housekeeping dispatch increment below)
+**Handoff base inspected:** `9d97779eb6564065d7d2aaa1c446fd91edfa42f0` (housekeeping dispatch increment verified below)
 **Design archive:** separate local `Hotel-OS-Design-Handoff-260-Screens.zip`; see its manifest for checksums, screen IDs and source links. No design art is duplicated into this code repository.
 
 ## Verification evidence at this handoff
@@ -14,7 +14,7 @@ A full local run from Node 22.23.1 in the feature checkout completed:
 - `npm run typecheck`: **passed** (`tsc --noEmit`).
 - `node --check` across JavaScript under `api/` and `server/`: **passed**.
 - `git diff --check`: **passed**.
-- Disposable PostgreSQL 16 integration/concurrency tests: **29 passed, 0 failed** in a newly created local container. The complete migration chain was applied to the fresh temporary container; tests included stock movement and purchase receipt idempotency, reservation approval, and housekeeping dispatch authorization, same-property active assignees, pending-only assignment, unchanged room condition and audit record. The current branch CI run for this increment is pending.
+- Disposable PostgreSQL 16 integration/concurrency tests: **29 passed, 0 failed** in a newly created local container. The complete migration chain was applied to the fresh temporary container; tests included stock movement and purchase receipt idempotency, reservation approval, and housekeeping dispatch authorization, same-property active assignees, pending-only assignment, unchanged room condition and audit record. GitHub Actions run `47527600211` passed both regression and PostgreSQL jobs for this increment.
 - Lint: **not configured** (`package.json` has no lint script or ESLint dependency).
 - Production build: **not configured** (`package.json` has no build script/bundler). Vercel serves static files and serverless functions directly. Syntax/type checks are not a production build.
 - No live payment, production database, deployment, production smoke, real guest data, or authenticated hotel-user acceptance was used. Local browser checks used synthetic fixtures only.
@@ -25,11 +25,11 @@ The prior published increment adds inventory balances and retry-safe stock movem
 
 Guest dining progress is also implemented: the paid-order receipt page requests only the property-scoped progress stage and displays received, preparing, ready, delivered or staff-review status. Restaurant staff can update preparation; a verified receipt redemption records service. Existing unit tests cover scope and data minimization, and a synthetic browser fixture rendered the preparing state without horizontal overflow at 390/834/1440 px. Design-specific visual/accessibility and authenticated acceptance remain open.
 
-Housekeeping dispatch now has a manager/owner assignment queue for pending checkout turnover. The database checks active housekeeping membership within the same property, locks the task, only permits assignment while pending, and records an audit event; assigning does not change the room condition. The local UI exposes only housekeeping staff identifiers to authorized dispatchers and retains the existing staff claim/start/complete transitions. A synthetic manager browser fixture displayed and assigned a pending room at 390, 834 and 1440 px without horizontal overflow. Isolated PostgreSQL role, property, inactive-member, status and audit tests passed in a fresh disposable container; hosted CI and authenticated hotel acceptance remain open.
+Housekeeping dispatch now has a manager/owner assignment queue for pending checkout turnover. The database checks active housekeeping membership within the same property, locks the task, only permits assignment while pending, and records an audit event; assigning does not change the room condition. The local UI exposes only housekeeping staff identifiers to authorized dispatchers and retains the existing staff claim/start/complete transitions. A synthetic manager browser fixture displayed and assigned a pending room at 390, 834 and 1440 px without horizontal overflow. Isolated PostgreSQL role, property, inactive-member, status and audit tests passed locally and in hosted CI run `47527600211`; design parity, accessibility and authenticated hotel acceptance remain open.
 
 ## Preserve and publish safely
 
-At the start of this increment, `HEAD` was the base SHA above, tracking `origin/chatgpt/guest-experience-20261204` with a clean worktree. The current housekeeping increment is local and uncommitted at this handoff snapshot. Preserve it, stage the explicitly reviewed files, and push only to the feature branch after checks. Never reset, clean, stash, overwrite or force push. Compare the remote tree with the tested commit and inspect the resulting CI run before claiming the increment verified.
+The repository is clean at the verified base SHA above and tracks `origin/chatgpt/guest-experience-20261204`. The housekeeping dispatch code, migration and tests are pushed and match the remote tree. Preserve the existing branch work. Never reset, clean, stash, overwrite or force push. For the next increment, review and stage intended files explicitly, retest, compare the remote tree with the tested commit and inspect CI before claiming verification.
 
 Exclude `.env*`, credentials, guest/payment data, `node_modules`, local logs, and the design archive. `node_modules/` is ignored. No repository-local `.env` or other obvious credential file was present at inspection. Secret scanning is a review aid, not proof that every secret is absent; inspect all staged files before commit. Fake keys and identities inside tests are fixtures, not credentials.
 
