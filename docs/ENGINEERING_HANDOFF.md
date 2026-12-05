@@ -73,6 +73,8 @@ Booked arrangements have version-checked `confirmed`, `in_progress`, `exception`
 
 Calendar times are hotel-local times stored without a timezone offset. The staff screen labels them as hotel local time. This follows the resource schedule model and avoids pretending the request's preferred time is a reservation.
 
+Confirmed arrangements cannot currently be cancelled or reassigned through a dedicated manager review flow. The database rejects cancellation of the linked enquiry while a confirmed arrangement exists. Hotel policy must define who may cancel or reassign and whether exceptions require manager approval; until that workflow is implemented, staff must escalate through the hotel's approved process and leave the booking unchanged.
+
 ### Changed screens and source IDs
 
 The 260 visual design frames remain unchanged. The screen-route CSV now maps two code routes that have no supplied design asset:
