@@ -170,8 +170,10 @@
    changeStatus.hidden=!change||!Object.hasOwn(changeLabels,change.status);
    if(!changeStatus.hidden){
     changeStatus.textContent=(change.kind==='cancel'?'Cancellation: ':'Date change: ')+changeLabels[change.status];
-    if(['pending','executing','review_required'].includes(change.status))
-     changeStatus.textContent+=' The original stay remains unchanged while the hotel reviews the request.';
+    if(['pending','executing'].includes(change.status))
+     changeStatus.textContent+=' The original stay remains unchanged until the hotel approves the request.';
+    else if(change.status==='review_required')
+     changeStatus.textContent+=' Your original stay is still active. Contact the hotel to complete this request; no cancellation or date change has been applied.';
    }
    form.hidden=!attempt||stay.status!=='confirmed'||['pending','executing','review_required'].includes(change?.status);
    showDates();

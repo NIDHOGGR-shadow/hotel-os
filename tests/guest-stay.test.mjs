@@ -87,7 +87,8 @@ test('My Stay keeps approval status and original-stay reassurance visible outsid
  const ui=readFileSync(resolve(root,'guest-stay.js'),'utf8');
  assert.match(ui,/changeStatus=document\.getElementById\('stay-change-status'\)/);
  assert.match(ui,/form\.hidden=!attempt\|\|stay\.status!=='confirmed'\|\|\['pending','executing','review_required'\]\.includes\(change\?\.status\)/);
- assert.match(ui,/changeStatus\.textContent\+=' The original stay remains unchanged while the hotel reviews the request\.'/);
+ assert.match(ui,/if\(\['pending','executing'\]\.includes\(change\.status\)\)\s+changeStatus\.textContent\+=' The original stay remains unchanged until the hotel approves the request\.'/);
+ assert.match(ui,/else if\(change\.status==='review_required'\)\s+changeStatus\.textContent\+=' Your original stay is still active\. Contact the hotel to complete this request; no cancellation or date change has been applied\.'/);
 });
 
 test('guest folio is bounded, property-scoped, and returns only posted entry fields',async()=>{
