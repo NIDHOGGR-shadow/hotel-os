@@ -92,7 +92,10 @@ function classify(s,charge){
  if(charge.amount_minor!==s.amount_minor||charge.currency!==s.currency)return 'amount_mismatch';
  if(charge.environment==='test')return 'sandbox_only';
  if(charge.environment!=='live')return 'payment_environment_unknown';
- if(!transactionId(charge.paystack_transaction_id))return 'invalid_charge_identity';
+ const validIdentity=s.payment_provider==='stripe'
+  ?charge.stripe_checkout_session_id===s.provider_session_id&&/^cs_live_[A-Za-z0-9]+$/.test(charge.stripe_checkout_session_id||'')&&/^pi_[A-Za-z0-9]+$/.test(charge.stripe_payment_intent_id||'')
+  :!!transactionId(charge.paystack_transaction_id);
+ if(!validIdentity)return 'invalid_charge_identity';
  return s.status==='verified'?'reconciled':'paid_needs_review';
 }
 /**
@@ -109,26 +112,29 @@ export async function handleAdminReconciliation(req,res,env=process.env,request=
    const includeFood=req.query?.includeFood==='1';
    const scope='property_id=eq.'+encodeURIComponent(db.property);
    const rooms=await supabaseGet(db,'/rest/v1/hotel_checkout_sessions?'+scope+
-     '&select=reference,property_id,reservation_id,amount_minor,currency,status,paid_at,created_at&order=created_at.desc,reference.desc&limit=101',request);
+     '&select=reference,property_id,reservation_id,amount_minor,currency,status,paid_at,created_at,payment_provider,provider_session_id&order=created_at.desc,reference.desc&limit=101',request);
    const food=includeFood?await supabaseGet(db,'/rest/v1/hotel_food_purchases?'+scope+
      '&select=reference,property_id,amount_minor,paid_at,created_at&order=created_at.desc,reference.desc&limit=101',request):[];
    const valid=(row,kind)=>row&&validAuditReference(row.reference)&&row.reference.startsWith(kind==='room'?'hotel-':'food-')&&
       row.property_id===db.property&&Number.isSafeInteger(row.amount_minor)&&row.amount_minor>0&&
-      (kind==='room'?row.currency==='NGN'&&ROOM_STATES.has(row.status):row.paid_at==null||!!validPaidAt(row.paid_at));
+      (kind==='room'?row.currency==='NGN'&&ROOM_STATES.has(row.status)&&[null,undefined,'paystack','stripe'].includes(row.payment_provider):row.paid_at==null||!!validPaidAt(row.paid_at));
    if(rooms.length>101||food.length>101||rooms.some(r=>!valid(r,'room'))||food.some(r=>!valid(r,'food')))throw Error('Invalid checkout records');
    const sessions=[...rooms.slice(0,100).map(r=>({...r,kind:'room'})),...food.slice(0,100).map(r=>({...r,kind:'food',currency:'NGN',status:r.paid_at?'verified':'pending'}))];
    const refs=sessions.map(s=>s.reference);
    if(new Set(refs).size!==refs.length)throw Error('Duplicate checkout records');
    const lookup=new Map();
    // Keep URL length bounded and refuse foreign or repeated ledger rows.
-   for(let offset=0;offset<refs.length;offset+=50){
-     const batch=refs.slice(offset,offset+50),expected=new Set(batch);
-     const charges=await supabaseGet(db,'/rest/v1/paystack_verified_charges?reference=in.('+batch.map(encodeURIComponent).join(',')+
-       ')&select=reference,paystack_transaction_id,amount_minor,currency,environment,paid_at&limit=50',request);
-     if(charges.length>batch.length)throw Error('Unexpected charge records');
-     for(const charge of charges){
-       if(!charge||!expected.has(charge.reference)||lookup.has(charge.reference))throw Error('Invalid or duplicate charge records');
-       lookup.set(charge.reference,charge);
+   for(const [provider,identityFields] of [['paystack','paystack_transaction_id'],['stripe','stripe_checkout_session_id,stripe_payment_intent_id']]){
+     const providerRefs=sessions.filter(s=>(s.payment_provider??'paystack')===provider).map(s=>s.reference);
+     for(let offset=0;offset<providerRefs.length;offset+=50){
+       const batch=providerRefs.slice(offset,offset+50),expected=new Set(batch);
+       const charges=await supabaseGet(db,'/rest/v1/'+provider+'_verified_charges?reference=in.('+batch.map(encodeURIComponent).join(',')+
+         ')&select=reference,'+identityFields+',amount_minor,currency,environment,paid_at&limit=50',request);
+       if(charges.length>batch.length)throw Error('Unexpected charge records');
+       for(const charge of charges){
+         if(!charge||!expected.has(charge.reference)||lookup.has(charge.reference))throw Error('Invalid or duplicate charge records');
+         lookup.set(charge.reference,charge);
+       }
      }
    }
    const records=sessions.map(s=>{
@@ -136,6 +142,7 @@ export async function handleAdminReconciliation(req,res,env=process.env,request=
      return {
        reference:s.reference,
        kind:s.kind,
+       paymentProvider:s.payment_provider??'paystack',
        reservationId:UUID.test(s.reservation_id||'')?s.reservation_id:null,
        amountMinor:s.amount_minor,
        currency:s.currency,

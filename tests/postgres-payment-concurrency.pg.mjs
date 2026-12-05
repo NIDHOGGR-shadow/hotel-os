@@ -76,6 +76,21 @@ test('B08 20 concurrent verified settlement calls create exactly one payment and
  assert.equal(await run("select count(*) from public.folios where property_id='"+x.p+"'"),'1');
  assert.equal(await run("select kind||':'||count(*) from public.folio_entries where property_id='"+x.p+"' group by kind order by kind"),'payment:1\nroom_charge:1');
 });
+test('Finance review is property-scoped, audited, and does not change a payment',async()=>{
+ const x=await seed(),reference=ref(),accountant=randomUUID(),desk=randomUUID(),review=randomUUID();
+ await allocate(x,reference);
+ await run("insert into auth.users(id) values ('"+accountant+"'),('"+desk+"'); insert into public.staff_memberships(property_id,user_id,role) values ('"+x.p+"','"+accountant+"','accountant'),('"+x.p+"','"+desk+"','front_desk')");
+ const record=(actor,note='Check the settlement report tomorrow.')=>asStaff(actor,
+  "select public.hotel_record_reconciliation_review('"+x.p+"','"+review+"','"+reference+"',true,'"+note+"')");
+ await assert.rejects(record(desk),error=>/42501/.test(error.stderr||''));
+ const first=JSON.parse(await record(accountant));
+ assert.equal(first.disposition,'follow_up');
+ assert.deepEqual(JSON.parse(await record(accountant)),first);
+ await assert.rejects(record(accountant,'A different review for the same key.'),error=>/23505/.test(error.stderr||''));
+ assert.deepEqual(JSON.parse(await asStaff(accountant,"select public.hotel_list_reconciliation_reviews('"+x.p+"')")),[first]);
+ assert.equal(await run("select status from public.hotel_checkout_sessions where reference='"+reference+"'"),'pending');
+ assert.equal(await run("select count(*) from public.audit_events where property_id='"+x.p+"' and action='finance.reconciliation_reviewed'"),'1');
+});
 test('B05 late payment after expiry cannot reacquire a cancelled stay',async()=>{
  const x=await seed(),reference=ref();await allocate(x,reference);
  await run("update public.hotel_checkout_sessions set expires_at=now()-interval '1 second' where reference='"+reference+"'");

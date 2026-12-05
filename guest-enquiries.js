@@ -1,5 +1,3 @@
-/home/noirxvii/.bashrc: line 45: /home/noirxvii/.var/app/com.visualstudio.code/data/../bin/env: No such file or directory
-/home/noirxvii/.bash_profile: line 10: /home/noirxvii/.var/app/com.visualstudio.code/data/../bin/env: No such file or directory
 'use strict';
 // Receipts are shown only after the server confirms the request was persisted.
 (()=>{
@@ -85,9 +83,16 @@
     const appointment=form.querySelector('[data-facility-appointment]');
     const updateAppointment=()=>{
       if(!appointment)return;
-      const visible=topic.value==='facility_appointment';
+      const visible=['facility_appointment','transport','concierge'].includes(topic.value);
       appointment.hidden=!visible;
       appointment.disabled=!visible;
+      const required=visible&&topic.value!=='concierge';
+      for(const input of appointment.querySelectorAll('input'))input.required=required;
+      appointment.querySelector('legend').textContent=topic.value==='concierge'?'Preferred date and time (optional)':'Preferred arrangement';
+      const guidance=appointment.querySelector('p');
+      guidance.textContent=topic.value==='transport'?'Add the pickup and drop-off locations in the request details. The hotel will confirm availability and any charges.':
+        topic.value==='concierge'?'Leave these fields blank for general assistance. Use the request details to tell us what you need.':
+        'Tell us which facility you’d like to use in the request details. The hotel will check availability and confirm any charges.';
     };
     if(appointment)topic.addEventListener('change',updateAppointment);
     updateAppointment();

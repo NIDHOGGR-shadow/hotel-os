@@ -37,9 +37,21 @@ test('Stripe payment confirms one pending reservation, writes one folio charge a
  assert.equal(await run("select status from public.hotel_checkout_sessions where reference='"+x.reference+"'"),'verified');
  assert.equal(await run("select status from public.reservations where property_id='"+x.property+"'"),'confirmed');
  assert.equal(await run("select provider||':'||count(*) from public.payment_transactions where property_id='"+x.property+"' group by provider"),'stripe:1');
- assert.equal(await run("select kind||':'||count(*) from public.folio_entries where property_id='"+x.property+"' and kind='payment' group by kind"),'payment:1');
+ assert.equal(await run("select kind||':'||count(*)||':'||sum(amount_minor) from public.folio_entries where property_id='"+x.property+"' group by kind order by kind"),'payment:1:140000\nroom_charge:1:140000');
+ const statement=JSON.parse(await service("select public.hotel_guest_folio_statement('"+x.property+"','"+x.reference+"')"));
+ assert.equal(statement.currency,'NGN');assert.equal(statement.hasMore,false);
+ assert.deepEqual(statement.entries.map(e=>[e.kind,e.amountMinor]).sort(),[['payment',140000],['room_charge',140000]]);
+ assert.equal(await service("select public.hotel_guest_folio_statement('"+randomUUID()+"','"+x.reference+"')"),'');
  assert.equal(await run("select count(*) from public.stripe_verified_charges where reference='"+x.reference+"'"),'1');
  assert.equal(await run("select count(*) from public.stripe_webhook_events where event_id='"+event[0]+"'"),'1');
+});
+
+test('Paystack settlement cannot confirm a checkout assigned to Stripe',async()=>{
+ const x=await seed();
+ assert.equal(await service("select public.hotel_complete_checkout('"+x.reference+"',140000,'NGN')"),'manual_review');
+ assert.equal(await run("select status from public.hotel_checkout_sessions where reference='"+x.reference+"'"),'initialized');
+ assert.equal(await run("select status from public.reservations where property_id='"+x.property+"'"),'payment_pending');
+ assert.equal(await run("select count(*) from public.payment_transactions where property_id='"+x.property+"'"),'0');
 });
 
 test('Concurrent Stripe webhook retries serialize to one settlement and one durable event',async()=>{

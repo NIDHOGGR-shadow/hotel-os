@@ -125,9 +125,10 @@ test('Signed demo webhook can record an exact test payment and send only a sandb
  const headers={'paystack-signature':'t='+stamp+',v1=whk_test:'+signature};
  const req={method:'POST',headers,async *[Symbol.asyncIterator](){yield raw;}};
  const response=res(),calls=[];
+ const property='00000000-0000-4000-8000-000000000021',job='00000000-0000-4000-8000-000000000022',token='00000000-0000-4000-8000-000000000023';
  await handlePaystackWebhook(req,response,{...stored,
     PAYSTACK_SECRET_KEY:paystackKey,PAYSTACK_WEBHOOK_SECRET:secret,
-    RESEND_API_KEY:'re_test123',HOTEL_BOOKING_EMAIL_FROM:'hello@example.com'},
+    RESEND_API_KEY:'re_test123',HOTEL_BOOKING_EMAIL_FROM:'hello@example.com',HOTEL_NOTIFICATIONS_ENABLED:'true',HOTEL_PROPERTY_ID:property},
     async(url,opts)=>{
       calls.push(String(url));
       if(String(url).includes('transaction/verify/'))return Response.json({status:true,data:{
@@ -135,13 +136,16 @@ test('Signed demo webhook can record an exact test payment and send only a sandb
         customer:{email:'guest@example.com'},metadata:{hotel_os_demo:true},paid_at:'2030-11-23T09:00:00Z'
       }});
       if(String(url).includes('paystack_verified_charges'))return opts.method==='POST'?new Response(null,{status:201}):Response.json([{reference:ref,paystack_transaction_id:'1111',amount_minor:100000,currency:'NGN',environment:'test'}]);
+      if(String(url).endsWith('/hotel_queue_booking_receipt'))return Response.json(job);
+      if(String(url).endsWith('/hotel_claim_notification'))return Response.json({state:'claimed',id:job,token,template:'booking_receipt',payload:{reference:ref,amountMinor:100000,to:'guest@example.com',isDemo:true}});
+      if(String(url).endsWith('/hotel_finish_notification'))return Response.json(true);
       if(String(url).includes('api.resend.com/emails'))return Response.json({id:'e-123'});
       throw Error('Unexpected URL '+url);
     },now);
  assert.equal(response.get().code,200);
  assert.equal(response.get().body.emailStatus,'accepted');
  assert.equal(response.get().body.bookingStatus,'not_a_hotel_checkout');
- assert.equal(calls.length,4);
+ assert.equal(calls.length,7);
 });
 test('Sandbox experience is visibly labelled and never claims a real booking',()=>{
  const page=readFileSync(new URL('../test-purchase.html',import.meta.url),'utf8');

@@ -232,7 +232,10 @@ test('R07 legacy booking without policy never receives a retroactively published
 test('R08 equal-price reschedule moves the same reservation and folio atomically',async()=>{
  const x=await seed();
  const original=await row(x,"status||':'||check_in::text||':'||check_out::text||':'||room_id");
- const id=await request(x,{kind:'reschedule',start:'current_date+15',end:'current_date+17'});
+ const reference=await verifiedSession(x),id=randomUUID();
+ const requested=await run('set role service_role; select public.hotel_request_guest_reservation_change('+
+  [x.p,reference,id,'reschedule',note].map(q).join(',')+',current_date+15,current_date+17,150000)');
+ assert.equal(requested,id);
  assert.equal(await req(x,id,'status'),'pending');
  assert.equal(await row(x,"status||':'||check_in::text||':'||check_out::text||':'||room_id"),original);
  assert.equal(await decide(x,id),'executed');

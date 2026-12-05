@@ -38,6 +38,9 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   create_reservation:{fn:'create_room_reservation',fields:[['p_property','uuid'],['p_guest','uuid'],['p_room_type','uuid'],['p_check_in','date'],['p_check_out','date'],['p_request_key','uuid']]},
   change_reservation:{fn:'change_reservation_status',fields:[['p_property','uuid'],['p_reservation','uuid'],['p_status','status']]},
   decide_stay_handoff:{fn:'hotel_decide_stay_handoff',fields:[['p_property','uuid'],['p_request','uuid'],['p_approve','boolean']]},
+  list_shift_handoffs:{fn:'hotel_list_shift_handoffs',fields:[['p_property','uuid']]},
+  create_shift_handoff:{fn:'hotel_create_shift_handoff',fields:[['p_property','uuid'],['p_handoff','uuid'],['p_team','staff_role'],['p_note','close_reason']]},
+  acknowledge_shift_handoff:{fn:'hotel_acknowledge_shift_handoff',fields:[['p_property','uuid'],['p_handoff','uuid']]},
   list_guest_privacy_requests:{fn:'hotel_list_guest_privacy_requests',fields:[['p_property','uuid']]},
   decide_guest_privacy_request:{fn:'hotel_decide_guest_privacy_request',fields:[['p_property','uuid'],['p_request','uuid'],['p_status','privacy_status']]},
   close_reservation:{fn:'hotel_close_reservation',fields:[['p_property','uuid'],['p_reservation','uuid'],['p_status','close_status'],['p_note','close_reason']]},
@@ -48,6 +51,8 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   daily_reconciliation:{fn:'hotel_daily_reconciliation',fields:[['p_property','uuid'],['p_day','date']]},
   daily_close_state:{fn:'hotel_daily_close_state',fields:[['p_property','uuid'],['p_day','date']]},
   record_daily_close:{fn:'hotel_record_daily_close',fields:[['p_property','uuid'],['p_day','date'],['p_fingerprint','text'],['p_note','close_reason']]},
+  list_reconciliation_reviews:{fn:'hotel_list_reconciliation_reviews',fields:[['p_property','uuid']]},
+  record_reconciliation_review:{fn:'hotel_record_reconciliation_review',fields:[['p_property','uuid'],['p_review','uuid'],['p_reference','text'],['p_follow_up','boolean'],['p_note','close_reason']]},
   update_enquiry:{fn:'hotel_update_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_status','enquiry_status'],['p_note','note'],['p_version','version']]},
   assign_event_enquiry:{fn:'hotel_assign_event_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_assignee','uuid'],['p_version','version']]},
   create_service_resource:{fn:'hotel_create_service_resource',fields:[['p_property','uuid'],['p_department','service_department'],['p_name','name'],['p_party_limit','party_limit',true]]},
@@ -140,7 +145,7 @@ function check(type:ParamType,value:unknown):unknown {
     return value;
   }
   if(type==='service_department'){
-    if(value!=='events'&&value!=='facilities')throw new ApiError(422,'Invalid service department');
+    if(typeof value!=='string'||!['events','facilities','concierge','transport'].includes(value))throw new ApiError(422,'Invalid service department');
     return value;
   }
   if(type==='service_booking_status'){
@@ -257,7 +262,8 @@ function safeDatabaseError(code:string|undefined,message:string|undefined,status
     'Purchase order cannot be submitted','Purchase order is not awaiting manager approval','Purchase order is not receiving deliveries','Delivery exceeds outstanding quantity',
     'Only an unsent draft order may be cancelled','Provide a cancellation reason','Housekeeping disabled',
     'Housekeeping staff member unavailable','Turnover unavailable','Turnover unavailable for assignment',
-    'Invalid food handoff update','Order is not available for handoff','Invalid food handoff transition'];
+    'Invalid food handoff update','Order is not available for handoff','Invalid food handoff transition','Invalid shift handoff','A vehicle can have only one trip per slot',
+    'Invalid reconciliation review','Payment reference unavailable for review'];
   if(message&&known.includes(message))return new ApiError(message.startsWith('No available')?409:422,message);
   return new ApiError(status>=400&&status<500?422:502,'Unable to complete the requested operation');
 }

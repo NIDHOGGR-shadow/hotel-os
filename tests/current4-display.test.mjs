@@ -55,7 +55,8 @@ const historical=(records,summary={reconciledCount:0,reconciledMinor:0,attention
 const record=(reference,status,reconciliation,amountMinor=12345,paidAt=null)=>({reference,kind:'room',status,reconciliation,amountMinor,paidAt,createdAt:date,currency:'NGN'});
 async function finance(initial){
  const d=dom(),calls=[];let report=()=>response(initial),audit=()=>response({},503);const window={};
- vm.runInNewContext(source('manage-finance.js'),{document:d.document,window,withToken:async()=>'synthetic-read-token',fetch:async(url,opts)=>{
+ vm.runInNewContext(source('manage-finance.js'),{document:d.document,window,withToken:async()=>'synthetic-read-token',
+ config:{propertyId:'00000000-0000-4000-8000-000000000001'},operations:async action=>{assert.equal(action,'list_reconciliation_reviews');return {data:[]};},fetch:async(url,opts)=>{
   assert.ok(url.startsWith('/api/admin-reconciliation?'));assert.equal(opts.method,undefined);assert.equal(opts.cache,'no-store');calls.push(url);
   return url.includes('payment-audit')?audit():report();
  },Intl,Date,BigInt},{filename:'manage-finance.js'});

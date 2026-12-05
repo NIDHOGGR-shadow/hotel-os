@@ -2,7 +2,7 @@ import {recordFoodPayment,foodConfig} from './food-purchases.js';
 import {validatePaystackSignature} from './payment-integrity.js';
 import {verifyWebhookCharge,settleRoomCharge} from './payment-settlement.js';
 export {validatePaystackSignature};
-import {sendBookingReceipt} from './booking-email.js';
+import {queueBookingReceipt} from './notification-outbox.js';
 import {testProductForTransaction} from './test-purchase.js';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 
@@ -91,10 +91,10 @@ export async function handlePaystackWebhook(req, res, env = process.env, request
     // as test-only and never claim to reserve a property.
     let emailStatus='not_applicable';
     if((bookingStatus==='confirmed'&&row.environment==='live') || isValidDemo) {
-      emailStatus=await sendBookingReceipt({
-        reference:confirmed.reference,amountMinor:confirmed.amount,
+      emailStatus=await queueBookingReceipt({base,headers:dbHeaders,env,request},{
+        reference:confirmed.reference,
         to:confirmed.customer?.email,isDemo:isValidDemo
-      },env,request);
+      });
     }
     return respond(res, 200, {received: true, recorded: true, bookingStatus, emailStatus});
   } catch {

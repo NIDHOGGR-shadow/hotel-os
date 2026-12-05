@@ -14,6 +14,7 @@
  let handoffCategory=null,handoffKey=null;
  const folio=document.getElementById('stay-folio'),folioButton=document.getElementById('stay-folio-button');
  const folioStatus=document.getElementById('stay-folio-status'),folioEntries=document.getElementById('stay-folio-entries');
+ const statementButton=document.getElementById('stay-statement-button'),statementStatus=document.getElementById('stay-statement-status');
  const profile=document.getElementById('stay-profile'),profileButton=document.getElementById('stay-profile-button');
  const profileStatus=document.getElementById('stay-profile-status'),profileDetails=document.getElementById('stay-profile-details');
  const consentForm=document.getElementById('stay-consent'),marketingConsent=document.getElementById('stay-marketing-consent');
@@ -23,6 +24,7 @@
  const folioLabels={room_charge:'Room charge',restaurant_charge:'Restaurant charge',adjustment:'Adjustment',
   payment:'Payment',refund:'Refund',reversal:'Reversal'};
  let folioRequest=0;
+ let statementRequest=0;
  const submit=form.querySelector('button[type="submit"]');
  let activeQuote=null,quoteSequence=0;
  const clearQuote=()=>{
@@ -249,6 +251,37 @@
    if(request===folioRequest)folioStatus.textContent='Could not load recent entries. Balance unavailable. Please try again.';
   }finally{if(request===folioRequest)folioButton.disabled=false;}
  });
+ statementButton?.addEventListener('click',async()=>{
+  if(!attempt||statementButton.disabled)return;
+  const generation=++statementRequest;
+  statementButton.disabled=true;
+  statementStatus.textContent='Preparing your folio statement…';
+  try{
+   const response=await send({view:'statement'});
+   const data=await response.json();
+   if(!attempt||generation!==statementRequest)return;
+   if(!response.ok)throw Error(data.error||'The folio statement is unavailable.');
+   const calendarDate=/^\d{4}-\d{2}-\d{2}$/;
+   if(!/^[A-Z]{3}$/.test(data.currency)||!calendarDate.test(data.checkIn)||!calendarDate.test(data.checkOut)||
+     !Number.isFinite(Date.parse(data.through))||!Array.isArray(data.entries)||data.entries.length>1000)throw Error('The folio statement is unavailable.');
+   const totals=new Map();
+   const entries=data.entries.map(entry=>{
+    if(!entry||!Object.hasOwn(folioLabels,entry.kind)||!Number.isSafeInteger(entry.amountMinor)||entry.amountMinor<0||
+      !Number.isFinite(Date.parse(entry.postedAt)))throw Error('Invalid statement entry');
+    totals.set(entry.kind,(totals.get(entry.kind)??0n)+BigInt(entry.amountMinor));
+    return [new Date(entry.postedAt).toISOString(),folioLabels[entry.kind],entry.amountMinor];
+   });
+   const rows=[['Hotel folio statement'],['Check-in',data.checkIn],['Check-out',data.checkOut],['Currency',data.currency],
+    ['Statement through (UTC)',new Date(data.through).toISOString()],[],['Posted at (UTC)','Entry','Amount (minor units)'],...entries,[],
+    ['Totals by entry type','Amount (minor units)'],...[...totals].map(([kind,total])=>[folioLabels[kind],total])];
+   const csv=rows.map(row=>row.map(field=>'"'+String(field).replaceAll('"','""')+'"').join(',')).join('\r\n');
+   const url=URL.createObjectURL(new Blob([csv+'\r\n'],{type:'text/csv;charset=utf-8'}));
+   const link=document.createElement('a');link.href=url;link.download='hotel-folio-'+data.checkIn+'.csv';link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),1000);
+   statementStatus.textContent='Folio statement downloaded.';
+  }catch(error){if(attempt&&generation===statementRequest)statementStatus.textContent=error.message||'Could not download the statement. Please try again.';}
+  finally{if(generation===statementRequest)statementButton.disabled=false;}
+ });
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   if(!attempt||submit.disabled||!form.reportValidity())return;
@@ -277,6 +310,7 @@
   transferOutput.hidden=!createdTransferCode;transferValue.value=createdTransferCode||'';
   transferStatus.textContent=createdTransferCode?'A read-only access code is active for up to 15 minutes.': '';
   folioRequest++;folioButton.disabled=false;folioEntries.replaceChildren();folioStatus.textContent='';
+  statementRequest++;if(statementButton){statementButton.disabled=false;statementButton.hidden=!attempt;statementStatus.textContent='';}
   status.textContent='Checking your reservation…';
   try{
    const response=await send();

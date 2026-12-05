@@ -1,17 +1,29 @@
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function htmlEscape(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+export async function deliverEmail({to,subject,html,text,idempotencyKey},env,request){
+  const from=env.HOTEL_BOOKING_EMAIL_FROM;
+  if(!env.RESEND_API_KEY||!from)return 'not_configured';
+  if(!/^re_[A-Za-z0-9_-]+$/.test(env.RESEND_API_KEY)||typeof from!=='string'||from.length>254||!EMAIL.test(from)||
+     typeof to!=='string'||to.length>254||!EMAIL.test(to))return 'invalid_details';
+  try{
+    const response=await request('https://api.resend.com/emails',{
+      method:'POST',
+      headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},
+      body:JSON.stringify({from,to:[to],subject,...(html?{html}:{}),text}),
+      signal:AbortSignal.timeout(10000)
+    });
+    if(!response.ok)return 'failed';
+    const result=await response.json().catch(()=>null);
+    return typeof result?.id==='string'&&result.id.length>0?'accepted':'failed';
+  }catch{return 'failed';}
+}
 /**
  * Confirmation/receipt email, dispatched ONLY after the verified payment and
  * booking reconciliation have succeeded. The provider key and verified sender
  * are server-only. A provider 2xx is acceptance, not proof of inbox delivery.
  */
 export async function sendBookingReceipt({reference,amountMinor,to,isDemo=false},env=process.env,request=fetch){
-  if(!env.RESEND_API_KEY||!env.HOTEL_BOOKING_EMAIL_FROM)return 'not_configured';
-  const from=env.HOTEL_BOOKING_EMAIL_FROM;
-  if(!/^re_[A-Za-z0-9_-]+$/.test(env.RESEND_API_KEY)||
-     typeof from!=='string'||from.length>254||!EMAIL.test(from)||
-     typeof to!=='string'||to.length>254||!EMAIL.test(to)||
-     !/^(hotel-|hoteldemo-)[a-f0-9-]{36}$/.test(reference||'')||
+  if(!/^(hotel-|hoteldemo-)[a-f0-9-]{36}$/.test(reference||'')||
      !Number.isSafeInteger(amountMinor)||amountMinor<=0)return 'invalid_details';
   if(isDemo && (!reference.startsWith('hoteldemo-')||![100000,200000,300000,400000].includes(amountMinor)))return 'invalid_details';
   if(!isDemo && !reference.startsWith('hotel-'))return 'invalid_details';
@@ -33,16 +45,5 @@ export async function sendBookingReceipt({reference,amountMinor,to,isDemo=false}
     '<div style="font-size:12px;color:#6d635c;margin-top:20px">Payment reference</div><span style="font-size:12px;overflow-wrap:anywhere">'+htmlEscape(reference)+'</span>'+
     '</div><p style="font-size:13px;color:#746e69;margin-top:24px">Keep this email as your payment record.</p>'+
     '<p style="font-size:14px;line-height:1.6">Warm regards,<br>The Hotel team</p></div></body></html>';
-  try{
-    const response=await request('https://api.resend.com/emails',{
-      method:'POST',
-      headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json',
-        'Idempotency-Key':'hotel-receipt/'+reference},
-      body:JSON.stringify({from,to:[to],subject,html,text:plain}),
-      signal:AbortSignal.timeout(10000)
-    });
-    if(!response.ok)return 'failed';
-    const result=await response.json().catch(()=>null);
-    return typeof result?.id==='string'&&result.id.length>0?'accepted':'failed';
-  }catch{return 'failed';}
+  return deliverEmail({to,subject,html,text:plain,idempotencyKey:'hotel-receipt/'+reference},env,request);
 }

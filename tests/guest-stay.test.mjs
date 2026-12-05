@@ -156,6 +156,21 @@ test('My Stay keeps approval status and original-stay reassurance visible outsid
  assert.match(ui,/else if\(change\.status==='review_required'\)\s+changeStatus\.textContent\+=' Your original stay is still active\. Contact the hotel to complete this request; no cancellation or date change has been applied\.'/);
 });
 
+test('A folio statement requires verified same-tab access and excludes private data',async()=>{
+ const body={checkoutAttemptId:attempt,view:'statement'};
+ const statement={currency:'NGN',checkIn:stay.check_in,checkOut:stay.check_out,through:'2027-03-11T10:00:00Z',hasMore:false,
+  entries:[{kind:'payment',amountMinor:150000,postedAt:'2027-03-10T10:00:00Z',sourceId:reservation}],internalNote:'Hidden'};
+ const options={body,stayRows:[{...stay,currency:'NGN'}]};
+ const result=await lookup({...options,rpcResults:{hotel_guest_folio_statement:statement}});
+ assert.equal(result.code,200);
+ assert.deepEqual(result.result,{currency:'NGN',checkIn:stay.check_in,checkOut:stay.check_out,through:statement.through,
+  entries:[{kind:'payment',amountMinor:150000,postedAt:'2027-03-10T10:00:00Z'}]});
+ assert.deepEqual(JSON.parse(result.calls[2].options.body),{p_property:property,p_reference:reference});
+ const tooMany=await lookup({...options,rpcResults:{hotel_guest_folio_statement:{...statement,hasMore:true,entries:[]}}});
+ assert.equal(tooMany.code,422);
+ const transferred=await lookup({body:{view:'statement',transferCode:'stay2.'+'A'.repeat(43)+'.1796472900000'}});
+ assert.equal(transferred.code,403);assert.equal(transferred.calls.length,0);
+});
 test('guest folio is bounded, property-scoped, and returns only posted entry fields',async()=>{
  const folio='55555555-5555-4555-8555-555555555555';
  const body={checkoutAttemptId:attempt,view:'folio'};

@@ -93,6 +93,7 @@
       <div id="staffInventoryPurchasingContent"></div>
     </section>
     <section class="admin-card" id="staffStayHandoffs" hidden></section>
+    <section class="admin-card" id="staffShiftHandoffs" hidden></section>
     <section class="admin-card" id="staffPrivacyRequests" hidden></section>
     <div class="admin-card reservation-approval-workspace" id="staffReservationApprovals" hidden></div>
   </div>
@@ -230,6 +231,7 @@
       <div id="reservationList" class="admin-list"></div>
     </div>
     <section class="admin-card" id="adminStayHandoffs" hidden></section>
+    <section class="admin-card" id="adminShiftHandoffs" hidden></section>
     <section class="admin-card" id="adminPrivacyRequests" hidden></section>
     <div class="admin-card reservation-approval-workspace" id="reservationApprovalWorkspace"></div>
   </section>
@@ -246,12 +248,12 @@
       <div class="admin-list" id="enquiriesList"></div>
     </div>
     <div class="admin-card" id="serviceCalendarAdmin" hidden>
-      <div class="section-caption"><div><span class="eyebrow">DEPARTMENT AVAILABILITY</span><h2>Event and facilities calendar</h2></div><button class="button outline" id="refreshServiceCalendar" type="button">Refresh availability</button></div>
-      <p class="helper">Managers define hotel-local availability. Event slots reserve one venue booking and enforce the venue party limit. Facility slots enforce the number of appointments. A request stays unconfirmed until assigned staff confirms a specific slot.</p>
+      <div class="section-caption"><div><span class="eyebrow">DEPARTMENT AVAILABILITY</span><h2>Service availability calendar</h2></div><button class="button outline" id="refreshServiceCalendar" type="button">Refresh availability</button></div>
+      <p class="helper">Managers define hotel-local availability. Each venue or vehicle slot accepts one booking within its party limit. Facility and concierge slots may accept multiple appointments. Assigned staff confirm specific slots.</p>
       <form id="serviceResourceForm" class="catalog-form">
-        <label>Department<select name="department" required><option value="events">Events</option><option value="facilities">Facilities</option></select></label>
+        <label>Department<select name="department" required><option value="events">Events</option><option value="facilities">Facilities</option><option value="concierge">Concierge</option><option value="transport">Transport</option></select></label>
         <label>Resource name<input name="name" minlength="2" maxlength="120" required></label>
-        <label>Maximum event party size<input name="partyLimit" type="number" min="1" max="5000" step="1"></label>
+        <label>Maximum party size<input name="partyLimit" type="number" min="1" max="5000" step="1"></label>
         <button class="button" type="submit">Add resource</button>
       </form>
       <p class="form-message" id="serviceResourceStatus" role="status" aria-live="polite"></p>
@@ -260,7 +262,7 @@
         <label>Hotel local date<input name="date" type="date" required></label>
         <label>Start time<input name="start" type="time" required></label>
         <label>End time<input name="end" type="time" required></label>
-        <label>Concurrent facility appointments<input name="maxBookings" id="serviceSlotCapacity" type="number" min="1" max="100" step="1" value="1" required></label>
+        <label>Concurrent appointments<input name="maxBookings" id="serviceSlotCapacity" type="number" min="1" max="100" step="1" value="1" required></label>
         <button class="button outline" type="submit">Add availability</button>
       </form>
       <p class="form-message" id="serviceSlotStatus" role="status" aria-live="polite"></p>

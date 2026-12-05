@@ -92,14 +92,15 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
  if(body.revokeTransfer!==undefined&&body.revokeTransfer!==true)return reply(422,{error:'Invalid stay request'});
  const revoking=body.revokeTransfer===true;
  const wantsFolio=body.view==='folio',wantsTransfer=body.view==='transfer',wantsQuote=body.view==='quote',wantsProfile=body.view==='profile';
+ const wantsStatement=body.view==='statement';
  const quote=wantsQuote?readQuote(body.quote):null;
  if(wantsQuote&&!quote)return reply(422,{error:'Choose valid replacement dates to see the room-price estimate.'});
  if(body.quote!==undefined&&!wantsQuote)return reply(422,{error:'Invalid room-price estimate request.'});
- if(transferred&&(body.change!==undefined||body.handoff!==undefined||body.privacyRequest!==undefined||body.consent!==undefined||wantsTransfer||wantsQuote||wantsProfile||wantsFolio&&!revoking))
+ if(transferred&&(body.change!==undefined||body.handoff!==undefined||body.privacyRequest!==undefined||body.consent!==undefined||wantsTransfer||wantsQuote||wantsProfile||wantsStatement||wantsFolio&&!revoking))
   return reply(403,{error:'Transferred access can view the stay only.'});
  if(revoking&&(!transferred||body.view!==undefined||body.change!==undefined||body.handoff!==undefined))
   return reply(422,{error:'Invalid access-code revocation request.'});
- if(body.view!==undefined&&((!wantsFolio&&!wantsTransfer&&!wantsQuote&&!wantsProfile)||body.change!==undefined||body.handoff!==undefined||body.privacyRequest!==undefined||body.consent!==undefined))
+ if(body.view!==undefined&&((!wantsFolio&&!wantsTransfer&&!wantsQuote&&!wantsProfile&&!wantsStatement)||body.change!==undefined||body.handoff!==undefined||body.privacyRequest!==undefined||body.consent!==undefined))
   return reply(422,{error:'Invalid stay request'});
  const handoff=body.handoff;
  if(handoff!==undefined&&(!handoff||typeof handoff!=='object'||Array.isArray(handoff)
@@ -175,7 +176,7 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
    return reply(200,{recorded:true});
   }
   const stay=await one('reservations',{
-   id:'eq.'+checkout.reservation_id,select:'id,property_id,guest_id,status,check_in,check_out'+(wantsFolio?',currency':'')
+   id:'eq.'+checkout.reservation_id,select:'id,property_id,guest_id,status,check_in,check_out'+(wantsFolio||wantsStatement?',currency':'')
   });
   if(!stay||stay.id!==checkout.reservation_id||stay.property_id!==property||
      !STATES.has(stay.status)||!DATE.test(stay.check_in)||!DATE.test(stay.check_out)||
@@ -248,6 +249,21 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
    const issued=await response.json().catch(()=>null);
    if(!response.ok||issued!==true)throw Error('Stay access could not be saved');
    return reply(200,{code,expiresAt});
+  }
+  if(wantsStatement){
+   const response=await request(admin.url+'/rest/v1/rpc/hotel_guest_folio_statement',{
+    method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000),
+    body:JSON.stringify({p_property:property,p_reference:reference})
+   });
+   const data=await response.json();
+   if(!response.ok||!data||data.currency!==stay.currency||!/^[A-Z]{3}$/.test(data.currency)||
+      !validDate(data.checkIn)||!validDate(data.checkOut)||!Number.isFinite(Date.parse(data.through))||
+      !Array.isArray(data.entries)||data.entries.length>1000||typeof data.hasMore!=='boolean')throw Error('Statement unavailable');
+   if(data.hasMore)return reply(422,{error:'This statement needs to be prepared by the hotel. Please contact the front desk.'});
+   if(data.entries.some(entry=>!FOLIO_KINDS.has(entry?.kind)||!Number.isSafeInteger(entry.amountMinor)||entry.amountMinor<0||
+      typeof entry.postedAt!=='string'||!Number.isFinite(Date.parse(entry.postedAt))))throw Error('Invalid statement entries');
+   return reply(200,{currency:data.currency,checkIn:data.checkIn,checkOut:data.checkOut,through:data.through,
+    entries:data.entries.map(({kind,amountMinor,postedAt})=>({kind,amountMinor,postedAt}))});
   }
   if(wantsFolio){
    if(stay.currency!=='NGN')throw Error('Invalid folio currency');

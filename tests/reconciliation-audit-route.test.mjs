@@ -33,6 +33,7 @@ function fixture(opts={}){
    if(u.pathname.endsWith('/paystack_verified_charges')){
     const filter=u.searchParams.get('reference');return Response.json(opts.rawLedger?charges:charges.filter(c=>filter==='eq.'+c.reference||filter?.slice(4,-1).split(',').includes(c.reference)));
    }
+   if(u.pathname.endsWith('/stripe_verified_charges'))return Response.json(opts.stripeCharges??[]);
   }
   if(u.hostname==='api.paystack.co'){
    assert.equal(config.headers.Authorization,'Bearer sk_live_fixture');assert.equal(config.headers.apikey,undefined);
@@ -59,6 +60,17 @@ test('B10 combined snapshot labels matched gross historical payments and avoids 
  const f=fixture();const r=await f.run(handleAdminReconciliation,{query:{includeFood:'1'}});assert.equal(r.status,200);assert.equal(r.body.summaryBasis,'historical_gross_ledger_match');assert.equal(r.body.summary.reconciledMinor,130000);assert.deepEqual(r.body.records.map(x=>x.kind),['room','food']);assert.deepEqual(r.body.coverage,{rooms:1,food:1,includeFood:true,truncated:false});assert.ok(f.calls.every(c=>!c.url.includes('api.paystack.co')));
 });
 test('B10 legacy report remains room-only by default',async()=>{const f=fixture();const r=await f.run(handleAdminReconciliation,{query:{}});assert.equal(r.status,200);assert.equal(r.body.summary.reconciledMinor,100000);assert.equal(r.body.coverage.food,0);assert.ok(f.calls.every(c=>!c.url.includes('hotel_food_purchases')))});
+test('Historical reconciliation matches Stripe records by the saved session identity',async()=>{
+ const stripeRoom={...room,payment_provider:'stripe',provider_session_id:'cs_live_fixture'};
+ const stripeCharge={reference:roomRef,stripe_checkout_session_id:'cs_live_fixture',stripe_payment_intent_id:'pi_fixture',amount_minor:room.amount_minor,currency:'NGN',environment:'live',paid_at:paidAt};
+ const matched=fixture({rooms:[stripeRoom],stripeCharges:[stripeCharge]});
+ const result=await matched.run(handleAdminReconciliation);
+ assert.equal(result.status,200);assert.equal(result.body.summary.reconciledMinor,room.amount_minor);
+ assert.equal(result.body.records[0].paymentProvider,'stripe');
+ assert.ok(matched.calls.every(call=>!call.url.includes('paystack_verified_charges')&&!call.url.includes('api.stripe.com')));
+ const mismatch=fixture({rooms:[stripeRoom],stripeCharges:[{...stripeCharge,stripe_checkout_session_id:'cs_live_other'}]});
+ assert.equal((await mismatch.run(handleAdminReconciliation)).body.records[0].reconciliation,'invalid_charge_identity');
+});
 test('B10 missing or invalid provider ID is excluded from historical matched gross',async()=>{const f=fixture({charges:[{...ledgerFor(room,1),paystack_transaction_id:'invalid'}]});const r=await f.run(handleAdminReconciliation);assert.equal(r.body.summary.reconciledMinor,0);assert.equal(r.body.summary.attentionCount,1);assert.equal(r.body.records[0].reconciliation,'invalid_charge_identity')});
 for(const [name,opts] of [['foreign local record',{rooms:[{...room,property_id:'different'}]}],['duplicate local record',{rooms:[room,room]}],['duplicate ledger',{charges:[ledgerFor(room,1),ledgerFor(room,1)]}],['foreign ledger',{charges:[ledgerFor(food,2)],rawLedger:true}]])test('B10 '+name+' invalidates the snapshot',async()=>{const f=fixture(opts);assert.equal((await f.run(handleAdminReconciliation)).status,503)});
 test('B10 bounded list exposes truncation rather than claiming all history',async()=>{const rooms=Array.from({length:101},(_,i)=>({...room,reference:'hotel-00000000-0000-4000-8000-'+String(i+100).padStart(12,'0')}));const f=fixture({rooms,charges:[]});const r=await f.run(handleAdminReconciliation);assert.equal(r.status,200);assert.equal(r.body.coverage.truncated,true);assert.equal(r.body.records.length,100);assert.equal(f.calls.filter(c=>c.url.includes('paystack_verified_charges?')).length,2)});

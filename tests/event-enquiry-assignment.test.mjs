@@ -47,5 +47,6 @@ test('Department calendar confirmation is explicit, current-version checked and 
  assert.match(page,/aria-live="polite"/);
  assert.match(page,/Hotel local date/);
  assert.match(page,/type="time"/);
- assert.match(page,/Maximum event party size/);
+ assert.match(page,/Maximum party size/);
+ assert.match(page,/<option value="transport">Transport<\/option>/);
 });

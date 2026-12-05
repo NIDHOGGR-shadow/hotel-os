@@ -2,6 +2,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 let report=null,view='all',serial=0,activeRole=null;
+let reconciliationReviews=new Map();
 const validMinor=n=>Number.isSafeInteger(n)&&n>=0;
 const amountFormat=new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2});
 const money=n=>{
@@ -61,6 +62,43 @@ function addCurrentAudit(cell,record){
  });
  cell.append(document.createElement('br'),button,note);
 }
+function addReconciliationReview(cell,record){
+ if(!/^(hotel|food)-[a-f0-9-]{36}$/.test(record.reference||''))return;
+ const details=document.createElement('details'),summary=document.createElement('summary');
+ summary.textContent='Reconciliation review';details.append(summary);
+ const last=document.createElement('p');last.setAttribute('role','status');
+ function showReview(review){
+  last.textContent=review?(review.disposition==='follow_up'?'Follow-up needed':'Reviewed')+' · '+
+    new Date(review.reviewedAt).toLocaleString('en-NG')+' · '+review.note:'No review recorded.';
+ }
+ showReview(reconciliationReviews.get(record.reference));
+ const form=document.createElement('form'),noteLabel=document.createElement('label'),note=document.createElement('textarea');
+ noteLabel.textContent='Review note';noteLabel.append(note);note.required=true;note.minLength=10;note.maxLength=1000;note.rows=2;
+ const followLabel=document.createElement('label'),follow=document.createElement('input');
+ follow.type='checkbox';followLabel.append(follow,' Follow-up needed');
+ const save=document.createElement('button');save.type='submit';save.className='button outline';save.textContent='Save review';
+ const status=document.createElement('p');status.setAttribute('role','status');
+ const snapshot=report;
+ let request=null;
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(save.disabled||!form.isConnected||snapshot!==report)return;
+  const text=note.value.trim(),followUp=follow.checked;
+  if(text.length<10){status.textContent='Enter a review note of at least 10 characters.';note.focus();return;}
+  if(request?.text!==text||request?.followUp!==followUp)request={id:crypto.randomUUID(),text,followUp};
+  save.disabled=true;status.textContent='Recording review…';
+  try{
+   const {data}=await operations('record_reconciliation_review',{p_property:config.propertyId,p_review:request.id,
+    p_reference:record.reference,p_follow_up:followUp,p_note:text});
+   if(!form.isConnected||snapshot!==report)return;
+   if(data?.reference!==record.reference||!Number.isFinite(Date.parse(data.reviewedAt)))throw Error('Could not confirm the review. Retry this entry.');
+   reconciliationReviews.set(record.reference,data);showReview(data);
+   request=null;form.reset();status.textContent='Review saved.';
+  }catch(error){if(form.isConnected&&snapshot===report)status.textContent=error.message||'Could not confirm the review. Retry this entry.';}
+  finally{save.disabled=false;}
+ });
+ form.append(noteLabel,followLabel,save,status);details.append(last,form);cell.append(details);
+}
 function render(){
  const rows=report?.records||[];
  const shown=view==='exceptions'?rows.filter(isException):rows;
@@ -81,7 +119,9 @@ function render(){
   const sp=document.createElement('span');sp.textContent=pill;
   sp.className='state '+(state==='reconciled'?'ok':isException(r)?'review':'');
   recon.append(sp);
-  addCurrentAudit(recon,r);
+  if(r.paymentProvider==='stripe')recon.append(document.createTextNode(' · Stripe historical record'));
+  else addCurrentAudit(recon,r);
+  addReconciliationReview(recon,r);
   const date=cell(r.createdAt?new Date(r.createdAt).toLocaleDateString('en-NG'):'—');
   tr.append(ref,amount,booking,payment,recon,date);$('reportRows').append(tr);
  }
@@ -94,18 +134,23 @@ function render(){
  $('exceptionsTab').setAttribute('aria-selected',String(view==='exceptions'));
  msg('reportMessage','Last refreshed: '+new Date(report.generatedAt).toLocaleString('en-NG')+' · '+shown.length+' of '+rows.length+' checkout records · Totals cover all loaded records, not just this filter. Gross historical amounts, not current net revenue. Attention includes local review and unknown states.'+(report.coverage?.truncated?' Older records omitted from this view.':''));
 }
-function clearReport(){report=null;$('reportRows').replaceChildren();for(const id of ['reconciled','total','attention'])$(id).textContent='Unavailable'}
+function clearReport(){report=null;reconciliationReviews.clear();$('reportRows').replaceChildren();for(const id of ['reconciled','total','attention'])$(id).textContent='Unavailable'}
 async function fetchReport(){
  if(!['owner','manager','accountant'].includes(activeRole))return;
  const run=++serial;clearReport();msg('reportMessage','Reading historical room and food payment records…');
  try{
   const token=await withToken();
   if(run!==serial)return;
-  const res=await fetch('/api/admin-reconciliation?includeFood=1',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  const [res,reviews]=await Promise.all([
+   fetch('/api/admin-reconciliation?includeFood=1',{headers:{Authorization:'Bearer '+token},cache:'no-store'}),
+   operations('list_reconciliation_reviews',{p_property:config.propertyId}).catch(()=>null)
+  ]);
   const body=await res.json();
   if(run!==serial)return;
   if(!res.ok||!Array.isArray(body.records)||!body.summary||body.currency!=='NGN')throw Error(body.error||'Could not load records.');
+  if(Array.isArray(reviews?.data))reconciliationReviews=new Map(reviews.data.map(review=>[review.reference,review]));
   report=body;render();
+  if(!reviews)$('reportMessage').append(' Saved reviews could not be loaded.');
  }catch(e){if(run===serial){clearReport();msg('reportMessage',e.message||'Unable to load finance records')}}
 }
 $('refresh').addEventListener('click',fetchReport);

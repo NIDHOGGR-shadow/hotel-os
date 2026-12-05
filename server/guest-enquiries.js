@@ -60,9 +60,12 @@ function parseInput(body){
     throw new InputError('Enter a valid number of guests.');
   if(payload.kind==='dining'&&(!payload.preferredDate||!payload.preferredTime||!payload.partySize||payload.partySize>50))
     throw new InputError('Choose a dining date, time and party size up to 50.');
-  if(payload.kind==='service'&&payload.topic==='facility_appointment'
+  if(payload.kind==='service'&&(payload.topic==='facility_appointment'||
+    (payload.topic==='transport'&&(payload.preferredDate||payload.preferredTime||payload.partySize)))
     &&(!payload.preferredDate||!payload.preferredTime||!payload.partySize))
     throw new InputError('Choose a preferred date, time and number of participants.');
+  if(payload.kind==='service'&&payload.topic==='concierge'&&payload.preferredTime&&!payload.preferredDate)
+    throw new InputError('Choose a preferred date for the requested time.');
   if(payload.kind==='event'&&(!payload.preferredDate||!payload.partySize))throw new InputError('Choose an event date and number of guests.');
   return {requestKey:body.requestKey,payload};
 }
