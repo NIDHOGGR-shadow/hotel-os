@@ -88,7 +88,7 @@ test('service tracking returns only status and requires the property-bound recei
   assert.match(services, /name="reference"[^>]+pattern="HREQ-\[A-F0-9\]\{16\}"/);
   assert.match(services, /name="token"[^>]+pattern="\[a-f0-9\]\{64\}"/);
   assert.match(guestScript, /Copy tracking details/);
-  assert.match(guestScript, /private code cannot be recovered/);
+  assert.match(guestScript, /private code cannot be recovered/i);
   const key = '00000000-0000-4000-8000-000000000004';
   const reference = 'HREQ-0000000000000004';
   const run = async (body, adapter, config = env) => {
