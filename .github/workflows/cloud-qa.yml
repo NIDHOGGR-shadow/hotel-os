@@ -1,0 +1,121 @@
+name: Reusable Hotel OS cloud QA
+on:
+  push:
+    branches: [qa/reusable-cloud-20261206]
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hotel-os-cloud-qa-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Record exact source and install dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = NIDHOGGR-shadow/hotel-os
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf 'Commit: %s\nTree: %s\n' "$(git rev-parse HEAD)" "$(git rev-parse HEAD^{tree})"
+          if test -f package-lock.json; then
+            npm ci --ignore-scripts --no-audit --no-fund
+          else
+            npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+            echo "::warning::No lockfile; transitive dependency resolution is not reproducible."
+          fi
+      - name: Isolated application regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          find tests -maxdepth 1 -name '*.test.mjs' ! -name live-production-smoke.test.mjs -print0 | sort -z | xargs -0 -r node --experimental-strip-types --test --test-concurrency=4
+          echo 'EXCLUDED: live-production-smoke.test.mjs'
+      - name: Typecheck
+        if: always()
+        run: npm run typecheck
+      - name: Static build
+        if: always()
+        run: |
+          if node -e 'process.exit(require("./package.json").scripts.build ? 0 : 1)'; then npm run build; else echo "::warning::NOT CONFIGURED: build script absent"; fi
+      - name: Independent QR decoding
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f scripts/verify-receipt-qr.py; then
+            python3 -m venv "$RUNNER_TEMP/qr-venv"
+            "$RUNNER_TEMP/qr-venv/bin/pip" install -r scripts/requirements-qr-verification.txt
+            "$RUNNER_TEMP/qr-venv/bin/python" scripts/verify-receipt-qr.py
+          else
+            echo "::warning::NOT CONFIGURED: independent QR decoder absent on this source"
+          fi
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: hotel_os_ci
+          POSTGRES_PASSWORD: ci-fixture-only
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hotel_os_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Apply exact migrations
+        env:
+          HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = NIDHOGGR-shadow/hotel-os
+          [[ "$HOTEL_TEST_PG_CONTAINER" =~ ^[a-f0-9]{12,64}$ ]]
+          psql_ci() { docker exec -i "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -f -; }
+          psql_ci < scripts/ci-postgres-bootstrap.sql
+          count=0
+          for f in supabase/migrations/*.sql; do psql_ci < "$f"; count=$((count+1)); done
+          test "$count" -gt 0
+          echo "MIGRATIONS_APPLIED=$count"
+          docker exec "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -c "grant select on public.paystack_verified_charges to service_role; grant select,insert on public.audit_events to service_role"
+      - name: PostgreSQL concurrency and integrity
+        env:
+          HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: node --test tests/*.pg.mjs
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Install real browser and system dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = NIDHOGGR-shadow/hotel-os
+          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund --no-package-lock; fi
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.65.2
+          ./node_modules/.bin/playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends libnss3-tools postgresql-client
+      - name: Fresh Supabase and real browser acceptance
+        run: bash scripts/qa/cloud-stack.sh

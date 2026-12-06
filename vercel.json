@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "chatgpt/guest-experience-20261204": false
+      "chatgpt/guest-experience-20261204": false,
+      "qa/reusable-cloud-20261206": false
     }
   },
   "rewrites": [
