@@ -130,14 +130,20 @@ try{
     assert.equal(r.status,200);assert.deepEqual(r.body.data.map(x=>x.id),[roomType]);
     const cross=await resource(otherProperty,t.access_token);assert.equal(cross.status,200);assert.deepEqual(cross.body.data,[]);
   });
-  await check('Owner directory and cross-property denial',async()=>{
+  await check('Owner directory returns exactly the correct real accounts and roles',async()=>{
     const t=await login(actors.owner),r=await directory(property,t.access_token);
-    assert.equal(r.status,200);assert.equal(r.body.data.length,3);
-    assert.equal((await directory(otherProperty,t.access_token)).status,403);
+    assert.equal(r.status,200);
+    assert.deepEqual(r.body.data.map(x=>({user_id:x.user_id,email:x.email,role:x.role,active:x.active})).sort((a,b)=>a.role.localeCompare(b.role)),
+      ['owner','manager','front_desk'].map(role=>({user_id:actors[role].id,email:actors[role].email,role,active:true})).sort((a,b)=>a.role.localeCompare(b.role)));
   });
-  await check('Front desk cannot invoke owner directory',async()=>{
-    const t=await login(actors.front_desk);assert.equal((await directory(property,t.access_token)).status,403);
+  await check('Owner directory denies another property',async()=>{
+    const t=await login(actors.owner);assert.equal((await directory(otherProperty,t.access_token)).status,403);
   });
+  for(const role of ['manager','front_desk','outsider']){
+    await check(role+' cannot invoke the first property owner directory',async()=>{
+      const t=await login(actors[role]);assert.equal((await directory(property,t.access_token)).status,403);
+    });
+  }
   await check('Real guest-facing catalog is property scoped',async()=>{
     const r=await json(appOrigin+'/api/public-catalog');assert.equal(r.status,200);
     assert.deepEqual(r.body.roomTypes.map(x=>x.id),[roomType]);
@@ -183,7 +189,23 @@ try{
         assert.ok(await page.evaluate(()=>Boolean(sessionStorage.getItem('hotel-os-staff-session'))));
         if(role!=='front_desk'){
           await page.reload();await page.locator(view).waitFor({state:'visible',timeout:30000});
-          assert.equal(await page.locator('[data-tab="staff"]').isVisible(),role==='owner','Owner-only staff tab visibility');
+          const tab=page.locator('[data-tab="staff"]');
+          await check('Owner-only staff tab visibility for '+role,async()=>{
+            assert.equal(await tab.isVisible(),role==='owner');
+          });
+          if(role==='owner'){
+            await check('Owner opens real staff directory and sees the correct three staff accounts',async()=>{
+              await tab.click({timeout:10000});
+              assert.equal(await tab.getAttribute('aria-selected'),'true');
+              await page.locator('#staffTab').waitFor({state:'visible',timeout:10000});
+              await page.locator('#staffMembersStatus').filter({hasText:/Staff access loaded/i}).waitFor({timeout:15000});
+              const members=page.locator('#staffMembersList');
+              for(const member of ['owner','manager','front_desk']){
+                await members.getByText(actors[member].email,{exact:true}).waitFor({state:'visible',timeout:5000});
+              }
+              assert.ok(!(await members.innerText()).includes(actors.outsider.email),'Cross-property account exposed');
+            });
+          }
         }
         await page.locator(role==='front_desk'?'#staffLogoutButton':'#logoutButton').click();
         await page.locator('#loginForm').waitFor({state:'visible',timeout:30000});

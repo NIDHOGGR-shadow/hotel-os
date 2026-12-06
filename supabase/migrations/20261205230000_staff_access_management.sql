@@ -10,7 +10,7 @@ begin
   raise exception 'Forbidden' using errcode='42501';
  end if;
  return query
-  select m.user_id,coalesce(u.email,''),m.role,m.active,m.created_at
+  select m.user_id,coalesce(u.email,'')::text,m.role,m.active,m.created_at
   from public.staff_memberships m
   join auth.users u on u.id=m.user_id
   where m.property_id=p_property

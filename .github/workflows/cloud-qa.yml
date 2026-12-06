@@ -2,6 +2,7 @@ name: Reusable Hotel OS cloud QA
 on:
   push:
     branches: [qa/reusable-cloud-20261206]
+    paths: ['scripts/qa/RUN_REQUEST']
   workflow_call:
   workflow_dispatch:
 permissions:
