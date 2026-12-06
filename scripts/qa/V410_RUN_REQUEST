@@ -1,1 +1,1 @@
-2026-12-06: one explicitly requested full v4.10 candidate execution. No reruns without Samuel's instruction.
+2026-12-06: retry the explicitly requested exact v4.10 execution after correcting GitHub OIDC immutable subject identity. No further triggers without authorization.
