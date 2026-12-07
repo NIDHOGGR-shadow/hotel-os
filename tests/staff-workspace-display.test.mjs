@@ -6,3 +6,10 @@ test('front-desk reservation actions use the full width of staff record cards',(
   const css=readFileSync(new URL('../manage.css',import.meta.url),'utf8').replace(/\s+/g,' ');
   assert.match(css,/#staffWorkspaceRecords\s*>\s*\.admin-record\s*\{\s*display:\s*block\s*\}/);
 });
+
+test('facilities records resolve maintenance room IDs to staff-visible room numbers',()=>{
+  const source=readFileSync(new URL('../manage.js',import.meta.url),'utf8');
+  assert.match(source,/function maintenanceIssueCard\(issue,facilitiesStaff=\[\],reload=loadHousekeepingDispatch,roomNumbers=new Map\(\)\)/);
+  assert.match(source,/roomNumbers\.get\(issue\.room_id\)\|\|String\(issue\.room_id\)\.slice\(-6\)/);
+  assert.match(source,/housekeeping\|\|role==='facilities'\?operations\('rooms'\)/);
+});

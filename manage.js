@@ -664,8 +664,8 @@ async function loadPrivacyRequests(rootId,reload){
  }catch(error){if(current())status.textContent=error.message||'Privacy requests are temporarily unavailable.';}
 }
 const housekeepingDispatchLoads=new WeakMap();
-function maintenanceIssueCard(issue,facilitiesStaff=[],reload=loadHousekeepingDispatch){
- const card=node('article',undefined,'admin-record'),roomLabel='Room '+String(issue.room_id).slice(-6);
+function maintenanceIssueCard(issue,facilitiesStaff=[],reload=loadHousekeepingDispatch,roomNumbers=new Map()){
+ const card=node('article',undefined,'admin-record'),roomLabel='Room '+(roomNumbers.get(issue.room_id)||String(issue.room_id).slice(-6));
  card.append(node('h3',roomLabel+' · '+(issue.status==='open'?'Awaiting facilities':'Facilities in progress')));
  card.append(node('p',issue.details,'enquiry-detail'));
  if(issue.assigned_to)card.append(node('p','Assigned facilities staff · '+String(issue.assigned_to).slice(-6),'helper'));
@@ -749,7 +749,7 @@ async function loadHousekeepingDispatch(){
    root.append(card);
   }
   if(inspectionRoot){inspectionRoot.replaceChildren();for(const task of inspections){const card=inspectionCard(task,rooms.get(task.room_id)||String(task.room_id).slice(-6),loadHousekeepingDispatch);inspectionRoot.append(card);}if(!inspections.length)inspectionRoot.append(node('p','No completed cleaning awaits inspection.','helper'));}
-  if(maintenanceRoot){maintenanceRoot.replaceChildren();for(const issue of issues)maintenanceRoot.append(maintenanceIssueCard(issue,facilitiesStaff,loadHousekeepingDispatch));if(!issues.length)maintenanceRoot.append(node('p','No unresolved room maintenance issues.','helper'));}
+  if(maintenanceRoot){maintenanceRoot.replaceChildren();for(const issue of issues)maintenanceRoot.append(maintenanceIssueCard(issue,facilitiesStaff,loadHousekeepingDispatch,rooms));if(!issues.length)maintenanceRoot.append(node('p','No unresolved room maintenance issues.','helper'));}
   if(tasks.length)status.textContent=tasks.length+' active checkout turnover task'+(tasks.length===1?'':'s')+'.'+(staff.length?'':' No active housekeeping team members are available.');
  }catch(error){if(current())status.textContent=error.message||'Housekeeping tasks are temporarily unavailable.';}
 }
@@ -1120,7 +1120,7 @@ async function loadStaffWorkspace(){
     const account=identity?.id,role=currentRole;
     const [data,roomData,countData]=await Promise.all([
       role==='concierge'?Promise.resolve({data:[]}):operations(view.resource,undefined,housekeeping?{lane:'turnover'}:{}),
-      housekeeping?operations('rooms').catch(()=>({data:[]})):Promise.resolve({data:[]}),
+      housekeeping||role==='facilities'?operations('rooms').catch(()=>({data:[]})):Promise.resolve({data:[]}),
       role==='inventory'?operations('stock_counts').catch(()=>({data:[]})):Promise.resolve({data:[]})
     ]);
     if(!session||identity?.id!==account||currentRole!==role)return;
@@ -1129,7 +1129,7 @@ async function loadStaffWorkspace(){
     for(const count of Array.isArray(countData.data)?countData.data:[])if(!latestCounts.has(count.stock_item_id))latestCounts.set(count.stock_item_id,count);
     const rows=Array.isArray(data.data)?data.data:[];
     rows.slice(0,100).forEach((record,i)=>{
-      const card=currentRole==='inventory'?inventoryStaffItem(record,latestCounts.get(record.stock_item_id)):currentRole==='facilities'?maintenanceIssueCard(record,[],loadStaffWorkspace):housekeeping&&record.reservation_id?housekeepingItem(record,roomNumbers):simpleStaffItem(record,i);
+      const card=currentRole==='inventory'?inventoryStaffItem(record,latestCounts.get(record.stock_item_id)):currentRole==='facilities'?maintenanceIssueCard(record,[],loadStaffWorkspace,roomNumbers):housekeeping&&record.reservation_id?housekeepingItem(record,roomNumbers):simpleStaffItem(record,i);
       if(currentRole==='front_desk'&&record.status==='confirmed'&&window.HotelReservationApprovals){
         card.append(window.HotelReservationApprovals.requestForm(record,approvalContext(loadStaffWorkspace)));
       }
