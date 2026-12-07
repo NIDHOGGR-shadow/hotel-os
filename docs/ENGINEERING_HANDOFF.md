@@ -112,6 +112,8 @@ Manager overview review: synthetic data exposed a contrast issue in the dashboar
 
 Owner staff access visual review exposed a tab-id rename that prevented the owner-only staff view from being unhidden. The owner path now finds the tab by its stable `data-tab` value. Synthetic invitations and active/inactive staff controls render without overflow or axe issues; no access change was sent. See [owner staff-access evidence](visual-evidence/2026-12-07-owner-staff-access/README.md). Real invitation email delivery and owner/operator acceptance remain open.
 
+Accountant workspace visual review covers the read-only transaction, reconciliation, receipt and paid-food-order views with synthetic data. All sampled widths and axe checks pass, but provider-connected finance authorization and accountant/operator acceptance remain unverified. See [accountant workspace evidence](visual-evidence/2026-12-07-accountant-workspace/README.md).
+
 ### Event and facility availability
 
 The repository had guest preferred date/time fields and assignment RPCs, but no event-space or appointment availability model. The new migration adds property-scoped resources and hotel-local availability slots. Managers create resources and windows. Event resources require a party limit and allow one event booking per slot; a facility slot has an explicit appointment capacity. Overlapping active windows for one resource are rejected while the resource row is locked.
