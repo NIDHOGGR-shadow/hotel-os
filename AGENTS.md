@@ -1,0 +1,5 @@
+# Repository engineering instructions
+
+This branch carries the proposed Worthkind reusable protocol library in [docs/worthkind-protocols/README.md](docs/worthkind-protocols/README.md). Read the [agent quickstart](docs/worthkind-protocols/AGENT-QUICKSTART.md), relevant protocols, [Hotel OS adapter](docs/worthkind-protocols/projects/HOTEL-OS.md), and current repository/project handoffs before implementation. Do not assume that publication of these documents approves any production action or changes existing project policies.
+
+Use the user's authorized scope, preserve existing source and other contributors' work, write user-facing copy without developer commentary, deliver genuine integrations, test and verify the final tree, and report actual evidence and blockers. Keep credentials and customer data private. Source publication, production deployment, real-money operations, resource spending and destructive changes require their respective authorization. Follow the existing project-specific payment and CI restrictions. Never claim tests or deployment succeeded without verification.
