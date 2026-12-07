@@ -1128,7 +1128,9 @@ async function loadStaffWorkspace(){
     const latestCounts=new Map();
     for(const count of Array.isArray(countData.data)?countData.data:[])if(!latestCounts.has(count.stock_item_id))latestCounts.set(count.stock_item_id,count);
     const rows=Array.isArray(data.data)?data.data:[];
-    rows.slice(0,100).forEach((record,i)=>{
+    const requestsWorkspace=currentRole==='events'||currentRole==='concierge';
+    const visibleRows=requestsWorkspace?[]:rows;
+    visibleRows.slice(0,100).forEach((record,i)=>{
       const card=currentRole==='inventory'?inventoryStaffItem(record,latestCounts.get(record.stock_item_id)):currentRole==='facilities'?maintenanceIssueCard(record,[],loadStaffWorkspace,roomNumbers):housekeeping&&record.reservation_id?housekeepingItem(record,roomNumbers):simpleStaffItem(record,i);
       if(currentRole==='front_desk'&&record.status==='confirmed'&&window.HotelReservationApprovals){
         card.append(window.HotelReservationApprovals.requestForm(record,approvalContext(loadStaffWorkspace)));
@@ -1138,7 +1140,9 @@ async function loadStaffWorkspace(){
     const approvalRoot=maybeEl('staffReservationApprovals');
     if(approvalRoot){approvalRoot.hidden=currentRole!=='front_desk';if(currentRole==='front_desk')void window.HotelReservationApprovals?.load(approvalRoot,approvalContext(loadStaffWorkspace));}
     void loadInventoryPurchasing();
-    const emptyStatus=currentRole==='restaurant'
+    const emptyStatus=requestsWorkspace
+      ?(rows.length?rows.length+' assigned request'+(rows.length===1?'':'s')+' shown in Requests for your team below.':'No assigned requests. Check Requests for your team below.')
+      :currentRole==='restaurant'
       ?'No restaurant orders are assigned to this role feed. Check paid food orders below for the active queue.'
       :'No records are currently assigned to this role.';
     msg('staffWorkspaceStatus',rows.length?rows.length+' records loaded.':emptyStatus,true);

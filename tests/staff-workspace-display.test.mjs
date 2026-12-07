@@ -18,3 +18,9 @@ test('restaurant workspace distinguishes its empty role feed from the paid-order
   const source=readFileSync(new URL('../manage.js',import.meta.url),'utf8');
   assert.match(source,/No restaurant orders are assigned to this role feed\. Check paid food orders below for the active queue\./);
 });
+
+test('events and concierge use the detailed request queue without duplicate generic records',()=>{
+  const source=readFileSync(new URL('../manage.js',import.meta.url),'utf8');
+  assert.match(source,/const requestsWorkspace=currentRole==='events'\|\|currentRole==='concierge';\s*const visibleRows=requestsWorkspace\?\[\]:rows;/);
+  assert.match(source,/shown in Requests for your team below\./);
+});
