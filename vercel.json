@@ -46,6 +46,18 @@
     {
       "source": "/api/staff-invite",
       "destination": "/api/admin-reconciliation?service=staff-invite"
+    },
+    {
+      "source": "/api/notification-worker",
+      "destination": "/api/admin-reconciliation?service=notification-worker"
+    },
+    {
+      "source": "/api/hold-expiration-worker",
+      "destination": "/api/admin-reconciliation?service=hold-expiration-worker"
+    },
+    {
+      "source": "/api/property-provisioning",
+      "destination": "/api/admin-reconciliation?service=property-provisioning"
     }
   ],
   "redirects": [

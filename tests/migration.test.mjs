@@ -13,7 +13,14 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,57);
+ assert.equal(Object.keys(actions).length,56);
+});
+test('property creation cannot grant an owner through public signup',()=>{
+ assert.match(allMigrations,/drop function public\.create_hotel_property\(text,text\)/);
+ assert.match(allMigrations,/create function public\.hotel_provision_property\(/);
+ assert.match(allMigrations,/grant execute on function public\.hotel_provision_property\(text,text,text,uuid\) to service_role/);
+ assert.match(allMigrations,/hotel_private\.owner_invites\(property_id,email\)/);
+ assert.match(allMigrations,/hotel_claim_initial_owner/);
 });
 test('Pending staff invitations can only be listed or withdrawn by their property owner',()=>{
  assert.match(allMigrations,/add column revoked_at timestamptz/);
@@ -62,6 +69,20 @@ test('Online food preparation posts recipe stock once and flags unverifiable leg
  assert.match(migration,/source_type,source_id,request_key,created_by\)/);
  assert.match(migration,/v_inventory_status:='deducted'/);
  assert.match(migration,/grant execute on function public\.hotel_update_food_preparation\(uuid,text,text\) to authenticated/);
+});
+test('Reservation email outbox is idempotent, leased, staff-safe, and service-role only',()=>{
+ const migration=readFileSync(resolve(root,'supabase/migrations/20261207180000_reservation_email_outbox.sql'),'utf8').toLowerCase();
+ const api=readFileSync(resolve(root,'server/api-core.ts'),'utf8');
+ assert.match(migration,/after update of status on public\.hotel_checkout_sessions/);
+ assert.match(migration,/where r\.property_id=new\.property_id[\s\S]*and r\.status='confirmed' and g\.email is not null/);
+ assert.match(migration,/reservation_confirmation_notification_once/);
+ assert.match(migration,/for update skip locked/);
+ assert.match(migration,/claimed_until=now\(\)\+interval '2 minutes'/);
+ assert.match(migration,/attempt_count between 0 and 5/);
+ assert.match(migration,/hotel_finish_notification_job/);
+ assert.match(migration,/grant execute on function public\.hotel_claim_notification_jobs\(integer,text\) to service_role/);
+ assert.match(migration,/grant select\(id,property_id,guest_id,channel,template_key,status,scheduled_at,sent_at\)\s+on public\.notification_jobs to authenticated/);
+ assert.match(api,/notification_jobs:'id,property_id,guest_id,channel,template_key,status,scheduled_at,sent_at'/);
 });
 test('Concierge role invitation and service enquiry access are property scoped',()=>{
  const migration=allMigrations;

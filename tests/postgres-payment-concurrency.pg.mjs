@@ -34,6 +34,39 @@ test('PostgreSQL fixture is isolated; anonymous role cannot call privileged paym
  assert.equal(await run("select has_function_privilege('anon','public.hotel_create_quoted_checkout(uuid,uuid,date,date,integer,text,text,text,text,bigint)','EXECUTE')"),'f');
  assert.equal(await run("select has_function_privilege('authenticated','public.hotel_complete_checkout(text,bigint,text)','EXECUTE')"),'f');
  assert.equal(await run("select has_function_privilege('service_role','public.hotel_complete_checkout(text,bigint,text)','EXECUTE')"),'t');
+ assert.equal(await run("select has_function_privilege('anon','public.hotel_claim_notification_jobs(integer,text)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('authenticated','public.hotel_finish_notification_job(uuid,uuid,boolean,text)','EXECUTE')"),'f');
+ assert.equal(await run("select has_column_privilege('authenticated','public.notification_jobs','claim_token','SELECT')"),'f');
+ assert.equal(await run("select has_column_privilege('authenticated','public.notification_jobs','status','SELECT')"),'t');
+ assert.equal(await run("select has_function_privilege('service_role','public.hotel_claim_notification_jobs(integer,text)','EXECUTE')"),'t');
+});
+test('public SECURITY DEFINER functions pin search_path and are not executable by anon',async()=>{
+ const unpinned=await run("select count(*) from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and not exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) setting where setting like 'search_path=%')");
+ const anonCallable=await run("select count(*) from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')");
+ assert.equal(unpinned,'0','Every public SECURITY DEFINER function must pin its search_path');
+ assert.equal(anonCallable,'0','Public SECURITY DEFINER functions must not be directly executable by anon');
+});
+test('property provisioning requires service role and owner invitation claim',async()=>{
+ assert.equal(await run("select (to_regprocedure('public.create_hotel_property(text,text)') is null)::text"),'true');
+ assert.equal(await run("select has_function_privilege('anon','public.hotel_provision_property(text,text,text,uuid)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('authenticated','public.hotel_provision_property(text,text,text,uuid)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('service_role','public.hotel_provision_property(text,text,text,uuid)','EXECUTE')"),'t');
+ const key=randomUUID(),email='owner-'+randomUUID()+'@example.invalid';
+ const sql="select public.hotel_provision_property('CI Provisioned Hotel','Africa/Lagos','"+email+"','"+key+"')";
+ const property=await asService(sql);
+ assert.match(property,/^[0-9a-f-]{36}$/i);
+ assert.equal(await run("select count(*) from hotel_private.owner_invites where property_id='"+property+"' and email='"+email+"'"),'1');
+ assert.equal(await run("select count(*) from public.staff_memberships where property_id='"+property+"'"),'0');
+ assert.equal(await run("select count(*) from public.property_features where property_id='"+property+"'"),'6');
+ assert.equal(await run("select count(*) from public.audit_events where property_id='"+property+"' and action='property.provisioned'"),'1');
+ assert.equal(await asService(sql),property,'same idempotency key and payload returns the existing property');
+ await assert.rejects(asService("select public.hotel_provision_property('CI Provisioned Hotel','Africa/Lagos','other@example.invalid','"+key+"')"),e=>/23505/.test(e.stderr||''));
+ const user=randomUUID();
+ await run("insert into auth.users(id,email) values ('"+user+"','"+email+"')");
+ assert.equal(await asStaff(user,"select public.hotel_claim_initial_owner('"+property+"')"),'f');
+ await run("update auth.users set email_confirmed_at=now() where id='"+user+"'");
+ assert.equal(await asStaff(user,"select public.hotel_claim_initial_owner('"+property+"')"),'t');
+ assert.equal(await run("select role from public.staff_memberships where property_id='"+property+"' and user_id='"+user+"'"),'owner');
 });
 test('B02 stale quote atomically rolls back allocation before creating a guest',async()=>{
  const x=await seed();
@@ -69,6 +102,27 @@ test('B08 20 concurrent verified settlement calls create exactly one payment and
  assert.equal(await run("select count(*) from public.payment_transactions where property_id='"+x.p+"' and amount_minor=150000"),'1');
  assert.equal(await run("select count(*) from public.folios where property_id='"+x.p+"'"),'1');
  assert.equal(await run("select kind||':'||count(*) from public.folio_entries where property_id='"+x.p+"' group by kind order by kind"),'payment:1\nroom_charge:1');
+});
+
+test('Confirmed paid reservations enqueue one private leased email job with bounded retries',async()=>{
+ const x=await seed(),reference=ref();await allocate(x,reference);
+ const outcomes=await Promise.all(Array.from({length:20},()=>complete(reference)));
+ assert.ok(outcomes.every(result=>result==='confirmed'));
+ assert.equal(await run("select count(*) from public.notification_jobs where source_reference='"+reference+"' and template_key='reservation_confirmation'"),'1');
+ assert.equal(await run("select status||':'||channel||':'||attempt_count from public.notification_jobs where source_reference='"+reference+"'"),'queued:email:0');
+ const claims=await Promise.all(Array.from({length:12},()=>asService("select job_id||':'||lease_token||':'||reference||':'||amount_minor||':'||currency||':'||recipient from public.hotel_claim_notification_jobs(10,'"+reference+"')")));
+ const claimed=claims.map(value=>value.split('\n').filter(Boolean)).flat();assert.equal(claimed.length,1);
+ const [jobId,lease,queuedReference,amount,currency,recipient]=claimed[0].split(':');
+ assert.equal(queuedReference,reference);assert.equal(amount,'150000');assert.equal(currency,'NGN');assert.equal(recipient,'ci@example.invalid');
+ assert.equal(await asService("select public.hotel_finish_notification_job('"+jobId+"','"+lease+"',false,'provider_failed')"),'queued');
+ assert.equal(await run("select status||':'||attempt_count||':'||last_error_code from public.notification_jobs where source_reference='"+reference+"'"),'queued:1:provider_failed');
+ assert.equal(await asService("select count(*) from public.hotel_claim_notification_jobs(10,'"+reference+"')"),'0');
+ await run("update public.notification_jobs set scheduled_at=now()-interval '1 second' where source_reference='"+reference+"'");
+ const second=await asService("select job_id||':'||lease_token from public.hotel_claim_notification_jobs(10,'"+reference+"')");
+ const [nextId,nextLease]=second.split(':');assert.notEqual(nextLease,lease);
+ assert.equal(await asService("select public.hotel_finish_notification_job('"+nextId+"','"+nextLease+"',true,null)"),'sent');
+ assert.equal(await run("select status||':'||attempt_count from public.notification_jobs where source_reference='"+reference+"'"),'sent:2');
+ assert.equal(await asService("select public.hotel_mark_notification_sent('"+reference+"')"),'t');
 });
 test('B05 late payment after expiry cannot reacquire a cancelled stay',async()=>{
  const x=await seed(),reference=ref();await allocate(x,reference);

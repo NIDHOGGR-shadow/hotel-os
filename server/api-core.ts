@@ -25,7 +25,6 @@ export const resources = new Set([
   'housekeeping_tasks','housekeeping_task_inspections','room_maintenance_issues','guest_requests','guest_enquiries','hotel_service_resources','hotel_service_availability_slots','hotel_service_bookings','payment_transactions','notification_jobs','audit_events','reservation_change_policies','reservation_change_requests'
 ]);
 export const actions: Record<string,{fn:string;fields:Field[]}> = {
-  create_property:{fn:'create_hotel_property',fields:[['p_name','name'],['p_timezone','timezone',true]]},
   set_feature:{fn:'set_hotel_feature',fields:[['p_property','uuid'],['p_feature','feature'],['p_enabled','boolean']]},
   add_staff:{fn:'add_hotel_staff',fields:[['p_property','uuid'],['p_user','uuid'],['p_role','role']]},
   list_staff_access:{fn:'hotel_list_staff_access',fields:[['p_property','uuid']]},
@@ -290,6 +289,7 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
       if(!Number.isInteger(limit)||limit<1||limit>100)throw new ApiError(422,'Invalid limit');
       const projection:Record<string,string>={
         suppliers:'id,name,contact',
+        notification_jobs:'id,property_id,guest_id,channel,template_key,status,scheduled_at,sent_at',
         purchase_orders:'id,supplier_id,status,created_at',
         purchase_order_lines:'purchase_order_id,stock_item_id,quantity,received_quantity,unit_cost_minor',
         purchase_order_receipts:'id,purchase_order_id,request_key,created_at',

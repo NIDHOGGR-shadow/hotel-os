@@ -5,6 +5,7 @@ export {validatePaystackSignature};
 import {sendBookingReceipt} from './booking-email.js';
 import {testProductForTransaction} from './test-purchase.js';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
+import {markNotificationSent} from './notification-outbox.js';
 
 const MAX_BODY_BYTES = 128 * 1024;
 const REFERENCE = /^[A-Za-z0-9.=-]{1,120}$/;
@@ -95,6 +96,8 @@ export async function handlePaystackWebhook(req, res, env = process.env, request
         reference:confirmed.reference,amountMinor:confirmed.amount,
         to:confirmed.customer?.email,isDemo:isValidDemo
       },env,request);
+      if(bookingStatus==='confirmed'&&row.environment==='live'&&emailStatus==='accepted')
+        await markNotificationSent(confirmed.reference,{env,request});
     }
     return respond(res, 200, {received: true, recorded: true, bookingStatus, emailStatus});
   } catch {
