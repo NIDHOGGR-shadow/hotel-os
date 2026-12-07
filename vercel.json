@@ -1,10 +1,15 @@
 {
   "git": {
     "deploymentEnabled": {
-      "chatgpt/guest-experience-20261204": false
+      "chatgpt/guest-experience-20261204": false,
+      "codex/backend-infrastructure": false
     }
   },
   "rewrites": [
+    {
+      "source": "/api/health",
+      "destination": "/api/public-availability?service=health"
+    },
     {
       "source": "/api/guest-stay",
       "destination": "/api/public-availability?service=guest-stay"

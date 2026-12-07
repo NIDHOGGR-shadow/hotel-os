@@ -1,5 +1,15 @@
 # Hotel OS engineering handoff
 
+## 2026-12-07 backend/infrastructure proposal branch
+
+Branch `codex/backend-infrastructure` is based on development commit `3ed16738c1242258f54a6744c92c7f203fa0176c`. The observed Vercel Hobby deployment failure was caused by 13 API entry points exceeding the 12-function limit. The health endpoint is now served through the existing public-availability dispatcher, with a rewrite preserving `/api/health`; a regression check enforces the 12-entry count and health response. Automatic Vercel deployment is disabled for this proposal branch so publishing it cannot create a preview against the project's currently observed production database configuration. See [VERCEL_RELEASE.md](VERCEL_RELEASE.md).
+
+Local verification on this tree: **654 tests total, 652 passed, 0 failed, 2 skipped**; `npm run typecheck` passed. No external deployment or database migration was performed. The active Hotel Supabase project has migration-history drift relative to this branch, so it must not receive this branch's migrations until reconciled and independently verified. The private-schema RLS advisor finding was reviewed read-only; the flagged tables are not directly granted to `anon` or `authenticated`, and no exposure or safe policy change was established. The failed Vercel deployment was not retried. This code change reduces the configured entry count to the Hobby limit but still needs an authorized preview deployment to establish host acceptance.
+
+The supplied four-upload archive was reviewed. The Dec 3 screen review identifies an unconnected paid-web-dining-to-kitchen/ingredient-stock path, plus unresolved property currency/time-zone behavior and department workflows. Those are recorded as acceptance gaps, not implemented by this routing fix. The OpenCode candidate bundle (`a8ea7fbe9914afdd4ec018401d31e8752625ad09`) predates the current development tree and is not copied wholesale; its separate remote integration branch contains substantial frontend and backend changes requiring their own review. The design photo and 260-screen visual archives remain references, not backend source.
+
+This increment does not complete all backend/infrastructure acceptance: isolated PostgreSQL migration-chain verification, active-project schema reconciliation, deployment/runtime acceptance, backups/restore, monitoring/alerting, and hotel operator acceptance remain open. Production, payment credentials, shared database state, CI resources, deployment settings, and automatic deployment of this proposal branch are untouched.
+
 **Status:** active development; not a production release. Sales remain paused.
 **Repository:** https://github.com/NIDHOGGR-shadow/hotel-os
 **Branch:** `chatgpt/guest-experience-20261204`

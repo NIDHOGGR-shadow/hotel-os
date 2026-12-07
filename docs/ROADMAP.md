@@ -1,4 +1,6 @@
-# From frontend showcase to production
+# Initial product roadmap (historical proposal)
+
+This phased plan predates substantial implementation and is retained as product history. Current delivered and remaining backend work is recorded in [ENGINEERING_HANDOFF.md](ENGINEERING_HANDOFF.md); the phase list below is not a claim that every listed component remains unimplemented.
 
 The current `index.html` illustrates the product flows, but does not yet persist real hotel operations.
 
