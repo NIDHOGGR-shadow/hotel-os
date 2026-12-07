@@ -73,7 +73,7 @@
   async function load(promise) {
     const version = ++generation;
     gallery.setAttribute('aria-busy', 'true');
-    gallery.replaceChildren(el('p', 'Loading published photographs…', 'muted'));
+    gallery.replaceChildren(el('p', 'Loading photos…', 'muted'));
     try {
       const data = await promise;
       if (version !== generation) return;
@@ -83,19 +83,12 @@
       const uniquePhotos=[...new Map(photos.map(photo=>[photo.url,photo])).values()];
       gallery.replaceChildren();
       if (!uniquePhotos.length) {
-        gallery.append(el('p', 'No photographs have been published in the room or menu catalog yet.', 'muted'), contactLink());
+        gallery.append(el('p', 'No photographs are available yet.', 'muted'), contactLink());
         return;
       }
       for (const photo of uniquePhotos) {
         const figure = el('figure');
-        const img = el('img');
-        img.alt = photo.caption;
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        img.addEventListener('error', () => {img.replaceWith(el('p', 'Photo unavailable', 'room-detail-no-photo'));}, {once:true});
-        const label = el('figcaption', photo.caption);
-        figure.append(img, label);
-        img.src = photo.url;
+        figure.append(ui.photoPreview(photo.url,photo.caption),el('figcaption',photo.caption));
         gallery.append(figure);
       }
     } catch {

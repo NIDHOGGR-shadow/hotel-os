@@ -99,7 +99,7 @@
     <div id="staffWorkspaceRecords" class="admin-list"></div>
     <section class="admin-card" id="staffInventoryPurchasing" hidden>
       <h2>Stock purchasing</h2>
-      <details class="context-help"><summary>Purchase approval</summary><p>Orders require manager approval. Record deliveries after approval. No supplier message or payment is sent.</p></details>
+      <details class="context-help"><summary>Purchase approval</summary><p>Orders require manager approval. Record deliveries after approval. Hotel OS does not send a supplier message or make a payment.</p></details>
       <div id="staffInventoryPurchasingContent"></div>
     </section>
     <section class="admin-card" id="staffStayHandoffs" hidden></section>
@@ -198,7 +198,7 @@
     <section class="admin-card" id="housekeepingDispatch" hidden aria-labelledby="housekeepingDispatchHeading">
       <div class="section-caption"><div><span class="eyebrow">HOUSEKEEPING DISPATCH</span><h2 id="housekeepingDispatchHeading">Room care &amp; turnover</h2></div>
         <button class="button outline" type="button" id="refreshHousekeepingDispatch">Refresh tasks</button></div>
-      <p class="helper">Assign checkout cleaning. Inspection is required before a room is ready.</p>
+      <p class="helper">Assign pending checkout cleaning. Assignment does not mark a room clean or change its readiness. Inspection is required before a room is ready.</p>
       <p id="housekeepingDispatchStatus" class="form-message" role="status" aria-live="polite"></p>
       <div id="roomCareCounts" class="room-care-counts" aria-label="Loaded queue counts"></div>
       <div class="staff-queue-filters room-care-search"><label>Find a room or task<input type="search" id="roomCareSearch" placeholder="Room number or reference" autocomplete="off"></label></div>
@@ -304,7 +304,7 @@
   <section id="stockTab" class="manage-pane" hidden>
     <section class="admin-card" id="adminInventoryPurchasing" hidden>
       <h2>Supplier orders and approvals</h2>
-      <p class="helper">Approval records the order only; no supplier message or payment is sent.</p>
+      <p class="helper">Approval records the order. Hotel OS does not send a supplier message or make a payment.</p>
       <div id="adminInventoryPurchasingContent"></div>
     </section>
     <section class="admin-card" id="stockCountApprovals" hidden>
@@ -359,7 +359,7 @@
       <p class="form-message" id="inviteStaffStatus" role="status" aria-live="polite"></p>
     </details>
     <div class="admin-card">
-      <div class="section-caption"><div><h2>Pending invitations</h2><p class="helper">Withdraw pending access; previously sent emails remain.</p></div><button class="button outline" type="button" id="refreshStaffInvites">Refresh invitations</button></div>
+      <div class="section-caption"><div><h2>Pending invitations</h2><p class="helper">A withdrawn invitation cannot grant access. Previously sent emails remain.</p></div><button class="button outline" type="button" id="refreshStaffInvites">Refresh invitations</button></div>
       <p id="staffInvitesStatus" class="form-message" role="status" aria-live="polite"></p>
       <div class="admin-list" id="staffInvitesList" aria-live="polite"></div>
     </div>
@@ -367,7 +367,7 @@
       <div class="section-caption"><div><h2>Granted staff access</h2><p class="helper">Owner only. Access changes are audited.</p></div><button class="button outline" type="button" id="refreshStaffMembers">Refresh staff</button></div>
       <p id="staffMembersStatus" class="form-message" role="status" aria-live="polite"></p>
       <details class="context-help role-guide"><summary>Role permissions</summary><div class="role-access-table"><table><thead><tr><th>Role</th><th>Workspace</th><th>Payment access</th></tr></thead><tbody><tr><td>Owner</td><td>All departments and staff invitations</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Manager</td><td>All operational departments</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Accountant</td><td>Financial records and reconciliation notes</td><td>All receipts, no redemption</td></tr><tr><td>Front desk</td><td>Reservations and guest requests</td><td>Room receipts and redemption</td></tr><tr><td>Concierge</td><td>Concierge and transport enquiries</td><td>None</td></tr><tr><td>Facilities</td><td>Assigned facility appointments and room maintenance</td><td>None</td></tr><tr><td>Events</td><td>Assigned event enquiries, venue availability and confirmed event arrangements</td><td>None</td></tr><tr><td>Restaurant</td><td>Restaurant orders and dining requests</td><td>Food receipts and redemption</td></tr><tr><td>Inventory</td><td>Stock records</td><td>None</td></tr><tr><td>Housekeeping</td><td>Housekeeping records and requests</td><td>None</td></tr></tbody></table></div></details>
-      <p class="helper">Invitations expire in 7 days. Ownership changes are separate.</p>
+      <p class="helper">Invitations expire in 7 days. Ownership changes require a separate process.</p>
       <div class="staff-queue-filters"><label>Find staff<input id="staffAccessSearch" type="search" autocomplete="off" maxlength="254" placeholder="Account email or role"></label><label>Access<select id="staffAccessFilter"><option value="all">All staff</option><option value="true">Active</option><option value="false">Inactive</option></select></label></div><p id="staffAccessMatches" class="helper" role="status"></p><div class="admin-list" id="staffMembersList"></div>
     </div>
   </section>

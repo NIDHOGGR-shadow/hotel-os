@@ -47,6 +47,12 @@ function renderQuoteSummary(room=null,query=null){
  const values={summaryRoom:visible?room.name:'',summaryArrival:visible?query.checkIn:'',summaryDeparture:visible?query.checkOut:'',summaryGuests:visible?String(query.guests)+' guest'+(query.guests===1?'':'s'):'',summaryRate:visible?money(room.nightlyRateMinor)+' / night':'',summaryTotal:visible?money(room.nightlyRateMinor*query.nights):''};
  for(const [id,value] of Object.entries(values))document.getElementById(id).textContent=value;
 }
+function setBookingStep(current){
+ for(const step of ['Dates','Room','Checkout']){
+  const item=document.getElementById('bookingStep'+step);
+  item?.setAttribute('aria-current',step===current?'step':'false');
+ }
+}
 function checkoutAttemptId(){
  if(activeAttemptId)return activeAttemptId;
  try{const saved=sessionStorage.getItem(attemptStorageKey);if(attemptPattern.test(saved||''))activeAttemptId=saved;}catch{}
@@ -158,6 +164,7 @@ function invalidateAvailability(){
  selected=null;
  selectedQuery=null;
  renderQuoteSummary();
+ setBookingStep('Dates');
  results.replaceChildren();
  payForm.hidden=true;
  if(hadQuery)note(status,'Dates or guests changed. Check availability again.');
@@ -174,6 +181,7 @@ form.addEventListener('submit',async(event)=>{
  selected=null;
  selectedQuery=null;
  renderQuoteSummary();
+ setBookingStep('Dates');
  if(!form.reportValidity())return;
  if(!bookingContext()){
   availabilityInFlight=true;results.setAttribute('aria-busy','true');note(status,'Checking hotel booking configuration…',false,true);
@@ -199,6 +207,7 @@ form.addEventListener('submit',async(event)=>{
   if(!validateAvailability(data,query))throw Error('Invalid inventory');
   if(!data.rooms.length){note(status,'No room types available for those dates. Try another date.',true);return}
   const available=data.rooms.filter(room=>room.availableRooms>0 && room.capacity>=query.guests);
+  if(available.length)setBookingStep('Room');
   note(status,available.length?
     available.length+' room categories available for your stay. Select a room to see the total.':
     'No rooms are currently free for the selected dates.',!available.length);
@@ -222,6 +231,7 @@ form.addEventListener('submit',async(event)=>{
     if(token!==requestNumber||checkoutInFlight||!canQuote()||bookingContext()?.propertyId!==query.propertyId)return;
     selected=room;
     payForm.hidden=false;
+    setBookingStep('Checkout');
     const selectedHeading=document.getElementById('selectedRoom');
     selectedHeading.textContent=room.name;
     document.getElementById('selectedDetails').textContent='Check in '+query.checkIn+' · Check out '+query.checkOut+' · '+query.nights+' night'+(query.nights===1?'':'s');
@@ -230,7 +240,7 @@ form.addEventListener('submit',async(event)=>{
     payStatus.replaceChildren();
     applyCheckoutState();
     selectedHeading.focus({preventScroll:true});
-    payForm.scrollIntoView({behavior:'smooth',block:'start'});
+    payForm.scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
    });
    card.append(body,button);
    results.append(card);

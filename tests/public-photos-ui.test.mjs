@@ -29,8 +29,9 @@ test('Homepage photos only become visible after loading and never expose cross-p
 test('Gallery reads published catalog media, deduplicates and ignores other properties',async()=>{
  const h=fixture({gallery:true});await h.ready();const root=h.nodes.propertyGallery;
  assert.equal(root.attrs['aria-busy'],'false');assert.equal(root.children.length,2);
- assert.deepEqual(root.children.map(f=>f.children[0].src),[cover,food]);
- root.children[0].children[0].listeners.error();assert.equal(root.children[0].children[0].replaced.textContent,'Photo unavailable');
+ assert.deepEqual(root.children.map(f=>f.children[0].children[0].src),[cover,food]);
+ const photoLink=root.children[0].children[0];assert.match(photoLink.attrs['aria-label'],/^Enlarge photo:/);
+ photoLink.children[0].listeners.error();assert.equal(photoLink.replaced.textContent,'Photo unavailable');
 });
 test('Gallery empty and invalid states never invent photos and support retry',async()=>{
  const empty=fixture({gallery:true,data:{...catalog,roomTypes:[],menu:[]}});await empty.ready();

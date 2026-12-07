@@ -40,7 +40,7 @@
   for(const item of [{url:room.imageUrl,caption:room.name},...(Array.isArray(room.gallery)?room.gallery:[])]){
    const url=ui.photoUrl(data,'room-types',room.id,item?.url);if(url&&!seen.has(url)){seen.add(url);photos.push({url,caption:typeof item.caption==='string'&&item.caption.trim()?item.caption:room.name})}
   }
-  if(photos.length){media.append(image(photos[0].url,photos[0].caption));const gallery=el('div',null,'room-detail-gallery');for(const photo of photos.slice(1)){const figure=el('figure');figure.append(image(photo.url,photo.caption),el('figcaption',photo.caption));gallery.append(figure)}if(gallery.children.length)media.append(gallery)}else media.append(el('p','No room photos have been published.','room-detail-no-photo'));
+  if(photos.length){media.append(ui.photoPreview(photos[0].url,photos[0].caption));const gallery=el('div',null,'room-detail-gallery');for(const photo of photos.slice(1)){const figure=el('figure');figure.append(ui.photoPreview(photo.url,photo.caption),el('figcaption',photo.caption));gallery.append(figure)}if(gallery.children.length)media.append(gallery)}else media.append(el('p','No room photos have been published.','room-detail-no-photo'));
   const facts=el('div',null,'facts');facts.append(el('span','Capacity: up to '+room.capacity+' guests'));
   copy.append(el('p','Rooms & suites','eyebrow'),el('h1',room.name),el('p',ui.money(room.nightlyRateMinor,data.currency)+' / night','rooms-price'),facts,el('p','Choose your dates to confirm availability and the total for your stay. Rates and room availability are verified again before checkout.','muted'),href('Check availability',booking(room)),href('All rooms','/rooms.html','button outline'));
   layout.append(media,copy);root.append(layout);document.title=room.name+' | '+(window.HotelPropertyUI?.profile(data)?.name||'Hotel');
@@ -49,8 +49,9 @@
  async function load(promise){
   const current=++version;
   if(detail&&!uuid.test(roomId||'')){root.setAttribute('aria-busy','false');renderDetail(null);return}
-  root.setAttribute('aria-busy','true');showStatus('Checking the hotel catalog…',true);
-  if(!detail)root.replaceChildren(el('p','Loading rooms…','muted'));
+  root.setAttribute('aria-busy','true');
+  if(!detail)root.replaceChildren();
+  showStatus(detail?'Loading room details…':'Loading rooms…',true);
   try{
    const data=await promise;
    if(current!==version)return;
@@ -62,9 +63,10 @@
   }catch{
    if(current!==version)return;
    if(home)window.dispatchEvent?.(new CustomEvent('hotel:catalog-unavailable'));
-   root.replaceChildren(el(detail?'h1':'p','Room information could not be loaded.','muted'));
+   root.replaceChildren();
+   if(detail)root.append(el('h1','Room details unavailable'));
    const retry=el('button','Try again',home?'btn secondary':'button outline');retry.type='button';retry.addEventListener('click',()=>{void load(guest.loadCatalog())});
-   root.append(retry,href('Contact the hotel','/contact.html',home?'btn secondary':'button outline'));showStatus('The hotel catalog is temporarily unavailable.');
+   root.append(retry,href('Contact the hotel','/contact.html',home?'btn secondary':'button outline'));showStatus(detail?'Try again or ask the hotel for help.':'Room information could not be loaded.');
   }finally{if(current===version)root.setAttribute('aria-busy','false')}
  }
  // Observe the initial fetch even when the URL is invalid; never leak an unhandled rejection.

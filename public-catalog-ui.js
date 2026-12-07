@@ -22,5 +22,45 @@
   }catch{return null;}
  }
  function room(room){return !!room&&uuid.test(room.id||'')&&typeof room.name==='string'&&room.name.trim().length>0&&room.name.trim().length<=140&&Number.isSafeInteger(room.nightlyRateMinor)&&room.nightlyRateMinor>0&&Number.isSafeInteger(room.capacity)&&room.capacity>=1&&room.capacity<=30;}
- window.HotelCatalogUI=Object.freeze({currency,validCatalog,money,photoUrl,room});
+ function photoPreview(url,caption){
+  const link=document.createElement('a');
+  link.href=url;
+  link.className='catalog-photo-preview';
+  link.setAttribute('aria-label','Enlarge photo: '+caption);
+  const image=document.createElement('img');
+  image.src=url;
+  image.alt=caption;
+  image.loading='lazy';
+  image.decoding='async';
+  image.addEventListener('error',()=>{
+   const message=document.createElement('p');
+   message.className='room-detail-no-photo';
+   message.textContent='Photo unavailable';
+   link.replaceWith(message);
+  },{once:true});
+  link.append(image);
+  link.addEventListener('click',event=>{
+   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+   const dialog=document.createElement('dialog');
+   if(typeof dialog.showModal!=='function')return;
+   event.preventDefault();
+   dialog.className='catalog-photo-dialog';
+   dialog.setAttribute('aria-label',caption);
+   const close=document.createElement('button');
+   close.type='button';
+   close.className='button outline';
+   close.textContent='Close photo';
+   close.addEventListener('click',()=>dialog.close());
+   const fullImage=document.createElement('img');
+   fullImage.alt=caption;
+   fullImage.src=url;
+   dialog.append(close,fullImage);
+   dialog.addEventListener('close',()=>{dialog.remove();link.focus();},{once:true});
+   document.body.append(dialog);
+   dialog.showModal();
+   close.focus();
+  });
+  return link;
+ }
+ window.HotelCatalogUI=Object.freeze({currency,validCatalog,money,photoUrl,room,photoPreview});
 })();
