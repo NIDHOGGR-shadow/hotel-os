@@ -1,0 +1,66 @@
+{
+  "format": "hotel-os-svg-parts-v1",
+  "boards": [
+    {
+      "file": "design-board-4180.svg",
+      "bytes": 5018849,
+      "sha256": "fd284477fe853897f4e1d721b27d8f594c0854ab14039d693565eb1904f9364b",
+      "git_sha": "e8008f2a1a3a949ddea60fffa384ad2e280ee0dc",
+      "parts": [
+        {
+          "path": "template-000.txt",
+          "git_sha": "a8bf0d1675d3e6887eace3f4d868849f164072db",
+          "bytes": 1000000
+        },
+        {
+          "path": "template-001.txt",
+          "git_sha": "95a02d0248a55f66f8bad3341aae7c42a87d5d6d",
+          "bytes": 865340
+        },
+        {
+          "path": "images-000.txt",
+          "git_sha": "7b9d7d351b88ae8646d63c52eef05614f7e7e6b5",
+          "bytes": 1000000
+        },
+        {
+          "path": "images-001.txt",
+          "git_sha": "dec281dce280228bb200d95b66bfa15fe9e305e1",
+          "bytes": 724877
+        }
+      ]
+    },
+    {
+      "file": "design-board-7078.svg",
+      "bytes": 17879509,
+      "sha256": "b61df6f1e154a7541e8c4b95dd6eeffe5a93456196289d8a659b1bc3371e114a",
+      "git_sha": "7ad18491debbf92f878e861ce1914d01bf68825f",
+      "parts": [
+        {
+          "path": "template-000.txt",
+          "git_sha": "245f54862fe83a6a368f264088f9c9050d671607",
+          "bytes": 1000000
+        },
+        {
+          "path": "template-001.txt",
+          "git_sha": "94a02772e5535fdc825002f571802631038433fa",
+          "bytes": 1000000
+        },
+        {
+          "path": "template-002.txt",
+          "git_sha": "750c667a7a11b75dea7ba29915db9f788d6d044a",
+          "bytes": 1000717
+        },
+        {
+          "path": "template-003.txt",
+          "git_sha": "8099f62618d54d2eec93b83a0d4d308b7e034679",
+          "bytes": 429556
+        },
+        {
+          "path": "images-000.txt",
+          "git_sha": "2971fdf332f511018cf26d3bfd6aac2ee27ce24b",
+          "bytes": 825329
+        }
+      ]
+    }
+  ]
+}
