@@ -2,7 +2,8 @@
   "git": {
     "deploymentEnabled": {
       "chatgpt/guest-experience-20261204": false,
-      "codex/backend-infrastructure": false
+      "codex/backend-infrastructure": false,
+      "codex/online-food-inventory-ui": false
     }
   },
   "rewrites": [

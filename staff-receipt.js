@@ -4,6 +4,35 @@ async function verify(redeem=false){if(busy)return;const run=serial;const ref=re
 $('verifyReceipt').onsubmit=e=>{e.preventDefault();verify()};$('redeemReceipt').onclick=()=>{if(selected&&confirm('Mark this verified receipt as redeemed?'))verify(true)};
 $('scanReceipt').onclick=async()=>{if(stream){stop();return}try{if(!('BarcodeDetector'in window))throw Error('Camera QR scanning is not supported here. Use your phone camera or enter the receipt ID.');const detector=new BarcodeDetector({formats:['qr_code']});stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});const video=$('receiptCamera');video.srcObject=stream;video.hidden=false;await video.play();$('scanReceipt').textContent='Stop camera';let detecting=false;scanTimer=setInterval(async()=>{if(detecting)return;detecting=true;try{for(const code of await detector.detect(video)){if(/^(food-|hotel-)[a-f0-9-]{36}$/.test(code.rawValue)){$('receiptId').value=code.rawValue;stop();verify();break}}}catch{}finally{detecting=false}},400)}catch(e){stop();result.textContent=e.message}};$('signOut')?.addEventListener('click',clear);window.addEventListener('pagehide',stop);
 const foodStages={received:'Awaiting preparation',preparing:'Preparing',ready:'Ready for service'};
+const inventoryStages={
+ pending:'Tracked ingredients will be deducted when preparation is marked ready.',
+ deducted:'Tracked ingredients were deducted when preparation was marked ready.',
+ not_tracked:'No ingredient stock is tracked for this menu item.'
+};
+function inventoryMessage(order){
+ if(order.inventory_status==='legacy_review')return order.preparation_status==='ready'
+  ?'Historical stock use is unknown; no past ingredient movement was inferred.'
+  :'Historical stock use is unknown; manager review is required before this order can be marked ready.';
+ return inventoryStages[order.inventory_status]||'Inventory status is unavailable.';
+}
+function inventoryReviewButton(order,run,status){
+ if(!embedded||!['owner','manager'].includes(role)||order.inventory_status!=='legacy_review'||
+  order.preparation_status==='ready'||order.handoff_status!=='waiting'||order.redeemedAt)return null;
+ const button=document.createElement('button');
+ button.type='button';button.className='button outline';button.textContent='Review inventory';
+ button.addEventListener('click',async()=>{
+  if(serial!==run||button.disabled)return;
+  const accepted=confirm('This paid order predates ingredient tracking. The current recipe and tracking setting will be recorded. If ingredients are tracked, stock will change only if the kitchen later marks this order ready. No past stock movement will be created. Continue?');
+  if(!accepted)return;
+  button.disabled=true;status.textContent='Saving manager inventory review…';
+  try{
+   await operations('review_food_inventory',{p_property:config.propertyId,p_reference:order.reference,p_version:order.handoff_version,p_confirmed:true});
+   if(serial===run){await orders();status.textContent='Inventory review recorded. Stock will change only if the kitchen marks this order ready.';}
+  }catch(error){if(serial===run)status.textContent=(error.message||'Could not review this order.')+' Refresh orders before trying again.';}
+  finally{button.disabled=false;}
+ });
+ return button;
+}
 function preparationButton(order,run,status){
  const next=order.preparation_status==='received'?'preparing':order.preparation_status==='preparing'?'ready':null;
  if(!embedded||!['owner','manager','restaurant'].includes(role)||order.redeemedAt||!next)return null;
@@ -36,7 +65,23 @@ function handoffButton(order,run,status){
  }
  return wrap;
 }
-async function orders(){const run=serial;if(embedded&&!['owner','manager','accountant','restaurant'].includes(role))return;const target=$('foodOrdersList'),status=$('foodOrdersStatus');try{const r=await fetch('/api/admin-reconciliation?service=food-orders',{headers:{Authorization:'Bearer '+((await token())||'')},cache:'no-store'});const d=await r.json();if(run!==serial)return;if(!r.ok)throw Error(d.error);target.replaceChildren();for(const x of d.orders){const row=document.createElement('div');row.style.cssText='padding:12px 0;border-bottom:1px solid #ddd';const p=document.createElement('p');const stage=x.redeemedAt||x.handoff_status==='delivered'?'Delivered':x.handoff_status==='exception'?'Delivery issue — '+(x.handoff_issue_note||'follow up required'):x.handoff_status==='in_progress'?'Handoff in progress':foodStages[x.preparation_status]||'Awaiting service';p.textContent=x.quantity+' × '+x.item_name+' • '+x.delivery_kind+' '+x.delivery_label+' • '+stage;const btn=document.createElement('button');btn.type='button';btn.className='button outline';btn.textContent=x.reference;btn.style.cssText='overflow-wrap:anywhere;white-space:normal;text-transform:none';btn.onclick=()=>{$('receiptId').value=x.reference;$('verifyReceipt').scrollIntoView({behavior:'smooth'});verify()};row.append(p,btn);const prep=preparationButton(x,run,status);if(prep)row.append(prep);const handoff=handoffButton(x,run,status);if(handoff)row.append(handoff);target.append(row)}status.textContent=d.orders.length?d.orders.length+' recorded paid orders':'No paid food orders yet.'}catch(e){if(run===serial)status.textContent=e.message||'Unable to load orders'}}
+async function orders(){const run=serial;if(embedded&&!['owner','manager','accountant','restaurant'].includes(role))return;const target=$('foodOrdersList'),status=$('foodOrdersStatus');try{const r=await fetch('/api/admin-reconciliation?service=food-orders',{headers:{Authorization:'Bearer '+((await token())||'')},cache:'no-store'});const d=await r.json();if(run!==serial)return;if(!r.ok)throw Error(d.error);target.replaceChildren();for(const x of d.orders){
+ const row=document.createElement('article');row.className='admin-record food-order-record';
+ const details=document.createElement('div');details.className='food-order-details';
+ const title=document.createElement('h3');title.textContent=x.quantity+' × '+x.item_name;
+ const location=document.createElement('p');location.className='helper';location.textContent=(x.delivery_kind==='room'?'Room':'Table')+' '+x.delivery_label+' · '+x.reference;
+ const facts=document.createElement('dl');facts.className='food-order-facts';
+ const stage=x.handoff_status==='exception'?'Delivery issue — '+(x.handoff_issue_note||'follow up required'):x.handoff_status==='in_progress'?'Handoff in progress':x.handoff_status==='delivered'||x.redeemedAt?'Delivered':x.handoff_status==='waiting'?'Handoff not started':'Handoff status unavailable';
+ const preparation=foodStages[x.preparation_status]||'Preparation status unavailable';
+ for(const [label,value] of [['Payment','Paid'],['Kitchen',preparation],['Handoff',stage],['Receipt',x.redeemedAt?'Redeemed':'Not redeemed'],['Ingredients',inventoryMessage(x)]]){const line=document.createElement('div'),term=document.createElement('dt'),description=document.createElement('dd');term.textContent=label;description.textContent=value;line.append(term,description);facts.append(line);}
+ details.append(title,location,facts);row.append(details);
+ const actions=document.createElement('div');actions.className='food-order-actions';
+ const btn=document.createElement('button');btn.type='button';btn.className='button outline';btn.textContent='Verify receipt';btn.setAttribute('aria-label','Verify receipt '+x.reference);btn.addEventListener('click',()=>{$('receiptId').value=x.reference;$('verifyReceipt').scrollIntoView({behavior:'smooth'});verify()});actions.append(btn);
+ const prep=preparationButton(x,run,status);if(prep)actions.append(prep);
+ const handoff=handoffButton(x,run,status);if(handoff)actions.append(handoff);
+ const review=inventoryReviewButton(x,run,status);if(review)actions.append(review);
+ row.append(actions);target.append(row);
+ }status.textContent=d.orders.length?d.orders.length+' recorded paid orders':'No paid food orders yet.'}catch(e){if(run===serial)status.textContent=e.message||'Unable to load orders'}}
 $('refreshFoodOrders').onclick=orders;if(!embedded)new MutationObserver(()=>{if(!$('staffReport').hidden)orders()}).observe($('staffReport'),{attributes:true,attributeFilter:['hidden']});
 function clear(){serial++;busy=false;role=null;stop();selected=null;result.textContent='';$('receiptId').value='';$('redeemReceipt').hidden=true;$('foodOrdersList').replaceChildren();$('foodOrdersStatus').textContent=''}
 function open(nextRole){clear();role=nextRole;if(['owner','manager','accountant','restaurant'].includes(role))void orders();$('receiptId').placeholder=role==='restaurant'?'food-…':role==='front_desk'?'hotel-…':'food-… or hotel-…'}

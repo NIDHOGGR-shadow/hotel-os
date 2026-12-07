@@ -32,6 +32,12 @@
 @media(max-width:1000px){.workspace-shell{grid-template-columns:minmax(0,1fr);gap:20px}.admin-tabs{position:static;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:0 0 10px;scrollbar-width:thin}.admin-tabs button{flex:none;white-space:nowrap;min-height:44px}.login-layout{gap:32px}.manage-main{padding-top:24px}}
 @media(max-width:600px){.manage-main{width:calc(100% - 40px);padding-bottom:56px}.admin-top{width:calc(100% - 40px)}.admin-marker{font-size:9px}.admin-link{font-size:11px;margin-left:auto}.admin-page-heading h1{font-size:34px}.admin-card,.login-layout .admin-card{padding:20px}.admin-card h2{font-size:26px}.catalog-form{grid-template-columns:minmax(0,1fr)}.catalog-form .form-wide{grid-column:auto}.menu-editor summary{grid-template-columns:minmax(0,1fr) auto;padding:16px;gap:8px}.menu-editor summary small{grid-column:1/-1}.menu-editor .catalog-form{padding:16px}.metric-strip{gap:10px}.metric-strip .metric{padding:16px}.login-layout{margin-block:20px}.login-layout h1{font-size:44px}.admin-inline-form .button{width:100%}.admin-record .admin-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.admin-record .admin-controls label,.admin-record .admin-controls input{width:100%}}
 
+.food-order-record{align-items:start;display:grid;grid-template-columns:minmax(0,1fr) minmax(145px,auto);gap:18px}
+.food-order-details{min-width:0}.food-order-details h3{font:650 16px/1.4 Inter,'Helvetica Neue',Arial,sans-serif;margin:0 0 4px;overflow-wrap:anywhere}.food-order-details>.helper{margin:0 0 12px;overflow-wrap:anywhere}
+.food-order-facts{display:grid;gap:5px;margin:0}.food-order-facts>div{display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px}.food-order-facts dt{font-size:12px;font-weight:700;color:#4d403a}.food-order-facts dd{font-size:12px;color:#625851;margin:0;overflow-wrap:anywhere}
+.food-order-actions{display:flex;flex-wrap:wrap;align-items:start;gap:8px;justify-content:flex-end}.food-order-actions .button{white-space:normal}
+@media(max-width:600px){.food-order-record{grid-template-columns:minmax(0,1fr)}.food-order-actions{justify-content:start}.food-order-facts>div{grid-template-columns:76px minmax(0,1fr)}}
+
 
 /* 2026 Hotel OS workspace: calm, structured admin hierarchy inspired by Honor's clean control panels. */
 #dashboardSection{--admin-ink:#22252c;--admin-muted:#70757d;color:var(--admin-ink)}
