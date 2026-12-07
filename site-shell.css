@@ -217,3 +217,5 @@ html[data-hotel-theme=graphite] .hotel-theme-choice small{color:#C6BFB4}
 }
 
 .stay-workspace [hidden]{display:none!important}
+.stay-workspace #stay-change-status:not([hidden]){margin:16px 0;padding:13px 15px;border-left:3px solid var(--gold);border-radius:4px;background:#f1ebe2;line-height:1.6}
+html[data-hotel-theme=graphite] .stay-workspace #stay-change-status:not([hidden]){background:#302d2b;color:#e1d0bf}

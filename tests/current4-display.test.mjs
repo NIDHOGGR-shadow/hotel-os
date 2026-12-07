@@ -79,6 +79,12 @@ test('My Stay explains recovery after declined or expired requests and keeps the
   assert.equal(g.get('stay-change').hidden,false);
  }
 });
+test('My Stay recovery state has a distinct notice and a readable solid header',()=>{
+ const html=source('stay.html'),shell=source('site-shell.css');
+ assert.match(html,/<header class="masthead solid">/);
+ assert.match(shell,/\.stay-workspace #stay-change-status:not\(\[hidden\]\)/);
+ assert.match(shell,/html\[data-hotel-theme=graphite\] \.stay-workspace #stay-change-status/);
+});
 test('My Stay explains missing and reversed replacement dates before asking for a price estimate',async()=>{
  const g=await guest();
  await g.quote();assert.match(g.get('stay-price-quote-status').textContent,/choose both check-in and check-out dates/i);
