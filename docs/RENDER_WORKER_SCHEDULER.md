@@ -17,6 +17,12 @@ It disables redirects, enforces a 20-second request timeout, validates successfu
 
 One cron service can run `npm run worker-cron` on `* * * * *` (UTC) to honor the email outbox's one-minute retry step. Render permits only one active run per cron service, so a slow run delays the next scheduled tick instead of overlapping. Revisit the cadence and costs against real queue volume before provisioning.
 
+## Declarative Render configuration
+
+The root [`render.yaml`](../render.yaml) defines one `0.5c-512mb` Frankfurt cron service on `* * * * *` UTC. It runs `npm run worker-cron` from the backend branch, with auto-deploy disabled. The API origin and both worker secrets use Render's `sync: false` prompts so values are entered manually and never stored in this repository. The file passed validation against Render's current JSON Schema. The Render CLI is not installed, so platform-aware CLI validation has not been run.
+
+Pushing this file does not create or deploy a Render service. Create/sync its Blueprint only after the isolated API exists and its origin and matching secrets are ready; provisioning a cron incurs at least $1/month plus runtime.
+
 ## Configuration after an isolated API exists
 
 Set secrets in the provider's secure environment stores only; do not put them in Git, the build command, URL query parameters, logs, or browser configuration.

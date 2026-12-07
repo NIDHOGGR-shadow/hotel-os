@@ -1,0 +1,19 @@
+services:
+  - type: cron
+    name: hotel-os-protected-worker-scheduler
+    runtime: node
+    plan: 0.5c-512mb
+    region: frankfurt
+    repo: https://github.com/NIDHOGGR-shadow/hotel-os.git
+    branch: codex/backend-infrastructure
+    autoDeployTrigger: "off"
+    schedule: '* * * * *'
+    buildCommand: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+    startCommand: npm run worker-cron
+    envVars:
+      - key: HOTEL_WORKER_API_ORIGIN
+        sync: false
+      - key: HOTEL_NOTIFICATION_WORKER_SECRET
+        sync: false
+      - key: HOTEL_HOLD_EXPIRY_WORKER_SECRET
+        sync: false
