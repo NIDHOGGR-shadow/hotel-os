@@ -1,12 +1,16 @@
 # Hotel OS remaining frontend, backend and infrastructure gaps
 
 **Checked:** 7 December 2026
-**Frontend branch:** `codex/hotel-os-frontend` (`64df14b` implementation, gap register at `85549ac`)
+**Frontend branch reviewed:** `codex/hotel-os-frontend` through `31d7aa9`
 **Latest department operations handoff reviewed:** `codex/workstream-3-department-operations` at `5dc5ac7`
 **Backend/infrastructure proposal reviewed:** `codex/backend-infrastructure` at `e23c029`
 **Release status:** not release-ready; sales remain paused.
 
 This is a source and handoff review, not a new visual or production acceptance. The frontend branch is published separately from the newer department operations branch. The latter has substantial changes and removes or restructures many files from this frontend branch, so it needs a deliberate integration review before either branch can be treated as the combined release candidate.
+
+## Frontend change in this continuation
+
+The standalone homepage now has a keyboard-visible “Skip to main content” link, its main landmark can receive focus as the skip target, the hero section is named by its heading, and the mobile navigation button exposes its controlled menu and updates its accessible name and expanded state as it opens and closes. These changes improve keyboard and screen reader use without depending on backend work. They do not replace route-wide or assistive-technology acceptance.
 
 ## Frontend work still open
 

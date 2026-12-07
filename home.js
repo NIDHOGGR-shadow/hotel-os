@@ -78,22 +78,23 @@
     });
     window.addEventListener('pageshow', updateDates);
   }
-  // The shared site shell captures this button when its drawer is available.
-  // This fallback remains a real navigation menu if that script fails to load.
+  // Preserve an accessible fallback if the shared guest shell does not load.
   if (hamburger && menu) {
+    const setMenuOpen = open => {
+      menu.hidden = !open;
+      hamburger.setAttribute('aria-expanded', String(open));
+      hamburger.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+    };
     hamburger.addEventListener('click', () => {
-      menu.hidden = !menu.hidden;
-      hamburger.setAttribute('aria-expanded', String(!menu.hidden));
+      setMenuOpen(menu.hidden);
     });
     menu.addEventListener('click', event => {
       if (!event.target.closest('a[href]')) return;
-      menu.hidden = true;
-      hamburger.setAttribute('aria-expanded', 'false');
+      setMenuOpen(false);
     });
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && !menu.hidden) {
-        menu.hidden = true;
-        hamburger.setAttribute('aria-expanded', 'false');
+        setMenuOpen(false);
         hamburger.focus();
       }
     });
