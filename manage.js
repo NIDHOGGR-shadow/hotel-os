@@ -1138,7 +1138,10 @@ async function loadStaffWorkspace(){
     const approvalRoot=maybeEl('staffReservationApprovals');
     if(approvalRoot){approvalRoot.hidden=currentRole!=='front_desk';if(currentRole==='front_desk')void window.HotelReservationApprovals?.load(approvalRoot,approvalContext(loadStaffWorkspace));}
     void loadInventoryPurchasing();
-    msg('staffWorkspaceStatus',rows.length?rows.length+' records loaded.':'No records are currently assigned to this role.',true);
+    const emptyStatus=currentRole==='restaurant'
+      ?'No restaurant orders are assigned to this role feed. Check paid food orders below for the active queue.'
+      :'No records are currently assigned to this role.';
+    msg('staffWorkspaceStatus',rows.length?rows.length+' records loaded.':emptyStatus,true);
   }catch(err){msg('staffWorkspaceStatus',err.message||'Unable to load these records.');}
 }
 async function loadStaffMembers(){

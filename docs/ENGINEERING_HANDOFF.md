@@ -100,6 +100,8 @@ Exclude `.env*`, credentials, guest/payment data, `node_modules`, local logs, an
 - Concierge: existing assigned concierge/transport enquiries; service availability remains an explicit hotel follow-up and is not treated as booked.
 - Inventory: existing draft purchase requests, manager approval, receiving, stock movement and manager-reviewed physical counts.
 
+Restaurant role visual review: an isolated responsive fixture exposed confusing empty-state copy because the restaurant role feed and paid food-order queue are separate sources. The status now directs staff to the paid-order queue when the role feed is empty. Synthetic captures, widths, axe and focus results, and remaining backend/operator acceptance limits are recorded in [restaurant workspace evidence](visual-evidence/2026-12-07-restaurant-workspace/README.md). The fixture never submitted a write.
+
 ### Event and facility availability
 
 The repository had guest preferred date/time fields and assignment RPCs, but no event-space or appointment availability model. The new migration adds property-scoped resources and hotel-local availability slots. Managers create resources and windows. Event resources require a party limit and allow one event booking per slot; a facility slot has an explicit appointment capacity. Overlapping active windows for one resource are rejected while the resource row is locked.

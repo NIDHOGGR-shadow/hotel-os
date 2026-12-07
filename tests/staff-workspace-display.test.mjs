@@ -13,3 +13,8 @@ test('facilities records resolve maintenance room IDs to staff-visible room numb
   assert.match(source,/roomNumbers\.get\(issue\.room_id\)\|\|String\(issue\.room_id\)\.slice\(-6\)/);
   assert.match(source,/housekeeping\|\|role==='facilities'\?operations\('rooms'\)/);
 });
+
+test('restaurant workspace distinguishes its empty role feed from the paid-order queue',()=>{
+  const source=readFileSync(new URL('../manage.js',import.meta.url),'utf8');
+  assert.match(source,/No restaurant orders are assigned to this role feed\. Check paid food orders below for the active queue\./);
+});
