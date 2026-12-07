@@ -19,7 +19,7 @@ test('Showcase JavaScript parses',()=>{
 });
 
 test('Guest site routes are multi-page and staff sample access is hidden',()=>{
-  for(const id of ['publicView','appView','roomGrid','appContent','modal','toast']){
+  for(const id of ['publicView','appView','roomsGrid','appContent','modal','toast']){
     assert.ok(html.includes('id="'+id+'"'),'Missing element: '+id);
   }
   for(const page of ['rooms.html','dining.html','experiences.html','events.html','services.html','gallery.html','contact.html','book.html']){

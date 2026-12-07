@@ -160,7 +160,7 @@ html[data-hotel-theme=pearl]{--serif:Georgia,'Times New Roman',serif}
    navigation breakpoints and staff/sales styling. */
 html[data-hotel-theme=linen] :is(body:has(.masthead),#publicView){
  --ink:#24221E;--ink2:#302820;--forest:#302820;--forest2:#443A30;
- --wine:#896638;--wine2:#6F512B;--copper:#896638;--gold:#896638;
+ --wine:#72512F;--wine2:#654728;--copper:#72512F;--gold:#72512F;
  --cream:#F9F7F3;--paper:#FFFFFF;--white:#FFFFFF;--muted:#665F56;--line:#DAD3C8;
  --serif:Lora,Georgia,'Times New Roman',serif;
  background:var(--cream);color:var(--ink);color-scheme:light
