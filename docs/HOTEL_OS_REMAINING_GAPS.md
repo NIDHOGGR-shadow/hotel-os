@@ -1,8 +1,9 @@
 # Hotel OS remaining frontend, backend and infrastructure gaps
 
 **Checked:** 7 December 2026
-**Frontend branch:** `codex/hotel-os-frontend` at `64df14b`
+**Frontend branch:** `codex/hotel-os-frontend` (`64df14b` implementation, gap register at `85549ac`)
 **Latest department operations handoff reviewed:** `codex/workstream-3-department-operations` at `5dc5ac7`
+**Backend/infrastructure proposal reviewed:** `codex/backend-infrastructure` at `e23c029`
 **Release status:** not release-ready; sales remain paused.
 
 This is a source and handoff review, not a new visual or production acceptance. The frontend branch is published separately from the newer department operations branch. The latter has substantial changes and removes or restructures many files from this frontend branch, so it needs a deliberate integration review before either branch can be treated as the combined release candidate.
@@ -11,7 +12,7 @@ This is a source and handoff review, not a new visual or production acceptance. 
 
 | Area | What remains | Evidence / dependency |
 |---|---|---|
-| Visual parity | Compare the implemented public, guest and staff routes with the 260 mapped frames; close layout, type, spacing, image crop and interaction-state differences. | `docs/DESIGN_SCREEN_ROUTE_MAP.csv` marks representative public routes partial. The uploaded design handoff's text-export sheets are not individual rendered screen captures. Staff/department-specific visual designs were not verified. |
+| Visual parity | Compare the implemented public, guest and staff routes with the 260 mapped frames; close layout, type, spacing, image crop and interaction-state differences. | `docs/DESIGN_ALIGNMENT_TASK5.md` records 219 identifiable visual frames and 41 missing Reservation Approvals and Payment Control frames. The uploaded handoff sheets are text-export previews, not individual rendered frames. Staff/department-specific visual designs were not verified. |
 | Responsive and theme acceptance | Review the supported 390, 834 and 1440 px layouts and light/dark variants, including intermediate widths, mobile landscape, zoom and reduced motion. | Frontend completion matrix F6.03; latest engineering handoff says full browser/device checks remain open. Existing previous-run evidence does not verify current branch `64df14b`. |
 | Accessibility acceptance | Keyboard and focus order, screen reader names and status, contrast, validation errors, loading/empty/error states and recovery need route-by-route review. | Frontend completion matrix F6.04/F6.05. Source includes accessibility semantics, but this is not a full assistive-technology review. |
 | Authenticated hotel acceptance | Run the main guest, front desk, department, manager and owner journeys against the current candidate and property-scoped data. | Engineering handoff explicitly leaves authenticated hotel-user acceptance open. No current authenticated acceptance is recorded for the frontend branch. |
@@ -25,13 +26,14 @@ This is a source and handoff review, not a new visual or production acceptance. 
 
 | Area | What remains | Current evidence / constraint |
 |---|---|---|
-| Branch integration | Combine the current frontend branch with newer guest identity and department operations work, resolve changes against the latest source, then verify the combined tree. | Workstream branch `5dc5ac7` is not a safe cherry-pick onto `64df14b`; its diff restructures/removes a large set of files. Keep both published branches intact while integration is reviewed. |
+| Branch integration | Combine the current frontend branch with newer guest identity and department operations work, resolve changes against the latest source, then verify the combined tree. | A trial cherry-pick of frontend commit `64df14b` onto backend/infrastructure `e23c029` conflicted in 13 UI/test files, including modify/delete conflicts for `public-catalog-ui.js`, `public-photos.js` and its test. The trial was aborted; both published source branches remain intact. Apply the user-facing improvements against the new tree with code review and exact candidate acceptance. |
 | Hotel privacy policy and access revocation | Approve retention/export/deletion operating policy and complete server-side revocation/rotation for same-tab guest access. | Latest engineering handoff lists these as open. Local browser expiration or clearing a code is not server revocation. |
 | Folio and finance | Integrate room, food and service charges and payments into a complete folio; define tax/adjustment rules, statements, corrections, posting, daily close, refunds and reconciliation. | Latest handoff identifies integrated folio, finance posting/daily close and reconciliation as partial/open. |
 | Notifications and handoffs | Add reliable guest/staff notifications and complete independent handoff delivery and exception workflows. | Department operations records confirmations, but does not send email/message notifications. Several department handoffs and front desk exceptions remain partial. |
 | Provider acceptance | Confirm provider account/currency eligibility, callbacks/signing, merchant configuration, ambiguous initialization recovery and operator reconciliation. | No sandbox or live transaction acceptance is recorded; payment flags remain off. Do not activate live checkout or perform financial actions as development work. |
 | Private-schema RLS finding | Review intended access to `hotel_private.owner_invites`, `hotel_private.staff_invites` and `hotel_private.reservation_policy_snapshots`, then choose a policy-safe remediation. | Latest handoff reports a critical Supabase Advisor `rls_disabled` finding. Generic enable-RLS SQL was intentionally not applied without reviewing function access. |
-| Preview deployment capacity | Resolve Vercel Hobby serverless-function count or choose an approved deployment architecture for preview acceptance. | Latest handoff records a preview build failure: `exceeded_serverless_functions_per_deployment` (12-function limit). No deployment was retried. |
+| Preview deployment capacity | Confirm that the new 12-entry routing layout deploys and works on an isolated preview. | Backend/infrastructure branch `e23c029` consolidates `/api/health` into the availability dispatcher to meet the 12-function Hobby limit and disables automatic deployment for that proposal. Its recorded preview build had failed before the consolidation; no post-change preview was deployed. |
+| Private schema review | Complete policy-safe review of private invitation/policy tables and recorded RLS advisor findings. | The backend/infrastructure handoff says the tables are not directly granted to `anon` or `authenticated`; no exposure or safe policy change was established. Further verification remains open, so the old generic RLS finding is not described as a confirmed exploit. |
 | Isolated acceptance | Continue hosted disposable-PostgreSQL/CI coverage and record authenticated hotel acceptance and browser evidence for the exact combined commit. | The latest cited department CI passed 646 regression checks and 47 PostgreSQL checks, but that does not close live configuration, hotel acceptance, accessibility or visual parity. |
 
 ## Already implemented in newer published work
