@@ -8,6 +8,15 @@ Read [P001](P001.md), [P002](P002.md), [ADOPTION](ADOPTION.md), [AGENT-INSTRUCTI
 
 All mandatory rules within activated protocols are requirements. A project may add stricter domain rules, not silently weaken these requirements. Every relevant rule has a stable ID; use that ID in reviews/tests. Never pretend that publication of a policy proves application conformance.
 
+## Copy-ready execution prompts
+
+Choose the prompt that matches the authorized workstream:
+
+- [Visual engineering prompt](prompts/VISUAL.md): design, frontend, content, responsiveness, accessibility, real interaction and visual acceptance.
+- [Nonvisual engineering prompt](prompts/NONVISUAL.md): backend, databases, APIs, security, payments, storage, infrastructure, integrations and nonvisual verification.
+
+Paste the appropriate prompt into the coding agent with the actual assignment. Both prompts require the agent to read the applicable protocols in full, preserve scope and use the evidence and release gates. If visual and nonvisual work run concurrently, assign separate owned paths and a shared contract, then reconcile and verify the combined candidate under P009 and P010. Neither prompt authorizes production side effects, spending or release by itself.
+
 ## Inventory (95 protocols)
 
 ### Direction and governance

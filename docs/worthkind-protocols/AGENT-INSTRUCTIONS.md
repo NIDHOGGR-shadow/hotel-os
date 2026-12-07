@@ -9,3 +9,7 @@ Read P001, P002, P007, P008, P011, P062, P071 and ADOPTION before changing a pro
 - Never expose secrets or customer data, force push, spend, trigger costly CI, deploy, merge, run production writes, or initiate real transactions without the required separate authorization.
 - Before publishing, inspect the destination ref and automatic workflow/deployment triggers. Publish only intended paths and verify remote identity.
 - End with completed work, evidence, residual risk and the next concrete action. Do not claim readiness without all mandatory gates.
+
+## Execution prompts
+
+Use [visual](prompts/VISUAL.md) or [nonvisual](prompts/NONVISUAL.md) for a scoped engineering assignment. They are entry instructions, not replacements for the activated protocols. Use separate workstreams and coordinate shared contracts under P009 when both are active.
