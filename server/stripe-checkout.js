@@ -41,9 +41,9 @@ async function bodyOf(req){
 }
 function day(value){if(typeof value!=='string'||!DATE.test(value))return NaN;const t=Date.parse(value+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===value?t:NaN;}
 function validate(body,now){
- const start=day(body.checkIn),end=day(body.checkOut),today=Date.parse(new Date(now).toISOString().slice(0,10)+'T00:00:00Z');
+ const start=day(body.checkIn),end=day(body.checkOut),earliestToday=Date.parse(new Date(now-12*3600000).toISOString().slice(0,10)+'T00:00:00Z');
  const guests=typeof body.guests==='number'?body.guests:typeof body.guests==='string'&&/^[1-8]$/.test(body.guests)?Number(body.guests):NaN;
- if(!Number.isFinite(start)||!Number.isFinite(end)||start<today||end<=start||end-start>30*DAY||!Number.isInteger(guests)||guests<1||guests>8||
+ if(!Number.isFinite(start)||!Number.isFinite(end)||start<earliestToday||end<=start||end-start>30*DAY||!Number.isInteger(guests)||guests<1||guests>8||
   !UUID.test(body.roomTypeId||'')||typeof body.guestName!=='string'||body.guestName.trim().length<2||body.guestName.trim().length>140||
   typeof body.guestEmail!=='string'||body.guestEmail.length>254||!EMAIL.test(body.guestEmail)||typeof(body.guestPhone??'')!=='string'||
   (body.guestPhone??'').length>25||! /^[+\d\s()\-]*$/.test(body.guestPhone??''))return null;
@@ -53,7 +53,7 @@ function validate(body,now){
 function validAmount(value){if(typeof value!=='number'&&!(typeof value==='string'&&/^[1-9]\d*$/.test(value)))return null;const n=Number(value);return Number.isSafeInteger(n)&&n>0&&n<=MAX_AMOUNT?n:null;}
 async function rpc(db,name,params,request){
  const r=await request(db.url+'/rest/v1/rpc/'+name,{method:'POST',headers:dbHeaders(db),body:JSON.stringify(params),signal:AbortSignal.timeout(12000)});
- if(!r.ok){const error=await r.json().catch(()=>({}));throw Object.assign(Error('Checkout allocation unavailable'),{code:error?.message==='No available room for these dates'?409:503});}
+ if(!r.ok){const error=await r.json().catch(()=>({}));const invalidDate=error?.code==='22023'&&error?.message==='Invalid hotel-local stay dates';throw Object.assign(Error(invalidDate?'Arrival is before today at the hotel. Choose new dates.':'Checkout allocation unavailable'),{code:invalidDate?422:error?.message==='No available room for these dates'?409:503});}
  return r.json();
 }
 

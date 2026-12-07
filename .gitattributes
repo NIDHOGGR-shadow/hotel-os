@@ -1,0 +1,3 @@
+
+# Third-party source is byte-for-byte upstream; preserve original whitespace.
+server/vendor/qrcode-terminal-0.12.0/** -whitespace

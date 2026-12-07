@@ -28,6 +28,8 @@ async function outcomes(tasks,successCount){
  for(const x of results.filter(x=>x.status==='rejected'))assert.match(String(x.reason.stderr||x.reason),/23505|23P01|P0001|No available room for these dates/);
 }
 const complete=(reference,amount=150000,currency='NGN')=>asService("select public.hotel_complete_checkout('"+reference+"',"+amount+",'"+currency+"');");
+// A successful provider observation must be durably recorded before settlement.
+const recordCharge=reference=>run("insert into public.paystack_verified_charges(reference,paystack_transaction_id,amount_minor,currency,environment,paid_at) values ('"+reference+"','"+(BigInt('0x'+randomUUID().replaceAll('-','').slice(0,15))+1000n)+"',150000,'NGN','test',now())");
 
 test('PostgreSQL fixture is isolated; anonymous role cannot call privileged payment RPCs',async()=>{
  assert.equal(await run('select current_database()'),'hotel_os_ci');
@@ -69,6 +71,7 @@ test('B07 wrong amount and currency leave the original reservation pending',asyn
 });
 test('B08 20 concurrent verified settlement calls create exactly one payment and folio',async()=>{
  const x=await seed(),reference=ref();await allocate(x,reference);
+ await recordCharge(reference);
  const result=await Promise.all(Array.from({length:20},()=>complete(reference)));
  assert.ok(result.every(x=>x==='confirmed'));
  assert.equal(await run("select status from public.hotel_checkout_sessions where reference='"+reference+"'"),'verified');
@@ -93,6 +96,7 @@ test('Finance review is property-scoped, audited, and does not change a payment'
 });
 test('B05 late payment after expiry cannot reacquire a cancelled stay',async()=>{
  const x=await seed(),reference=ref();await allocate(x,reference);
+ await recordCharge(reference);
  await run("update public.hotel_checkout_sessions set expires_at=now()-interval '1 second' where reference='"+reference+"'");
  assert.equal(await asService("select public.hotel_expire_checkout_holds('"+x.p+"',100)"),'1');
  assert.equal(await complete(reference),'manual_review');
@@ -101,6 +105,7 @@ test('B05 late payment after expiry cannot reacquire a cancelled stay',async()=>
 });
 test('B05 expiry and late settlement racing cannot confirm an expired hold',async()=>{
  const x=await seed(),reference=ref();await allocate(x,reference);
+ await recordCharge(reference);
  await run("update public.hotel_checkout_sessions set expires_at=now()-interval '1 second' where reference='"+reference+"'");
  const results=await Promise.all([asService("select public.hotel_expire_checkout_holds('"+x.p+"',100)"),complete(reference)]);
  assert.equal(results[1],'manual_review');
@@ -110,13 +115,17 @@ test('B05 expiry and late settlement racing cannot confirm an expired hold',asyn
 });
 test('B08 and B09 PostgreSQL conditional paid update and unique redemption each admit one winner',async()=>{
  const x=await seed(),item=randomUUID(),staff=randomUUID(),reference='food-'+randomUUID();
- await run("insert into auth.users(id) values ('"+staff+"'); insert into public.menu_items(id,property_id,name,price_minor) values ('"+item+"','"+x.p+"','CI food',30000); insert into public.hotel_food_purchases(reference,property_id,menu_item_id,item_name,quantity,unit_minor,guest_email,delivery_kind,delivery_label) values ('"+reference+"','"+x.p+"','"+item+"','CI food',1,30000,'ci@example.invalid','room','101');");
+ await run("insert into auth.users(id) values ('"+staff+"'); insert into public.staff_memberships(property_id,user_id,role) values ('"+x.p+"','"+staff+"','restaurant'); insert into public.menu_items(id,property_id,name,price_minor) values ('"+item+"','"+x.p+"','CI food',30000); insert into public.hotel_food_purchases(reference,property_id,menu_item_id,item_name,quantity,unit_minor,guest_email,delivery_kind,delivery_label) values ('"+reference+"','"+x.p+"','"+item+"','CI food',1,30000,'ci@example.invalid','room','101');");
  await run("insert into public.paystack_verified_charges(reference,paystack_transaction_id,amount_minor,currency,environment,paid_at) values ('"+reference+"','123',30000,'NGN','live',now())");
  const updates=await Promise.all(Array.from({length:16},()=>asService("update public.hotel_food_purchases set paid_at=(select paid_at from public.paystack_verified_charges where reference='"+reference+"') where property_id='"+x.p+"' and reference='"+reference+"' and amount_minor=30000 and paid_at is null returning reference;")));
  assert.equal(updates.filter(x=>x===reference).length,1);
- const redemptions=await Promise.all(Array.from({length:16},()=>asService("insert into public.hotel_receipt_redemptions(reference,property_id,staff_user_id) values ('"+reference+"','"+x.p+"','"+staff+"') on conflict(reference) do nothing returning reference;")));
+ assert.equal(await asStaff(staff,"select public.hotel_update_food_preparation('"+x.p+"','"+reference+"','preparing','',1)"),'preparing');
+ assert.equal(await asStaff(staff,"select public.hotel_update_food_preparation('"+x.p+"','"+reference+"','ready','',2)"),'ready');
+ assert.equal(await asStaff(staff,"select public.hotel_update_food_handoff('"+x.p+"','"+reference+"','in_progress','',3)"),'in_progress');
+ const redemptions=await Promise.all(Array.from({length:16},()=>asService("select public.hotel_redeem_food_attendance('"+x.p+"','"+reference+"','"+staff+"',4)->>'reference';")));
  assert.equal(redemptions.filter(x=>x===reference).length,1);
  assert.equal(await run("select count(*) from public.hotel_receipt_redemptions where reference='"+reference+"'"),'1');
+ assert.equal(await run("select count(*) from public.audit_events where property_id='"+x.p+"' and action='payment.fulfillment.claimed' and details->>'reference'='"+reference+"'"),'1');
 });
 
 test('Dining delivery handoff reports and resumes exceptions; only receipt redemption marks delivery complete',async()=>{
@@ -131,7 +140,7 @@ test('Dining delivery handoff reports and resumes exceptions; only receipt redem
  assert.equal(await run("select handoff_status from public.hotel_food_purchases where reference='"+reference+"'"),'exception');
  assert.equal(await update(manager,'in_progress','',3),'in_progress');
  assert.equal(await run("select handoff_issue_note from public.hotel_food_purchases where reference='"+reference+"'"),'Guest not reachable at room 101');
- await asService("insert into public.hotel_receipt_redemptions(reference,property_id,staff_user_id) values ('"+reference+"','"+x.p+"','"+restaurant+"') on conflict(reference) do nothing");
+ assert.equal(await asService("select public.hotel_redeem_food_attendance('"+x.p+"','"+reference+"','"+restaurant+"',4)->>'reference'"),reference);
  assert.equal(await run("select handoff_status from public.hotel_food_purchases where reference='"+reference+"'"),'delivered');
  assert.equal(await run("select string_agg(status,',' order by created_at,id) from public.hotel_food_handoff_events where reference='"+reference+"'"),'in_progress,exception,in_progress,delivered');
  assert.equal(await run("select count(*) from public.paystack_verified_charges where reference='"+reference+"'"),'1');
@@ -230,4 +239,14 @@ test('Inventory purchase order approvals and receipts are idempotent, atomic, au
  await asStaff(inventory,"select public.cancel_draft_hotel_purchase_order('"+x.p+"','"+draft+"','Duplicate internal draft order')");
  assert.equal(await run("select status from public.purchase_orders where property_id='"+x.p+"' and id='"+draft+"'"),'cancelled');
  assert.equal(await run("select sum(quantity_delta) from public.stock_movements where property_id='"+x.p+"' and stock_item_id='"+item+"'"),'10.000');
+});
+
+test('QR attendance history is append-only for the application service role',async()=>{
+ assert.equal(await run("select has_table_privilege('service_role','public.hotel_receipt_redemptions','SELECT')::int||':'||has_table_privilege('service_role','public.hotel_receipt_redemptions','INSERT')::int||':'||has_table_privilege('service_role','public.hotel_receipt_redemptions','UPDATE')::int||':'||has_table_privilege('service_role','public.hotel_receipt_redemptions','DELETE')::int||':'||has_table_privilege('service_role','public.hotel_receipt_redemptions','TRUNCATE')::int||':'||has_table_privilege('authenticated','public.hotel_receipt_redemptions','INSERT')::int"),'1:1:0:0:0:0');
+});
+
+// Run the exact rollback-only SQL integrity suite in the existing disposable CI database.
+test('Q1 room settlement requires durable charge evidence and atomic finance identity',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ await run(await readFile(new URL('./sql/room-payment-settlement-integrity.sql',import.meta.url),'utf8'));
 });

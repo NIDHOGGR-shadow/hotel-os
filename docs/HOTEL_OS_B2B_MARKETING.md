@@ -81,3 +81,7 @@ Do not combine NGN with USD, don't claim a conversion for unconsented campaigns 
 - Cloudflare Turnstile server-side token verification: https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
 - Supabase RLS: https://supabase.com/docs/guides/database/postgres/row-level-security
 - Hotel OS guest marketing implementation: `docs/MARKETING_SETUP.md`
+
+### Owner enquiry recovery
+
+Apply `20261207100000_owner_lead_recovery.sql` before deploying the matching API and sales page. Existing leads remain valid. Every new public submission requires a random UUID v4 submission key, explicit contact consent and a fresh Turnstile token. The server computes a fingerprint of the normalized submitted fields and uses PostgREST `on_conflict=submission_key` with `resolution=ignore-duplicates`. Exact retries recover the existing receipt; changed payloads receive 409 and never overwrite the lead. Recovery is a same-origin, freshly verified POST with `action: status`, the key and token. It returns only receipt existence and its UUID, not contact data. A missing receipt is not proof that a pending insert will fail: retry with the same key. Browser storage retains only the pending key until a confirmed receipt, not the contact fields. After reload the visitor may have to re-enter the original details. If storage is unavailable the form refuses a new submission. Browser storage removal and distinct keys from independent visits are not deduplicated globally.

@@ -24,6 +24,7 @@ const headers={
  'content-type':'application/json'
 };
 const body={
+ submissionKey:'22222222-2222-4222-8222-222222222222',
  hotelName:'Example Independent Hotel',contactName:'Test Contact',
  email:'manager@example.com',phone:'+234 803 123 4567',
  city:'Ikeja',roomCount:'30',message:'Please show the booking flow.',
@@ -83,4 +84,39 @@ test('fails closed without recording a lead when bot verification fails',async()
   calls++;return {ok:true,json:async()=>({success:false})};
  });
  assert.equal(calls,1);assert.equal(res.statusCode,422);
+});
+
+const savedId='11111111-1111-4111-8111-111111111111';
+test('lead recovery requires verification and returns no stored personal information',async()=>{
+ const res=response(),calls=[];
+ await handleHotelOsLead({method:'POST',headers,body:{action:'status',submissionKey:body.submissionKey,turnstileToken:body.turnstileToken}},res,env,async(url,options)=>{
+  calls.push(options.method);
+  if(String(url).includes('/siteverify'))return {ok:true,json:async()=>({success:true})};
+  assert.match(String(url),/submission_key=eq\.22222222-2222-4222-8222-222222222222/);
+  return {ok:true,json:async()=>[{id:savedId,submission_fingerprint:'a'.repeat(64),email:'private@example.invalid'}]};
+ });
+ assert.deepEqual(calls,['POST','GET']);assert.equal(res.statusCode,200);assert.deepEqual(res.data,{received:true,reference:savedId});
+});
+test('repeat verified submission recovers same receipt without overwriting; conflicting payload is rejected',async()=>{
+ let record=null,insertions=0;
+ const request=async(url,options)=>{
+  if(String(url).includes('/siteverify'))return {ok:true,json:async()=>({success:true})};
+  if(options.method==='GET')return {ok:true,json:async()=>record?[record]:[]};
+  assert.match(String(url),/on_conflict=submission_key/);
+  assert.match(options.headers.Prefer,/resolution=ignore-duplicates/);
+  if(record)return {ok:true,json:async()=>[]};
+  insertions++;record={...JSON.parse(options.body),id:savedId};return {ok:true,json:async()=>[{id:savedId}]};
+ };
+ for(const [data,status] of [[body,201],[body,200],[{...body,hotelName:'Different hotel'},409]]){
+  const res=response();await handleHotelOsLead({method:'POST',headers,body:data},res,env,request);assert.equal(res.statusCode,status);
+  if(status!==409)assert.deepEqual(res.data,{received:true,reference:savedId});
+ }
+ assert.equal(insertions,1);assert.equal(record.hotel_name,body.hotelName);
+ assert.equal(record.submission_key,body.submissionKey);assert.match(record.submission_fingerprint,/^[a-f0-9]{64}$/);
+});
+test('unknown receipt remains unconfirmed and malformed recovery key cannot query storage',async()=>{
+ const res=response();await handleHotelOsLead({method:'POST',headers,body:{action:'status',submissionKey:body.submissionKey,turnstileToken:body.turnstileToken}},res,env,
+ async(url)=>String(url).includes('/siteverify')?{ok:true,json:async()=>({success:true})}:{ok:true,json:async()=>[]});
+ assert.deepEqual(res.data,{received:false});
+ const invalid=response();await handleHotelOsLead({method:'POST',headers,body:{action:'status',submissionKey:'*',turnstileToken:body.turnstileToken}},invalid,env,async()=>{throw Error('No network expected')});assert.equal(invalid.statusCode,422);
 });

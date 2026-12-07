@@ -5,6 +5,7 @@ import {isNonProduction,paymentMode} from './payment-integrity.js';
 import {observePayment} from './payment-observation.js';
 import {readTerminalAction,wasRedeemed} from './payment-terminal-action.js';
 import {readFoodOrder,settleFoodCharge} from './food-settlement.js';
+import {receiptQrFields} from './receipt-qr.js';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const REF=/^food-[a-f0-9-]{36}$/;
 const ATTEMPT=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -76,7 +77,7 @@ export async function handleFood(req,res,env=process.env,request=fetch){
   return reply(res,503,stage==='menu_lookup'?{error:'The menu is temporarily unavailable. Please retry.'}:foodRecovery(reference));
  }
 }
-export async function handleFoodReceipt(req,res,env=process.env,request=fetch){
+export async function handleFoodReceipt(req,res,env=process.env,request=fetch,renderQr){
  if(req.method!=='GET')return reply(res,405,{error:'Method not allowed'});
  const ref=req.query?.reference,db=foodConfig(env);
  if(typeof ref!=='string'||!REF.test(ref))return reply(res,422,{error:'Invalid reference'});
@@ -89,9 +90,8 @@ export async function handleFoodReceipt(req,res,env=process.env,request=fetch){
   const settlement=await recordFoodPayment(db,observed.charge,request);
   if(settlement.state!=='settled')return reply(res,200,{paymentStatus:'review'});
   const row=settlement.order;
-  const {default:QRCode}=await import('qrcode');
-  const qr=await QRCode.toDataURL(ref,{width:240,margin:2,errorCorrectionLevel:'M'});
-  return reply(res,200,{paymentStatus:'verified',receipt:{reference:ref,itemLabel:row.item_name,quantity:row.quantity,amountMinor:row.amount_minor,currency:'NGN',paidAt:row.paid_at,qr}});
+  const qrFields=await receiptQrFields(ref,renderQr);
+  return reply(res,200,{paymentStatus:'verified',receipt:{reference:ref,itemLabel:row.item_name,quantity:row.quantity,amountMinor:row.amount_minor,currency:'NGN',paidAt:row.paid_at,...qrFields}});
  }catch(error){console.error('food_verify_failed',JSON.stringify({timeout:error?.name==='TimeoutError',network:error instanceof TypeError}));return reply(res,503,{error:'Receipt verification unavailable'})}
 }
 
@@ -108,13 +108,13 @@ export async function handleFoodProgress(req,res,env=process.env,request=fetch){
   if(!Array.isArray(rows)||rows.length>1)throw Error('Invalid order progress');
   if(!rows.length)return reply(res,404,{error:'Order progress is not available.'});
   const row=rows[0];
-  if(row.property_id!==db.property||row.reference!==reference||!['received','preparing','ready'].includes(row.preparation_status)||!['waiting','in_progress','exception','delivered'].includes(row.handoff_status)||!['room','table'].includes(row.delivery_kind))
+  if(row.property_id!==db.property||row.reference!==reference||!['received','preparing','exception','ready'].includes(row.preparation_status)||!['waiting','in_progress','exception','delivered'].includes(row.handoff_status)||!['room','table'].includes(row.delivery_kind))
    throw Error('Invalid order scope');
   const ctx={base:db.url,headers:supabaseAdminHeaders(db),property:db.property,request};
   const terminal=await readTerminalAction(ctx,reference);
   if(terminal?.action==='payment.refund.dispatch_claimed')return reply(res,200,{status:'review'});
   const delivered=await wasRedeemed(ctx,reference);
-  const status=delivered?'delivered':row.handoff_status==='exception'?'delivery_issue':row.handoff_status==='in_progress'?(row.delivery_kind==='room'?'on_the_way':'being_served'):row.preparation_status;
+  const status=delivered?'delivered':row.handoff_status==='delivered'?'review':row.preparation_status==='exception'?'preparation_issue':row.handoff_status==='exception'?'delivery_issue':row.handoff_status==='in_progress'?(row.delivery_kind==='room'?'on_the_way':'being_served'):row.preparation_status;
   return reply(res,200,{status});
  }catch{return reply(res,503,{error:'Order progress temporarily unavailable.'});}
 }

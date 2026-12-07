@@ -81,7 +81,7 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
  }
  const property=env.HOTEL_PROPERTY_ID?.toLowerCase(),admin=supabaseAdminConfig(env);
  if(!UUID.test(property||'')||!admin)return reply(503,{error:'Stay access is temporarily unavailable.'});
- if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['checkoutAttemptId','transferCode','change','view','handoff','revokeTransfer','quote','privacyRequest','consent'].includes(key)))
+ if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['checkoutAttemptId','transferCode','change','view','handoff','revokeTransfer','quote','privacyRequest','consent','review'].includes(key)))
   return reply(422,{error:'Invalid stay request'});
  const transferred=body.transferCode!==undefined;
  if(transferred&&body.checkoutAttemptId!==undefined)return reply(422,{error:'Use one stay credential.'});
@@ -92,15 +92,21 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
  if(body.revokeTransfer!==undefined&&body.revokeTransfer!==true)return reply(422,{error:'Invalid stay request'});
  const revoking=body.revokeTransfer===true;
  const wantsFolio=body.view==='folio',wantsTransfer=body.view==='transfer',wantsQuote=body.view==='quote',wantsProfile=body.view==='profile';
- const wantsStatement=body.view==='statement';
+ const wantsStatement=body.view==='statement',wantsReview=body.view==='review';
+ const review=body.review;
+ if(review!==undefined){
+  const keys=review&&typeof review==='object'&&!Array.isArray(review)?Object.keys(review):[];
+  if(!(review?.action==='withdraw'&&keys.length===1)&&!(review?.action==='submit'&&keys.length===4&&review.consentVersion===1&&Number.isInteger(review.rating)&&review.rating>=1&&review.rating<=5&&typeof review.comment==='string'&&review.comment===review.comment.trim()&&review.comment.length>=10&&review.comment.length<=1500&&!/[\u0000-\u001f\u007f]/u.test(review.comment)))return reply(422,{error:'Check your review and explicit publication consent.'});
+ }
+ if((wantsReview||review!==undefined)&&(body.change!==undefined||body.handoff!==undefined||body.quote!==undefined||body.privacyRequest!==undefined||body.consent!==undefined||body.revokeTransfer!==undefined||review!==undefined&&body.view!==undefined))return reply(422,{error:'Send one stay request at a time.'});
  const quote=wantsQuote?readQuote(body.quote):null;
  if(wantsQuote&&!quote)return reply(422,{error:'Choose valid replacement dates to see the room-price estimate.'});
  if(body.quote!==undefined&&!wantsQuote)return reply(422,{error:'Invalid room-price estimate request.'});
- if(transferred&&(body.change!==undefined||body.handoff!==undefined||body.privacyRequest!==undefined||body.consent!==undefined||wantsTransfer||wantsQuote||wantsProfile||wantsStatement||wantsFolio&&!revoking))
+ if(transferred&&(body.change!==undefined||body.handoff!==undefined||body.privacyRequest!==undefined||body.consent!==undefined||body.review!==undefined||wantsReview||wantsTransfer||wantsQuote||wantsProfile||wantsStatement||wantsFolio&&!revoking))
   return reply(403,{error:'Transferred access can view the stay only.'});
  if(revoking&&(!transferred||body.view!==undefined||body.change!==undefined||body.handoff!==undefined))
   return reply(422,{error:'Invalid access-code revocation request.'});
- if(body.view!==undefined&&((!wantsFolio&&!wantsTransfer&&!wantsQuote&&!wantsProfile&&!wantsStatement)||body.change!==undefined||body.handoff!==undefined||body.privacyRequest!==undefined||body.consent!==undefined))
+ if(body.view!==undefined&&((!wantsFolio&&!wantsTransfer&&!wantsQuote&&!wantsProfile&&!wantsStatement&&!wantsReview)||body.change!==undefined||body.handoff!==undefined||body.privacyRequest!==undefined||body.consent!==undefined))
   return reply(422,{error:'Invalid stay request'});
  const handoff=body.handoff;
  if(handoff!==undefined&&(!handoff||typeof handoff!=='object'||Array.isArray(handoff)
@@ -181,6 +187,18 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
   if(!stay||stay.id!==checkout.reservation_id||stay.property_id!==property||
      !STATES.has(stay.status)||!DATE.test(stay.check_in)||!DATE.test(stay.check_out)||
      stay.check_out<=stay.check_in)return unavailable();
+  if(wantsReview||review!==undefined){
+   if(stay.status!=='checked_out')return reply(403,{error:'Only a verified completed stay can submit a public review.'});
+   const response=await request(admin.url+'/rest/v1/rpc/hotel_guest_review',{
+    method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000),
+    body:JSON.stringify({p_property:property,p_reference:reference,p_action:review?.action||'view',p_rating:review?.rating??null,p_comment:review?.comment??null,p_consent_version:review?.consentVersion??null})
+   });
+   const value=await response.json().catch(()=>null);
+   if(!response.ok){if(value?.code==='42501')return unavailable();if(value?.code==='23505')return reply(409,{error:'A review already exists. Refresh its status before retrying.'});if(value?.code==='22023')return reply(422,{error:'Check your review and publication consent.'});return reply(503,{error:'Review status is uncertain. Refresh before retrying.'});}
+   if(value?.status==='not_submitted')return reply(200,{status:'not_submitted'});
+   if(!value||!['pending','published','rejected','hidden','withdrawn'].includes(value.status)||!Number.isInteger(value.version)||value.version<1||typeof value.comment!=='string'||(value.status==='withdrawn'?(value.rating!==null||value.comment!==''):(!Number.isInteger(value.rating)||value.rating<1||value.rating>5||value.comment.length<10||value.comment.length>1500)))return reply(503,{error:'Review response could not be verified.'});
+   return reply(200,{status:value.status,version:value.version,rating:value.rating,comment:value.comment});
+  }
   if(privacyRequest){
    const response=await request(admin.url+'/rest/v1/rpc/hotel_request_guest_privacy_action',{
     method:'POST',headers:supabaseAdminHeaders(admin),signal:AbortSignal.timeout(10000),

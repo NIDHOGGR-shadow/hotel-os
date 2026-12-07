@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 const execute=promisify(execFile),container=process.env.HOTEL_TEST_PG_CONTAINER;
 if(process.env.GITHUB_ACTIONS!=='true'||!(/^[a-f0-9]{12,64}$/).test(container||''))throw Error('Disposable CI PostgreSQL required');
 const run=async sql=>{
@@ -43,8 +44,10 @@ test('A reviewed day close is property-scoped, immutable, and safe to retry conc
  const [first,retry]=await Promise.all([close(day+'-1',revised.fingerprint),close(day+'-1',revised.fingerprint)]);
  assert.ok(first.closedAt);assert.deepEqual(first,retry);
  await fail(close(day+'-1',revised.fingerprint,'Different review result.'),/40001/);
+ assert.deepEqual(await read(day+'-1'),{...first,currentReportChanged:false});
  await run("update public.rooms set condition='ready' where id="+q(x.r));
- assert.deepEqual(await read(day+'-1'),first);
+ // The closed snapshot stays immutable; the current report drift is explicit.
+ assert.deepEqual(await read(day+'-1'),{...first,currentReportChanged:true});
  assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='finance.day_closed'"),'1');
  await fail(user(x.owner,'select * from hotel_private.daily_closes'),/42501/);
 });
@@ -58,18 +61,32 @@ test('R01 property owner publishes explicit immutable version; unauthorized role
  await fail(user(x.owner,"update public.reservation_change_policies set cancellation_refund_bps=10000 where property_id="+q(x.p)),/42501/);
 });
 test('Housekeeping dispatch is property and role scoped, validates active assignees, and leaves room condition unchanged',async()=>{
- const x=await seed(),housekeeper=randomUUID(),inactive=randomUUID(),foreignHousekeeper=randomUUID(),otherProperty=randomUUID(),task=randomUUID();
- await run("insert into auth.users(id) values "+[housekeeper,inactive,foreignHousekeeper,otherProperty].map(q).map(id=>"("+id+")").join(',')+
-  "; insert into public.properties(id,name) values ("+q(otherProperty)+",'Other hotel'); insert into public.staff_memberships(property_id,user_id,role,active) values ("+q(x.p)+","+q(housekeeper)+",'housekeeping',true),("+q(x.p)+","+q(inactive)+",'housekeeping',false),("+q(otherProperty)+","+q(foreignHousekeeper)+",'housekeeping',true); insert into public.property_features(property_id,feature) values ("+q(x.p)+",'housekeeping'); insert into public.housekeeping_tasks(id,property_id,room_id,reservation_id) values ("+q(task)+","+q(x.p)+","+q(x.r)+","+q(x.res)+")");
- await fail(user(x.desk,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+","+q(housekeeper)+")"),/42501/);
- await fail(user(x.manager,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+","+q(inactive)+")"),/Housekeeping staff member unavailable/);
- await fail(user(x.manager,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+","+q(foreignHousekeeper)+")"),/Housekeeping staff member unavailable/);
- assert.equal(await user(x.owner,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+","+q(housekeeper)+")"),task);
- assert.equal(await run("select assignee_id from public.housekeeping_tasks where property_id="+q(x.p)+" and id="+q(task)),housekeeper);
+ const x=await seed(),housekeeper=randomUUID(),secondHousekeeper=randomUUID(),inactive=randomUUID(),foreignHousekeeper=randomUUID(),otherProperty=randomUUID(),task=randomUUID();
+ await run("insert into auth.users(id) values "+[housekeeper,secondHousekeeper,inactive,foreignHousekeeper,otherProperty].map(q).map(id=>"("+id+")").join(',')+
+  "; insert into public.properties(id,name) values ("+q(otherProperty)+",'Other hotel'); insert into public.staff_memberships(property_id,user_id,role,active) values ("+q(x.p)+","+q(housekeeper)+",'housekeeping',true),("+q(x.p)+","+q(secondHousekeeper)+",'housekeeping',true),("+q(x.p)+","+q(inactive)+",'housekeeping',false),("+q(otherProperty)+","+q(foreignHousekeeper)+",'housekeeping',true); insert into public.property_features(property_id,feature) values ("+q(x.p)+",'housekeeping'); insert into public.housekeeping_tasks(id,property_id,room_id,reservation_id) values ("+q(task)+","+q(x.p)+","+q(x.r)+","+q(x.res)+")");
+ const assign=(actor,person,version=1)=>user(actor,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+","+(person===null?'null':q(person))+","+version+")");
+ const state=()=>run("select assignee_id::text,version from public.housekeeping_tasks where property_id="+q(x.p)+" and id="+q(task));
+ const audits=()=>run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='housekeeping.turnover_assigned' and entity_id="+q(task));
+ await fail(assign(x.desk,housekeeper),/42501/);
+ await fail(assign(x.manager,inactive),/Housekeeping staff member unavailable/);
+ await fail(assign(x.manager,foreignHousekeeper),/Housekeeping staff member unavailable/);
+ await fail(assign(x.manager,housekeeper,0),/Invalid task version/);
+ await fail(user(x.manager,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+","+q(housekeeper)+")"),/42501/);
+ assert.equal(await run("select has_function_privilege('anon','public.hotel_assign_turnover(uuid,uuid,uuid,integer)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('service_role','public.hotel_assign_turnover(uuid,uuid,uuid)','EXECUTE')"),'f');
+ const race=await Promise.allSettled([assign(x.owner,housekeeper),assign(x.manager,secondHousekeeper)]);
+ assert.equal(race.filter(r=>r.status==='fulfilled').length,1);assert.equal(race.filter(r=>r.status==='rejected').length,1);
+ assert.match(String(race.find(r=>r.status==='rejected').reason.stderr||race.find(r=>r.status==='rejected').reason),/40001/);
+ const winner=race[0].status==='fulfilled'?housekeeper:secondHousekeeper,loser=winner===housekeeper?secondHousekeeper:housekeeper;
+ assert.equal(await state(),winner+'|2');assert.equal(await audits(),'1');
+ await fail(assign(x.manager,loser,1),/40001/);await fail(assign(x.manager,winner,1),/40001/);await fail(assign(x.manager,null,1),/40001/);
+ assert.equal(await assign(x.manager,winner,2),task);assert.equal(await state(),winner+'|2');assert.equal(await audits(),'1');
+ assert.equal(await assign(x.manager,loser,2),task);assert.equal(await state(),loser+'|3');assert.equal(await audits(),'2');
+ assert.equal(await assign(x.manager,null,3),task);assert.equal(await state(),'|4');assert.equal(await audits(),'3');
+ assert.equal(await assign(x.manager,housekeeper,4),task);assert.equal(await state(),housekeeper+'|5');assert.equal(await audits(),'4');
  assert.equal(await run("select condition from public.rooms where property_id="+q(x.p)+" and id="+q(x.r)), 'ready');
- assert.equal(await run("select count(*) from public.audit_events where property_id="+q(x.p)+" and action='housekeeping.turnover_assigned' and entity_id="+q(task)), '1');
  await run("update public.housekeeping_tasks set status='in_progress' where property_id="+q(x.p)+" and id="+q(task));
- await fail(user(x.manager,"select public.hotel_assign_turnover("+q(x.p)+","+q(task)+",null)"),/Turnover unavailable for assignment/);
+ await fail(assign(x.manager,null,5),/Turnover unavailable for assignment/);
  assert.equal(await run("select has_table_privilege('authenticated','public.housekeeping_tasks','UPDATE')"),'f');
 });
 test('Event enquiries route only to active same-property events staff and never confirm by assignment',async()=>{
@@ -414,4 +431,32 @@ test('Legacy guest date changes without stored price consent cannot be applied b
  assert.equal(await decide(x,requestId),'review_required');
  assert.equal(await row(x,"status||':'||total_minor"),'confirmed:150000');
  assert.equal(await req(x,requestId,'outcome_reason'),'Guest price consent is missing or does not match the quoted amount');
+});
+
+// Independent regression for the legacy attendance guard; actual SQL assertions.
+test('R22 legacy receipt format, room staff authorization and food handoff remain enforced',async()=>{
+ assert.equal(await run('select current_database()'),'hotel_os_ci');
+ await run(readFileSync(new URL('./sql/legacy-receipt-guards.sql',import.meta.url),'utf8'));
+});
+
+test('R23 property profile publication, role boundaries and draft version conflicts',async()=>{
+ assert.equal(await run('select current_database()'),'hotel_os_ci');
+ await run(readFileSync(new URL('./sql/public-property-profile.sql',import.meta.url),'utf8'));
+});
+test('R24 property-local availability, quoted allocation and staff reservation dates',async()=>{
+ assert.equal(await run('select current_database()'),'hotel_os_ci');
+ await run(readFileSync(new URL('./sql/property-booking-dates.sql',import.meta.url),'utf8'));
+});
+test('R25 verified-stay reviews require consent and moderation and honor withdrawal',async()=>{
+ assert.equal(await run('select current_database()'),'hotel_os_ci');
+ await run(readFileSync(new URL('./sql/verified-guest-reviews.sql',import.meta.url),'utf8'));
+});
+test('R26 owner enquiry recovery keys prevent duplicates without changing original leads',async()=>{
+ assert.equal(await run('select current_database()'),'hotel_os_ci');
+ await run(readFileSync(new URL('./sql/owner-lead-recovery.sql',import.meta.url),'utf8'));
+});
+
+test('R27 room and menu image metadata uses canonical paths and property-scoped staff authorization',async()=>{
+ assert.equal(await run('select current_database()'),'hotel_os_ci');
+ await run(readFileSync(new URL('./sql/catalog-media-authorization.sql',import.meta.url),'utf8'));
 });

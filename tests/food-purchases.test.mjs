@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {handleFood,handleFoodReceipt,handleFoodProgress,foodReady,matchesFood} from '../server/food-purchases.js';
 import {handleReceiptVerification} from '../server/receipt-verification.js';
+import {receiptQrFields,renderReceiptQr} from '../server/receipt-qr.js';
 const property='00000000-0000-4000-8000-000000000001',id='00000000-0000-4000-8000-000000000002';
 const env={SUPABASE_URL:'https://example.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_abcdefgh0123456789abcdefgh',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_abcdefgh0123456789abcdefgh',HOTEL_PROPERTY_ID:property,HOTEL_PAYMENTS_ENABLED:'true',PAYSTACK_SECRET_KEY:'sk_live_fake'};
 function res(){let status,body;return {setHeader(){},status(v){status=v;return this},json(v){body=v;return this},get(){return {status,body}}}}
@@ -10,7 +11,26 @@ test('checkout uses server price, persists order before sending amount to Paysta
 test('rejects price changes before creating order or charge',async()=>{const out=res();let calls=0;await handleFood({method:'POST',body:{...payload,quotedAmount:1}},out,env,async()=>{calls++;return Response.json([{id,name:'Sweets',price_minor:30000}])});assert.equal(out.get().status,409);assert.equal(calls,1)});
 test('only exact live charge matches food receipt',()=>{const row={reference:'food-'+id,amount_minor:30000},tx={reference:row.reference,amount:30000,currency:'NGN',status:'success',domain:'live'};assert.ok(matchesFood(row,tx));assert.ok(!matchesFood(row,{...tx,amount:1}));assert.ok(!matchesFood(row,{...tx,domain:'test'}));assert.ok(!matchesFood(row,{...tx,status:'reversed'}))});
 test('receipt verification and redemption require an authorized staff session',async()=>{for(const method of ['GET','POST']){const out=res();await handleReceiptVerification({method,query:{reference:'food-'+id},body:{reference:'food-'+id},headers:{}},out,env,async()=>{throw Error('no network allowed')});assert.equal(out.get().status,403)}});
-test('QR dependency produces a genuine local PNG without external services',async()=>{const {default:qr}=await import('qrcode');assert.match(await qr.toDataURL('food-'+id),/^data:image\/png;base64,/)});
+test('QR dependency produces a genuine local PNG without external services',async()=>{
+ const reference='food-'+id;
+ const expected=await renderReceiptQr(reference);
+ assert.match(expected,/^data:image\/png;base64,/);
+ const fields=await receiptQrFields(reference);
+ assert.deepEqual(fields,{qr:expected,qrStatus:'ready'});
+ const png=Buffer.from(fields.qr.split(',')[1],'base64');
+ assert.deepEqual([...png.subarray(0,8)],[137,80,78,71,13,10,26,10]);
+ assert.equal(png.readUInt32BE(16),240);assert.equal(png.readUInt32BE(20),240);
+ // A real, verified receipt must return the actual local QR image using the bundled production encoder.
+ const out=res();const paidAt='2026-11-27T10:00:00Z';
+ const row={reference,property_id:property,amount_minor:30000,item_name:'Sweets',quantity:1,paid_at:paidAt};
+ await handleFoodReceipt({method:'GET',query:{reference}},out,env,async(url)=>{
+  if(url.includes('api.paystack.co'))return Response.json({status:true,data:{id:123,reference,domain:'live',currency:'NGN',status:'success',amount:30000,paid_at:paidAt}});
+  if(url.endsWith('/rpc/hotel_settle_food_payment'))return Response.json({state:'settled',order:row});
+  return Response.json([{...row,paid_at:null}]);
+ });
+ assert.equal(out.get().status,200);assert.equal(out.get().body.paymentStatus,'verified');
+ assert.equal(out.get().body.receipt.qr,expected);assert.equal(out.get().body.receipt.qrStatus,'ready');
+});
 
 
 test('provider rejection reports safe failure stage without logging provider or customer data',async()=>{
@@ -71,6 +91,7 @@ test('verified food receipt calls atomic settlement and confirms exact paid row'
   return Response.json([row]);
  });
  assert.equal(saved,true);assert.equal(updated,true);assert.equal(out.get().status,200);assert.equal(out.get().body.paymentStatus,'verified');
+ const receipt=out.get().body.receipt;assert.equal(receipt.reference,ref);assert.equal(receipt.itemLabel,'Sweets');assert.equal(receipt.quantity,1);assert.equal(receipt.amountMinor,30000);assert.equal(receipt.currency,'NGN');assert.equal(receipt.paidAt,'2026-11-27T10:00:00Z');
 });
 
 test('B08 live food checkout and verification are disabled in preview',async()=>{

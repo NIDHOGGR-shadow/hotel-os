@@ -2,6 +2,7 @@ import {testProductForTransaction} from './test-purchase.js';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {paymentMode,isNonProduction} from './payment-integrity.js';
 import {observePayment,roomPaymentEvidence,readLedgerMatch} from './payment-observation.js';
+import {receiptQrFields} from './receipt-qr.js';
 const REF=/^[A-Za-z0-9.=-]{1,120}$/;
 const ROOM=/^hotel-[a-f0-9-]{36}$/;
 const DEMO=/^hoteldemo-[a-f0-9-]{36}$/;
@@ -16,7 +17,7 @@ function reply(res,code,body){
 /** Read-only callback: provider status never creates a booking or a charge.
  * Receipts require an exact durable ledger match and local property evidence.
  */
-export async function handlePaystackStatus(req,res,env=process.env,request=fetch){
+export async function handlePaystackStatus(req,res,env=process.env,request=fetch,renderQr){
  if(req.method!=='GET'){
   res.setHeader('Allow','GET');
   return reply(res,405,{error:'Method not allowed'});
@@ -52,8 +53,7 @@ export async function handlePaystackStatus(req,res,env=process.env,request=fetch
    }
   }
   if(req.query?.qr==='1'&&result.receipt&&result.bookingConfirmed&&mode==='live'){
-   const {default:QRCode}=await import('qrcode');
-   result.receipt.qr=await QRCode.toDataURL(ref,{width:240,margin:2,errorCorrectionLevel:'M'});
+   Object.assign(result.receipt,await receiptQrFields(ref,renderQr));
   }
   return reply(res,200,result);
  }catch{return reply(res,503,{error:'Unable to verify payment right now'});}

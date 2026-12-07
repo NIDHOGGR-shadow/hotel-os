@@ -15,8 +15,13 @@ class Element {
  get textContent(){return this._text+this.children.map(x=>x.textContent).join('');}
  addEventListener(k,fn){this.listeners[k]=fn;}
  setAttribute(k,v){this.attributes[k]=v;}
+ reset(){}
+ reportValidity(){return true;}
+ focus(){}
+ select(){}
  replaceChildren(...xs){for(const x of this.children)x.isConnected=false;this._text='';this.children=xs;}
  append(...xs){this.children.push(...xs);}
+ prepend(...xs){this.children=this.children.filter(x=>!xs.includes(x));this.children.unshift(...xs);}
  querySelector(){return new Element();}
 }
 function dom(){
@@ -207,4 +212,111 @@ test('F4-13: audit error and local review cannot imply current settlement or a z
 });
 test('F4-14: an audit completing after finance refresh cannot overwrite the replacement report',async()=>{
  const f=await finance(historical([record('hotel-old','verified','reconciled')]));const oldRow=f.rows()[0];let release;f.setAudit(()=>new Promise(r=>{release=r;}));const old=auditClick(oldRow);await tick();f.setReport(()=>response(historical([record('hotel-new','pending','awaiting_payment')])));await f.refresh();release(response({reference:'hotel-old',currency:'NGN',state:'verified_current',adjustmentsComplete:true,remainingAfterRefundsMinor:100}));await old;assert.equal(f.rows()[0].children[0].textContent,'hotel-new');assert.equal(auditNote(f.rows()[0]),'');assert.doesNotMatch(auditNote(oldRow),/Currently verified/);
+});
+
+// These run the actual browser source against controlled asynchronous responses.
+async function privateStayHarness(handler){
+ const d=dom(),calls=[],removed=[],storage=new Map([['hotel-os.room-checkout-attempt.v1','synthetic-attempt']]);let id=0;
+ for(const name of ['stay-consent','stay-contact-change'])d.get(name).querySelector=()=>d.get(name+'-submit');
+ const sessionStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>{removed.push(k);storage.delete(k)}};
+ const fetch=async(url,options)=>{assert.equal(url,'/api/guest-stay');const body=JSON.parse(options.body);calls.push(body);return handler(body);};
+ vm.runInNewContext(source('guest-stay.js'),{document:d.document,sessionStorage,fetch,AbortSignal,Intl,Date,BigInt,crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++id).padStart(12,'0')}`}},{filename:'guest-stay.js'});
+ await tick();return {...d,calls,storage,removed,click:id=>d.get(id).listeners.click(),submit:id=>d.get(id).listeners.submit({preventDefault(){}})};
+}
+const profileFixture={access:'accountless',name:'Synthetic guest',email:'fixture@example.invalid',phone:'0000000000',marketing:false};
+const delayResponse=()=>{let resolve;return {promise:new Promise(r=>{resolve=r}),resolve};};
+test('Ending local My Stay access scrubs private fields, even when a profile response arrives late',async()=>{
+ const deferred=delayResponse();let profiles=0;
+ const h=await privateStayHarness(body=>body.view==='profile'?(++profiles===1?response(profileFixture):deferred.promise):response(stay));
+ await h.click('stay-profile-button');assert.equal(h.get('stay-profile-email').textContent,profileFixture.email);
+ const pending=h.click('stay-profile-button');h.click('stay-end-access');
+ deferred.resolve(response(profileFixture));await pending;
+ for(const field of ['stay-profile-name','stay-profile-email','stay-profile-phone','stay-check-in','stay-check-out','stay-transfer-value']){
+  assert.equal(h.get(field).textContent,'',field+' must be cleared');
+ }
+ assert.equal(h.get('stay-profile').hidden,true);assert.equal(h.get('stay-profile-details').hidden,true);assert.equal(h.get('stay-transfer-output').hidden,true);assert.equal(h.get('stay-transfer-open').hidden,false);
+ assert.match(h.get('stay-status').textContent,/Access ended/);assert.ok(!h.storage.has('hotel-os.room-checkout-attempt.v1'));
+});
+test('Ending local My Stay access invalidates a pending refresh and cannot redisplay reservation details',async()=>{
+ let loads=0;const delayed=delayResponse();
+ const h=await privateStayHarness(()=>++loads===1?response(stay):delayed.promise);
+ const pending=h.click('stay-refresh');h.click('stay-end-access');delayed.resolve(response(stay));await pending;
+ assert.equal(h.get('stay-dates').hidden,true);assert.equal(h.get('stay-check-in').textContent,'');assert.equal(h.get('stay-transfer-create').hidden,true);assert.match(h.get('stay-status').textContent,/Access ended/);
+});
+test('Privacy contact and data-access retries retain their logical request IDs after an uncertain response',async()=>{
+ const attempts=new Map();
+ const h=await privateStayHarness(body=>{
+  if(body.view==='profile')return response(profileFixture);
+  if(body.privacyRequest){const {kind,requestId}=body.privacyRequest;const n=(attempts.get(kind)||0)+1;attempts.set(kind,n);return n===1?response({error:'Uncertain response'},503):response({recorded:true,requestId});}
+  return response(stay);
+ });
+ await h.click('stay-profile-button');h.get('stay-profile-new-email').value='changed@example.invalid';
+ await h.submit('stay-contact-change');await h.submit('stay-contact-change');
+ await h.click('stay-data-access');await h.click('stay-data-access');
+ for(const kind of ['contact_change','data_access']){const records=h.calls.filter(b=>b.privacyRequest?.kind===kind);assert.equal(records.length,2);assert.equal(records[0].privacyRequest.requestId,records[1].privacyRequest.requestId);}
+ assert.match(h.get('stay-contact-status').textContent,/request recorded/);assert.match(h.get('stay-data-status').textContent,/request recorded/);
+});
+
+test('Transferred My Stay shows status only, hides folio and profile, and can end locally without revoking the shared code',async()=>{
+ const d=dom(),calls=[],code='stay2.'+'A'.repeat(43)+'.1796472900000';
+ const storage=new Map([['hotel-os.read-only-stay-transfer.v1',code]]);
+ const sessionStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)};
+ const fetch=async(_url,options)=>{const body=JSON.parse(options.body);calls.push(body);return response({...stay,handoffStatus:{category:'arrival_handoff',status:'open'}});};
+ vm.runInNewContext(source('guest-stay.js'),{document:d.document,sessionStorage,fetch,AbortSignal,Intl,Date,BigInt},{filename:'guest-stay.js'});
+ await tick();
+ assert.equal(d.get('stay-dates').hidden,false);
+ assert.equal(d.get('stay-folio').hidden,true);
+ assert.equal(d.get('stay-profile').hidden,true);
+ assert.equal(d.get('stay-change').hidden,true);
+ assert.equal(d.get('stay-handoff').hidden,false);
+ assert.equal(d.get('stay-handoff-button').hidden,true);
+ assert.equal(d.get('stay-end-access').hidden,false);
+ assert.match(d.get('stay-access-mode').textContent,/Read-only access/);
+ await d.get('stay-folio-button').listeners.click();
+ await d.get('stay-statement-button').listeners.click();
+ await d.get('stay-profile-button').listeners.click();
+ await d.get('stay-handoff-button').listeners.click();
+ assert.deepEqual(calls,[{transferCode:code}]);
+ d.get('stay-end-access').listeners.click();
+ assert.equal(d.get('stay-dates').hidden,true);
+ assert.equal(d.get('stay-access-mode').hidden,true);
+ assert.equal(d.get('stay-transfer-open').hidden,false);
+ assert.ok(!storage.has('hotel-os.read-only-stay-transfer.v1'));
+ assert.equal(calls.length,1,'Local exit must not revoke a shared access code on the server');
+});
+
+test('An idle original checkout tab cannot renew expired local access with its first interaction',async()=>{
+ const d=dom(),calls=[],events={},attemptKey='hotel-os.room-checkout-attempt.v1';
+ let now=Date.parse('2027-03-10T12:00:00Z');
+ class ControlledDate extends Date{static now(){return now;}}
+ const storage=new Map([[attemptKey,'synthetic-attempt']]);
+ const sessionStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+ d.document.addEventListener=(event,listener)=>{events[event]=listener;};
+ d.get('stay-end-access').click=()=>d.get('stay-end-access').listeners.click();
+ vm.runInNewContext(source('guest-stay.js'),{document:d.document,sessionStorage,fetch:async(_url,options)=>{calls.push(JSON.parse(options.body));return response(stay);},AbortSignal,Intl,Date:ControlledDate,BigInt},{filename:'guest-stay.js'});
+ await tick();assert.equal(d.get('stay-dates').hidden,false);
+ now+=30*60*1000;
+ events.pointerdown();
+ assert.equal(d.get('stay-dates').hidden,true);
+ assert.equal(d.get('stay-end-access').hidden,true);
+ assert.ok(!storage.has(attemptKey));
+ assert.match(d.get('stay-status').textContent,/Access ended/);
+ assert.equal(calls.length,1);
+});
+
+test('A prior open arrival request does not mislabel or block an eligible departure request',async()=>{
+ const h=await privateStayHarness(()=>response({...stay,status:'checked_in',handoffStatus:{category:'arrival_handoff',status:'open'}}));
+ assert.equal(h.get('stay-handoff').hidden,false);
+ assert.equal(h.get('stay-handoff-button').hidden,false);
+ assert.equal(h.get('stay-handoff-button').textContent,'Request check-out');
+ assert.match(h.get('stay-handoff-status').textContent,/earlier arrival request is still open/);
+});
+
+test('A malformed date response never reveals stay action controls',async()=>{
+ const h=await privateStayHarness(()=>response({...stay,checkIn:'2027-02-31'}));
+ assert.equal(h.get('stay-dates').hidden,true);
+ assert.equal(h.get('stay-folio').hidden,true);
+ assert.equal(h.get('stay-profile').hidden,true);
+ assert.equal(h.get('stay-change').hidden,true);
+ assert.match(h.get('stay-status').textContent,/Could not check your stay/);
 });

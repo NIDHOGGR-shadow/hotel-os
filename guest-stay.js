@@ -26,13 +26,13 @@
  let folioRequest=0;
  let statementRequest=0;
  const submit=form.querySelector('button[type="submit"]');
- let activeQuote=null,quoteSequence=0;
+ let activeQuote=null,quoteSequence=0,changeInFlight=false;
  const clearQuote=()=>{
   activeQuote=null;quoteConsent.hidden=true;quoteConsentCheck.checked=false;quoteSummary.textContent='';quoteStatus.textContent='';
   quoteSequence++;syncSubmit();
  };
  const sameQuoteDates=()=>activeQuote&&activeQuote.checkIn===replacementCheckIn.value&&activeQuote.checkOut===replacementCheckOut.value;
- function syncSubmit(){submit.disabled=form.elements.kind.value==='reschedule'&&!(sameQuoteDates()&&quoteConsentCheck.checked);}
+ function syncSubmit(){submit.disabled=changeInFlight||(form.elements.kind.value==='reschedule'&&!(sameQuoteDates()&&quoteConsentCheck.checked));}
  const changeLabels={pending:'Awaiting hotel approval',executing:'Approved and being processed',executed:'Completed by the hotel',
   declined:'Declined by the hotel',expired:'Response window elapsed',review_required:'Hotel review required'};
  const showDates=()=>{
@@ -50,7 +50,7 @@
   return new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(whole)+'.'+String(cents).padStart(2,'0');
  };
  quoteButton.addEventListener('click',async()=>{
-  if(!attempt||quoteButton.disabled)return;
+  if(!attempt||quoteButton.disabled||changeInFlight)return;
   if(!replacementCheckIn.value||!replacementCheckOut.value){
    quoteStatus.textContent='Choose both check-in and check-out dates before requesting the room-price estimate.';
    (!replacementCheckIn.value?replacementCheckIn:replacementCheckOut).focus?.();return;
@@ -58,10 +58,11 @@
   if(replacementCheckOut.value<=replacementCheckIn.value){
    quoteStatus.textContent='Check-out must be later than check-in.';replacementCheckOut.focus?.();return;
   }
-  clearQuote();const sequence=quoteSequence;quoteButton.disabled=true;quoteStatus.textContent='Checking the current room-price estimate…';
+  clearQuote();const sequence=quoteSequence,epoch=accessEpoch;quoteButton.disabled=true;quoteStatus.textContent='Checking the current room-price estimate…';
   try{
    const response=await send({view:'quote',quote:{checkIn:replacementCheckIn.value,checkOut:replacementCheckOut.value}});
    const data=await response.json();
+   if(epoch!==accessEpoch||sequence!==quoteSequence)return;
    if(!response.ok||data.currency!=='NGN'||data.checkIn!==replacementCheckIn.value||data.checkOut!==replacementCheckOut.value||
       !Number.isSafeInteger(data.originalTotalMinor)||!Number.isSafeInteger(data.replacementTotalMinor)||
       !Number.isSafeInteger(data.differenceMinor)||!Number.isSafeInteger(data.nightlyRateMinor)||!Number.isInteger(data.nights)||
@@ -73,8 +74,8 @@
    const delta=data.differenceMinor,comparison=delta>0?'increase of '+formatMoney(delta):delta<0?'decrease of '+formatMoney(-delta):'no price change';
    quoteSummary.textContent='Current booked total: '+formatMoney(data.originalTotalMinor)+'. Estimated replacement room total: '+formatMoney(data.replacementTotalMinor)+' ('+comparison+'). The hotel must confirm availability and approve the request.';
    quoteStatus.textContent='Estimate checked. Accept the amount to send the request.';
-  }catch(error){if(sequence===quoteSequence)quoteStatus.textContent=error.message||'Could not estimate the replacement room price. Please try again.';}
-  finally{quoteButton.disabled=false;syncSubmit();}
+  }catch(error){if(epoch===accessEpoch&&sequence===quoteSequence)quoteStatus.textContent=error.message||'Could not estimate the replacement room price. Please try again.';}
+  finally{if(epoch===accessEpoch){quoteButton.disabled=false;syncSubmit();}}
  });
  let submittedFingerprint=null,requestId=null;
  const labels={confirmed:'Confirmed',checked_in:'Checked in',checked_out:'Checked out',cancelled:'Cancelled',no_show:'Marked as no-show'};
@@ -84,8 +85,10 @@
  const transferValue=document.getElementById('stay-transfer-value');
  const transferClose=document.getElementById('stay-transfer-close');
  const transferKey='hotel-os.read-only-stay-transfer.v1';
+ const accessMode=document.getElementById('stay-access-mode');
  const activityKey='hotel-os.guest-access-last-active.v1',accessTtl=30*60*1000;
- let attempt=null,transferCode=null,createdTransferCode=null;
+ let attempt=null,transferCode=null,createdTransferCode=null,accessEpoch=0,loadEpoch=0;
+ let contactAttempt=null,lastActivity=Date.now();const dataRequestKeys=new Map();
  try{
   attempt=sessionStorage.getItem('hotel-os.room-checkout-attempt.v1');
   const last=Number(sessionStorage.getItem(activityKey));
@@ -94,13 +97,15 @@
   if(!attempt)transferCode=sessionStorage.getItem(transferKey);
  }catch{}
  transferForm.hidden=!!attempt;
+ if(endAccess)endAccess.hidden=!attempt&&!transferCode;
  transferClose.addEventListener('click',()=>{
   const code=attempt?createdTransferCode:transferCode;
   if(!code||transferClose.disabled)return;
-  transferClose.disabled=true;
+  const epoch=accessEpoch;transferClose.disabled=true;
   status.textContent='Revoking this access code…';
   void send({revokeTransfer:true},code).then(async response=>{
    const data=await response.json();
+   if(epoch!==accessEpoch)return;
    if(!response.ok||data.revoked!==true)throw Error('Access could not be revoked. Try again.');
    if(attempt){
     createdTransferCode=null;transferClose.hidden=true;transferOutput.hidden=true;transferValue.value='';
@@ -112,115 +117,178 @@
     location.reload();
    }
   }).catch(error=>{
+   if(epoch!==accessEpoch)return;
    status.textContent=error.message||'Access could not be revoked. Try again.';
    transferClose.disabled=false;
   });
  });
  transferForm.addEventListener('submit',async event=>{
   event.preventDefault();
-  if(retry.disabled)return;
-  transferCode=transferInput.value.trim();
+  if(retry.disabled||attempt)return;
+  accessEpoch++;transferCode=transferInput.value.trim();
   transferInput.value='';
+  if(endAccess)endAccess.hidden=false;
   await load();
  });
  transferButton.addEventListener('click',async()=>{
-  transferButton.disabled=true;
+  if(!attempt||transferButton.disabled)return;
+  const epoch=accessEpoch;transferButton.disabled=true;
   transferOutput.hidden=true;
   transferValue.value='';
   transferStatus.textContent='Creating access code…';
   try{
    const response=await send({view:'transfer'}),data=await response.json();
+   if(epoch!==accessEpoch)return;
    if(!response.ok||typeof data.code!=='string'||!Number.isSafeInteger(data.expiresAt))throw Error('Unavailable');
    transferValue.value=data.code;
    createdTransferCode=data.code;
    transferOutput.hidden=false;
    transferClose.textContent='Revoke access code';
-   transferClose.hidden=false;
+   transferClose.hidden=false;transferClose.disabled=false;
    transferStatus.textContent='Open My Stay on the other device and paste this code. It expires in 15 minutes. Creating another code replaces this one.';
    transferValue.focus();
    transferValue.select();
   }catch{
+   if(epoch!==accessEpoch)return;
    if(createdTransferCode){transferValue.value=createdTransferCode;transferOutput.hidden=false;}
    transferStatus.textContent='Could not create an access code. Please try again.';
   }
-  finally{transferButton.disabled=false;}
+  finally{if(epoch===accessEpoch)transferButton.disabled=false;}
  });
  const displayDate=value=>new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
  const send=(fields,explicitTransferCode=null)=>fetch('/api/guest-stay',{
   method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},
   body:JSON.stringify({...(explicitTransferCode?{transferCode:explicitTransferCode}:attempt?{checkoutAttemptId:attempt}:{transferCode}),...fields}),signal:AbortSignal.timeout(20000)
  });
- const touch=()=>{if(attempt)try{sessionStorage.setItem(activityKey,String(Date.now()));}catch{}};
+ const expired=()=>!!attempt&&Date.now()-lastActivity>=accessTtl;
+ const touch=()=>{
+  if(!attempt)return;
+  // An interaction after an idle/background period must not renew expired local access.
+  if(expired()){endAccess?.click();return;}
+  lastActivity=Date.now();try{sessionStorage.setItem(activityKey,String(lastActivity));}catch{}
+ };
  for(const eventName of ['pointerdown','keydown'])document.addEventListener?.(eventName,touch,{passive:true});
+ document.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='visible'&&expired())endAccess?.click();});
+ const reviewPanel=document.getElementById('stay-review');
+ const reviewForm=document.getElementById('stay-review-form'),reviewLoad=document.getElementById('stay-review-load'),reviewWithdraw=document.getElementById('stay-review-withdraw'),reviewStatus=document.getElementById('stay-review-status');
+ let reviewGeneration=0,reviewBusy=false,reviewReady=false;
+ function clearReview(){
+  ++reviewGeneration;reviewReady=false;reviewBusy=false;if(!reviewPanel)return;
+  reviewPanel.hidden=true;reviewForm.hidden=true;reviewForm.reset();reviewLoad.disabled=false;reviewWithdraw.disabled=false;reviewWithdraw.hidden=true;reviewStatus.textContent='';
+  document.getElementById('stay-review-record').hidden=true;document.getElementById('stay-review-rating').textContent='';document.getElementById('stay-review-comment').textContent='';
+  reviewForm.querySelector('button').disabled=false;
+ }
+ async function reviewOperation(fields){
+  if(!attempt||expired()||!reviewPanel||reviewPanel.hidden||reviewBusy)return;
+  const epoch=accessEpoch,id=++reviewGeneration;reviewBusy=true;reviewReady=false;
+  const submit=reviewForm.querySelector('button');reviewLoad.disabled=true;reviewWithdraw.disabled=true;submit.disabled=true;
+  reviewStatus.textContent='Checking review…';
+  try{
+   const response=await send(fields),data=await response.json();if(epoch!==accessEpoch||id!==reviewGeneration)return;
+   if(!response.ok||!data||!['not_submitted','pending','published','rejected','hidden','withdrawn'].includes(data.status))throw Error('Review status could not be confirmed. Check status before retrying.');
+   if(!['not_submitted','withdrawn'].includes(data.status)&&(!Number.isInteger(data.rating)||data.rating<1||data.rating>5||typeof data.comment!=='string'||data.comment.length>1500))throw Error('Review response is invalid. Check status again.');
+   const labels={not_submitted:'No review submitted yet.',pending:'Submitted for moderation. Not public yet.',published:'Published on the hotel website.',rejected:'Not approved for publication.',hidden:'Removed from the public website by the hotel.',withdrawn:'Consent withdrawn. Your rating and text are no longer published.'};
+   reviewStatus.textContent=labels[data.status];reviewReady=true;reviewForm.hidden=data.status!=='not_submitted';reviewWithdraw.hidden=['not_submitted','withdrawn'].includes(data.status);
+   const record=document.getElementById('stay-review-record');record.hidden=reviewWithdraw.hidden;
+   document.getElementById('stay-review-rating').textContent=record.hidden?'':data.rating+' / 5';document.getElementById('stay-review-comment').textContent=record.hidden?'':data.comment;
+   if(reviewForm.hidden)reviewForm.reset();
+  }catch(error){if(epoch===accessEpoch&&id===reviewGeneration){reviewStatus.textContent=error.message||'Check review status again.';reviewForm.hidden=true;reviewWithdraw.hidden=true;}}
+  finally{if(epoch===accessEpoch&&id===reviewGeneration){reviewBusy=false;reviewLoad.disabled=false;reviewWithdraw.disabled=!reviewReady;submit.disabled=!reviewReady;}}
+ }
+ reviewLoad?.addEventListener('click',()=>reviewOperation({view:'review'}));
+ reviewForm?.addEventListener('submit',event=>{event.preventDefault();if(!reviewReady||reviewForm.hidden||!reviewForm.reportValidity())return;const f=new FormData(reviewForm),comment=String(f.get('comment')||'').trim();if(comment.length<10||/[\u0000-\u001f\u007f]/u.test(comment)){reviewStatus.textContent='Enter at least 10 characters of single-line review text.';return;}void reviewOperation({review:{action:'submit',rating:Number(f.get('rating')),comment,consentVersion:f.get('consent')?1:0}});});
+ reviewWithdraw?.addEventListener('click',()=>{if(reviewReady&&!reviewWithdraw.hidden&&window.confirm('Withdraw consent and remove your review? You cannot submit a replacement for this stay.'))void reviewOperation({review:{action:'withdraw'}});});
  const clearProfile=()=>{
   if(!profile)return;
   profileDetails.hidden=true;consentForm.hidden=true;contactForm.hidden=true;dataActions.hidden=true;
+  for(const id of ['stay-profile-name','stay-profile-email','stay-profile-phone'])document.getElementById(id).textContent='';
+  marketingConsent.checked=false;
   profileStatus.textContent='';consentStatus.textContent='';contactStatus.textContent='';dataStatus.textContent='';
  };
  profileButton?.addEventListener('click',async()=>{
   if(!attempt||profileButton.disabled)return;
-  clearProfile();profileButton.disabled=true;profileStatus.textContent='Checking your verified profile…';
+  const epoch=accessEpoch,view=loadEpoch;clearProfile();profileButton.disabled=true;profileStatus.textContent='Checking your verified profile…';
   try{
    const response=await send({view:'profile'}),data=await response.json();
+   if(epoch!==accessEpoch||view!==loadEpoch)return;
    if(!response.ok||data.access!=='accountless'||typeof data.name!=='string'||typeof data.marketing!=='boolean')throw Error(data.error||'Profile unavailable.');
    document.getElementById('stay-profile-name').textContent=data.name;
    document.getElementById('stay-profile-email').textContent=data.email||'Not provided';
    document.getElementById('stay-profile-phone').textContent=data.phone||'Not provided';
    marketingConsent.checked=data.marketing;profileDetails.hidden=false;consentForm.hidden=false;contactForm.hidden=false;dataActions.hidden=false;
    profileStatus.textContent='Profile loaded for this verified checkout tab.';
-  }catch(error){profileStatus.textContent=error.message||'Profile unavailable. Please try again.';}
-  finally{profileButton.disabled=false;}
+  }catch(error){if(epoch===accessEpoch&&view===loadEpoch)profileStatus.textContent=error.message||'Profile unavailable. Please try again.';}
+  finally{if(epoch===accessEpoch)profileButton.disabled=false;}
  });
  consentForm?.addEventListener('submit',async event=>{
-  event.preventDefault();const button=consentForm.querySelector('button');button.disabled=true;consentStatus.textContent='Saving preference…';
-  try{const response=await send({consent:{marketing:marketingConsent.checked}}),data=await response.json();
-   if(!response.ok||data.saved!==true)throw Error(data.error||'Could not save the preference.');
-   consentStatus.textContent=data.marketing?'Optional hotel news and offers allowed.':'Optional hotel news and offers declined.';
-  }catch(error){consentStatus.textContent=error.message||'Could not save the preference.';}finally{button.disabled=false;}
+  event.preventDefault();const button=consentForm.querySelector('button');if(!attempt||button.disabled||consentForm.hidden)return;
+  const epoch=accessEpoch,desired=marketingConsent.checked;button.disabled=true;marketingConsent.disabled=true;consentStatus.textContent='Saving preference…';
+  try{const response=await send({consent:{marketing:desired}}),data=await response.json();
+   if(epoch!==accessEpoch)return;
+   if(!response.ok||data.saved!==true||typeof data.marketing!=='boolean')throw Error(data.error||'Could not save the preference.');
+   marketingConsent.checked=data.marketing;consentStatus.textContent=data.marketing?'Optional hotel news and offers allowed.':'Optional hotel news and offers declined.';
+  }catch(error){if(epoch===accessEpoch)consentStatus.textContent=error.message||'Could not save the preference.';}finally{if(epoch===accessEpoch){button.disabled=false;marketingConsent.disabled=false;}}
  });
  contactForm?.addEventListener('submit',async event=>{
   event.preventDefault();const email=document.getElementById('stay-profile-new-email').value.trim();
   const phone=document.getElementById('stay-profile-new-phone').value.trim(),button=contactForm.querySelector('button');
+  if(!attempt||button.disabled||contactForm.hidden||!contactForm.reportValidity())return;
   if(!email&&!phone){contactStatus.textContent='Enter a new email or phone number.';return;}
-  button.disabled=true;contactStatus.textContent='Sending request for hotel review…';
-  try{const response=await send({privacyRequest:{requestId:crypto.randomUUID(),kind:'contact_change',email,phone}}),data=await response.json();
-   if(!response.ok||data.recorded!==true)throw Error(data.error||'Could not record the request.');
-   contactForm.reset();contactStatus.textContent='Contact-change request recorded. Your current details remain active until hotel review.';
-  }catch(error){contactStatus.textContent=error.message||'Could not record the request.';}finally{button.disabled=false;}
+  const epoch=accessEpoch,fingerprint=JSON.stringify([email,phone]);
+  if(contactAttempt?.fingerprint!==fingerprint)contactAttempt={fingerprint,requestId:crypto.randomUUID()};
+  const requestId=contactAttempt.requestId;button.disabled=true;contactStatus.textContent='Sending request for hotel review…';
+  try{const response=await send({privacyRequest:{requestId,kind:'contact_change',email,phone}}),data=await response.json();
+   if(epoch!==accessEpoch)return;
+   if(!response.ok||data.recorded!==true||data.requestId!==requestId)throw Error(data.error||'Could not record the request.');
+   contactAttempt=null;contactForm.reset();contactStatus.textContent='Contact-change request recorded. Your current details remain active until hotel review.';
+  }catch(error){if(epoch===accessEpoch)contactStatus.textContent=error.message||'Could not record the request. Retry the same details to recover your request.';}finally{if(epoch===accessEpoch)button.disabled=false;}
  });
  const requestData=async kind=>{
   const button=kind==='data_access'?document.getElementById('stay-data-access'):document.getElementById('stay-data-erasure');
-  if(button.disabled)return;button.disabled=true;dataStatus.textContent='Recording your request…';
-  try{const response=await send({privacyRequest:{requestId:crypto.randomUUID(),kind,email:null,phone:null}}),data=await response.json();
-   if(!response.ok||data.recorded!==true)throw Error(data.error||'Could not record the request.');
+  if(!attempt||button.disabled||dataActions.hidden)return;
+  const epoch=accessEpoch;
+  if(!dataRequestKeys.has(kind))dataRequestKeys.set(kind,crypto.randomUUID());
+  const requestId=dataRequestKeys.get(kind);button.disabled=true;dataStatus.textContent='Recording your request…';
+  try{const response=await send({privacyRequest:{requestId,kind,email:null,phone:null}}),data=await response.json();
+   if(epoch!==accessEpoch)return;
+   if(!response.ok||data.recorded!==true||data.requestId!==requestId)throw Error(data.error||'Could not record the request.');
    dataStatus.textContent=kind==='data_access'?'Data-access request recorded for hotel review.':'Deletion request recorded. Required booking and financial retention still applies.';
-  }catch(error){dataStatus.textContent=error.message||'Could not record the request.';}finally{button.disabled=false;}
+  }catch(error){if(epoch===accessEpoch)dataStatus.textContent=error.message||'Could not record the request. Please retry.';}finally{if(epoch===accessEpoch)button.disabled=false;}
  };
  document.getElementById('stay-data-access')?.addEventListener('click',()=>requestData('data_access'));
  document.getElementById('stay-data-erasure')?.addEventListener('click',()=>requestData('data_erasure'));
  endAccess?.addEventListener('click',()=>{
-  try{sessionStorage.removeItem('hotel-os.room-checkout-attempt.v1');sessionStorage.removeItem(activityKey);}catch{}
-  attempt=null;clearProfile();profile.hidden=true;dates.hidden=true;folio.hidden=true;handoff.hidden=true;form.hidden=true;transferCreate.hidden=true;
-  retry.hidden=true;transferForm.hidden=false;status.textContent='Access ended on this tab. Use a new authorized access method or contact the hotel.';
+  accessEpoch++;loadEpoch++;folioRequest++;statementRequest++;
+  try{sessionStorage.removeItem('hotel-os.room-checkout-attempt.v1');sessionStorage.removeItem(activityKey);sessionStorage.removeItem(transferKey);}catch{}
+  attempt=null;transferCode=null;createdTransferCode=null;contactAttempt=null;dataRequestKeys.clear();
+  transferInput.value='';if(accessMode){accessMode.hidden=true;accessMode.textContent='';}
+  changeInFlight=false;clearQuote();submittedFingerprint=null;requestId=null;handoffKey=null;handoffCategory=null;
+  clearProfile();clearReview();contactForm?.reset();form.reset();profile.hidden=true;dates.hidden=true;folio.hidden=true;handoff.hidden=true;form.hidden=true;transferCreate.hidden=true;
+  for(const id of ['stay-check-in','stay-check-out'])document.getElementById(id).textContent='';
+  changeStatus.hidden=true;changeStatus.textContent='';message.textContent='';
+  folioEntries.replaceChildren();folioStatus.textContent='';if(statementStatus)statementStatus.textContent='';
+  handoffStatus.textContent='';transferOutput.hidden=true;transferValue.value='';transferStatus.textContent='';transferClose.hidden=true;
+  for(const control of [retry,profileButton,folioButton,statementButton,transferClose,transferButton,quoteButton,handoffButton,marketingConsent,consentForm?.querySelector('button'),contactForm?.querySelector('button'),document.getElementById('stay-data-access'),document.getElementById('stay-data-erasure')])if(control)control.disabled=false;
+  retry.hidden=true;endAccess.hidden=true;transferForm.hidden=false;status.textContent='Access ended on this tab. Use a new authorized access method or contact the hotel.';
  });
  globalThis.setInterval?.(()=>{
-  if(!attempt)return;
-  let last=0;try{last=Number(sessionStorage.getItem(activityKey));}catch{}
-  if((!last||Date.now()-last>accessTtl)&&endAccess)endAccess.click();
+  if(expired())endAccess?.click();
  },60000);
  handoffButton.addEventListener('click',async()=>{
-  if(!attempt||!handoffCategory||handoffButton.disabled)return;
+  if(!attempt||!handoffCategory||handoffButton.disabled||handoffButton.hidden||handoff.hidden)return;
   if(handoffKey?.category!==handoffCategory)handoffKey={category:handoffCategory,requestId:crypto.randomUUID()};
-  handoffButton.disabled=true;retry.disabled=true;
+  const epoch=accessEpoch;handoffButton.disabled=true;retry.disabled=true;
   handoffStatus.textContent='Sending request to front desk…';
   try{
    const response=await send({handoff:handoffKey}),data=await response.json();
+   if(epoch!==accessEpoch)return;
    if(!response.ok||data.recorded!==true)throw Error(data.error||'Could not confirm receipt. Please try again.');
    await load();
-  }catch(error){handoffStatus.textContent=error.message||'Could not confirm receipt. Please try again.';}
-  finally{handoffButton.disabled=false;retry.disabled=false;}
+  }catch(error){if(epoch===accessEpoch)handoffStatus.textContent=error.message||'Could not confirm receipt. Please try again.';}
+  finally{if(epoch===accessEpoch){handoffButton.disabled=false;retry.disabled=false;}}
  });
  folioButton.addEventListener('click',async()=>{
+  if(!attempt||folioButton.disabled||folio.hidden)return;
   const request=++folioRequest;
   folioButton.disabled=true;
   folioEntries.replaceChildren();
@@ -252,7 +320,7 @@
   }finally{if(request===folioRequest)folioButton.disabled=false;}
  });
  statementButton?.addEventListener('click',async()=>{
-  if(!attempt||statementButton.disabled)return;
+  if(!attempt||statementButton.disabled||folio.hidden)return;
   const generation=++statementRequest;
   statementButton.disabled=true;
   statementStatus.textContent='Preparing your folio statement…';
@@ -284,29 +352,34 @@
  });
  form.addEventListener('submit',async event=>{
   event.preventDefault();
-  if(!attempt||submit.disabled||!form.reportValidity())return;
+  if(!attempt||changeInFlight||submit.disabled||form.hidden||!form.reportValidity())return;
   const fields=new FormData(form);
   const change={kind:fields.get('kind'),reason:fields.get('reason').trim(),
    checkIn:fields.get('checkIn')||null,checkOut:fields.get('checkOut')||null,
    consentedTotalMinor:fields.get('kind')==='reschedule'&&sameQuoteDates()&&quoteConsentCheck.checked?activeQuote.replacementTotalMinor:null};
   const fingerprint=JSON.stringify(change);
   if(fingerprint!==submittedFingerprint){submittedFingerprint=fingerprint;requestId=crypto.randomUUID();}
-  submit.disabled=true;retry.disabled=true;
+  const epoch=accessEpoch;changeInFlight=true;syncSubmit();retry.disabled=true;
   message.textContent='Sending request for review…';
   try{
    const response=await send({change:{...change,requestId}});
    const data=await response.json();
+   if(epoch!==accessEpoch)return;
    if(!response.ok||data.recorded!==true)throw Error(data.error||'Could not confirm receipt. Please retry.');
    message.textContent='Request sent. Your original stay remains in place during review.';
    form.reset();showDates();
    await load();
-  }catch(error){message.textContent=error.message||'Could not confirm receipt. Please retry.';}
-  finally{syncSubmit();retry.disabled=false;}
+  }catch(error){if(epoch===accessEpoch)message.textContent=error.message||'Could not confirm receipt. Please retry.';}
+  finally{if(epoch===accessEpoch){changeInFlight=false;syncSubmit();retry.disabled=false;}}
  });
  async function load(){
+  if(!attempt&&!transferCode)return;
+  const epoch=accessEpoch,view=++loadEpoch;clearQuote();
+  if(accessMode){accessMode.hidden=true;accessMode.textContent='';}
+  handoffCategory=null;
   retry.hidden=false;
   retry.disabled=true;
-  dates.hidden=true;form.hidden=true;changeStatus.hidden=true;folio.hidden=true;handoff.hidden=true;transferCreate.hidden=true;if(profile)profile.hidden=true;clearProfile();
+  dates.hidden=true;form.hidden=true;changeStatus.hidden=true;folio.hidden=true;handoff.hidden=true;transferCreate.hidden=true;if(profile)profile.hidden=true;clearProfile();clearReview();
   transferOutput.hidden=!createdTransferCode;transferValue.value=createdTransferCode||'';
   transferStatus.textContent=createdTransferCode?'A read-only access code is active for up to 15 minutes.': '';
   folioRequest++;folioButton.disabled=false;folioEntries.replaceChildren();folioStatus.textContent='';
@@ -314,10 +387,12 @@
   status.textContent='Checking your reservation…';
   try{
    const response=await send();
+   if(epoch!==accessEpoch||view!==loadEpoch)return;
    if(response.status===404){
     if(!attempt){
      transferCode=null;transferClose.hidden=true;
      transferForm.hidden=false;
+     if(endAccess)endAccess.hidden=true;
      try{sessionStorage.removeItem(transferKey);}catch{}
     }
     status.textContent=attempt?'No verified stay is available yet. Check your payment status or contact the hotel.':
@@ -326,11 +401,15 @@
    }
    if(!response.ok)throw Error('Unavailable');
    const stay=await response.json();
-   if(!Object.hasOwn(labels,stay.status))throw Error('Invalid stay status');
+   if(epoch!==accessEpoch||view!==loadEpoch)return;
+   const validDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&new Date(value+'T00:00:00Z').toJSON()?.slice(0,10)===value;
+   if(!stay||!Object.hasOwn(labels,stay.status)||!validDate(stay.checkIn)||!validDate(stay.checkOut)||stay.checkOut<=stay.checkIn)throw Error('Invalid stay record');
    document.getElementById('stay-check-in').textContent=displayDate(stay.checkIn);
    document.getElementById('stay-check-out').textContent=displayDate(stay.checkOut);
    status.textContent=labels[stay.status];
-   dates.hidden=false;folio.hidden=false;if(profile)profile.hidden=!attempt;
+   dates.hidden=false;folio.hidden=!attempt;if(profile)profile.hidden=!attempt;if(reviewPanel)reviewPanel.hidden=!attempt||stay.status!=='checked_out';
+   if(accessMode){accessMode.hidden=!!attempt;accessMode.textContent=attempt?'':'Read-only access: stay dates and status only. Open the original booking tab for payment records, personal details or requests.';}
+   if(endAccess)endAccess.hidden=false;
    transferCreate.hidden=!attempt;
    transferClose.hidden=!!attempt&&!createdTransferCode;
    if(!attempt)transferClose.textContent='Revoke transferred access';
@@ -338,11 +417,13 @@
    if(!attempt)try{sessionStorage.setItem(transferKey,transferCode);}catch{}
    const handoffRecord=stay.handoffStatus;
    handoffCategory=stay.status==='confirmed'?'arrival_handoff':stay.status==='checked_in'?'departure_handoff':null;
-   const pending=handoffRecord?.status==='open';
-   handoff.hidden=!handoffCategory&&!handoffRecord;
+   const pending=handoffRecord?.status==='open'&&handoffRecord.category===handoffCategory;
+   handoff.hidden=attempt?(!handoffCategory&&!handoffRecord):!handoffRecord;
+   const handoffHelp=document.getElementById('stay-handoff-help');if(handoffHelp)handoffHelp.textContent=attempt?'Ask front desk to confirm your arrival or departure. Check-in requests are available during your reserved stay. Staff verify and update your stay.':'Read-only arrival or departure status.';
    handoffButton.hidden=!attempt||!handoffCategory||pending||(handoffRecord?.status==='cancelled'&&handoffRecord.category===handoffCategory);
    handoffButton.textContent=handoffCategory==='arrival_handoff'?'Request check-in':'Request check-out';
    if(pending)handoffStatus.textContent='Awaiting front desk confirmation.';
+   else if(handoffRecord?.status==='open')handoffStatus.textContent='An earlier '+(handoffRecord.category==='arrival_handoff'?'arrival':'departure')+' request is still open. Contact front desk to reconcile it.';
    else if(handoffRecord?.status==='resolved')handoffStatus.textContent='Front desk confirmed your '+(handoffRecord.category==='arrival_handoff'?'arrival.':'departure.');
    else if(handoffRecord?.status==='cancelled')handoffStatus.textContent='Front desk could not confirm this request. Contact the hotel for assistance.';
    else handoffStatus.textContent='';
@@ -360,8 +441,8 @@
    form.hidden=!attempt||stay.status!=='confirmed'||['pending','executing','review_required'].includes(change?.status);
    showDates();
   }catch{
-   status.textContent='Could not check your stay right now. Please try again.';
-  }finally{retry.disabled=false;}
+   if(epoch===accessEpoch&&view===loadEpoch)status.textContent='Could not check your stay right now. Please try again.';
+  }finally{if(epoch===accessEpoch&&view===loadEpoch)retry.disabled=false;}
  }
  retry.addEventListener('click',load);
  if(attempt||transferCode)void load();

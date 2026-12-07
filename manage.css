@@ -192,3 +192,193 @@
 .approval-details{font-size:13px;line-height:1.6;margin:6px 0;overflow-wrap:anywhere}
 .approval-history{margin-top:20px}
 @media(max-width:600px){.approval-fields{grid-template-columns:minmax(0,1fr)}.approval-actions .button{flex:1 1 100%}}
+
+/* Staff workspace appearance is independent of the guest site's settings. */
+.admin-header-actions{display:flex;align-items:center;gap:12px;min-width:0;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.staff-appearance-label{font-size:12px;color:#ece2d9}
+#staffAppearance{min-height:44px;padding:7px 10px;border:1px solid #8b8179;border-radius:7px;background:#201b1a;color:#f5f1ea;font-size:13px;max-width:100%}
+.admin-header-actions .admin-link{margin-left:0;min-height:44px;display:inline-flex;align-items:center}
+.admin-card input[type=checkbox]{width:18px;min-width:18px;min-height:18px;height:18px;accent-color:var(--wine)}
+.admin-sidebar .admin-tabs button{min-height:44px}
+.admin-body .admin-card,.admin-body .admin-record{overflow-wrap:anywhere}
+.admin-body .admin-card :is(input,select,textarea){max-width:100%;min-width:0}
+.admin-body :is(.daily-table-wrap,.table-wrap,.role-access-table){max-width:100%;overscroll-behavior-inline:contain}
+@media(max-width:600px){.admin-top{flex-wrap:wrap;gap:8px;padding-block:12px}.admin-marker{display:none}.admin-header-actions{gap:8px}.staff-appearance-label{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}.admin-header-actions .admin-link{font-size:11px}.admin-card .admin-controls>*{min-width:0}.catalog-photo-editor label{min-width:0}.admin-actions>.button{white-space:normal}.admin-body .login-layout{grid-template-columns:minmax(0,1fr);gap:20px}.admin-body .login-layout h1{font-size:clamp(34px,8vw,44px)}}
+html[data-staff-theme=dark]{color-scheme:dark;background:#171717}
+html[data-staff-theme=dark] .admin-body{--cream:#171717;--paper:#232322;--ink:#f5f1ea;--ink2:#e7e0d8;--muted:#c4bdb5;--line:#47433e;--wine:#e0b9c2;--wine2:#eed2d8;--gold:#d7b58d;--staff-success:#a9ddb5;--staff-error:#f1aeb9;background:var(--cream);color:var(--ink)}
+html[data-staff-theme=dark] #dashboardSection{--admin-ink:var(--ink);--admin-muted:var(--muted)}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-header,.admin-footer){background:#191918;border-color:var(--line)}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-card,.admin-record,.metric,.dashboard-shortcuts,.admin-sidebar,.menu-editor,.room-group,.chart-donut-center){background:var(--paper);border-color:var(--line);color:var(--ink);box-shadow:none}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-card label,.helper,.admin-record small,.metric span,.sidebar-caption,.sidebar-group,.sidebar-heading small,.reservation-meta,.reservation-contact,.room-group-name small,.stock-metric span,.chart-donut-center small,.trend-day small,.chart-empty,.disclaimer,.admin-tabs button){color:var(--muted)}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-record .name,.metric strong,.room-group-name strong,.stock-metric strong){color:var(--ink)}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-card input,.admin-card select,.admin-card textarea,.daily-date-controls>button:not(.button),.password-reveal,#financePanel .toolbar button){background:#1b1b1a;color:var(--ink);border-color:#6c655e}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-card input,.admin-card textarea)::placeholder{color:#b4ada6}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-text-button,.reservation-close summary,.room-group-hint,.dashboard-shortcuts>.eyebrow){color:var(--wine)}
+html[data-staff-theme=dark] .admin-body .button:not(.outline),html[data-staff-theme=dark] .admin-body .daily-date-controls>.button{background:#e0b9c2;border-color:#e0b9c2;color:#251d20}
+html[data-staff-theme=dark] .admin-body .button.outline{background:transparent;color:var(--ink);border-color:#82756f}
+html[data-staff-theme=dark] .admin-body .button.outline:hover{background:#38312f;color:var(--ink)}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-tabs button[aria-selected=true],#financePanel .tabs button[aria-selected=true]){background:#48343d;color:#ffe4ec;box-shadow:inset 3px 0 #d9a6b4}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-tabs button:hover,.room-group-heading:hover,.reservation-stat,.reservation-close,.stock-metric,.enquiry-badge,.daily-table thead th){background:#302d2a;color:var(--ink);border-color:var(--line)}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-page-heading,.sidebar-heading,.sidebar-caption,.admin-tabs,.menu-editor[open] summary,.reservation-controls,.catalog-photo-editor,.room-group-footer,.trend-card,.trend-column,.daily-table td,.daily-table th,#financePanel td,#financePanel th,.role-access-table td,.role-access-table th){border-color:var(--line)}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.form-message,.status-warn,#financePanel .state.review){color:var(--staff-error)}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.status-good,#financePanel .state.ok){color:var(--staff-success)}
+html[data-staff-theme=dark] .admin-body .notice-card{background:#402b30;color:#f6d7de;border-color:#e4a6b5}
+html[data-staff-theme=dark] .admin-body .reservation-badge{background:#303747;color:#d4e0ff}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.reservation-badge.status-cancelled,.reservation-badge.status-no_show){background:#452b32;color:#f6c3ce}
+html[data-staff-theme=dark] .admin-body .reservation-badge.status-checked_in{background:#273b2d;color:#c5ebcd}
+html[data-staff-theme=dark] .admin-body .reservation-badge.status-checked_out{background:#393248;color:#e4d7ff}
+html[data-staff-theme=dark] .admin-body .chart-track{background:#51473f}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.chart-fill,.trend-column span){background:#b79a80}
+
+html[data-staff-theme=dark] #inventoryTab .room-group-heading::before{color:var(--wine)}
+
+/* Front desk queue and resource schedule: one readable list at every viewport. */
+.staff-queue-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:end;gap:12px;margin:16px 0;padding:12px 0;border-block:1px solid var(--line,#e1d8cf)}
+.staff-queue-filters[hidden]{display:none!important}.staff-queue-filters label{min-width:0;margin:0}.staff-queue-filters :is(input,select){margin-top:6px}.service-calendar-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.staff-queue-filters .staff-check-filter{display:flex;gap:9px;align-items:center;grid-column:1/-1;min-height:44px}.staff-check-filter input[type=checkbox]{margin:0;flex:none}.service-calendar-record{display:block;min-width:0}.service-resource-heading{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.service-resource-heading h3{margin:0}.service-calendar-slot{border-top:1px solid var(--line,#e1d8cf);padding:12px 0;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.service-calendar-slot>div{min-width:0}.service-calendar-slot .helper{display:block;margin:4px 0 0}.service-calendar-slot .button{min-height:44px;white-space:normal}.reservation-controls .form-message{flex-basis:100%;margin:4px 0}.reservation-controls .form-message:empty{display:none}.admin-body :is(button,a,summary,input,textarea,select):focus-visible{outline:3px solid var(--wine,#742d3b);outline-offset:3px}.admin-body button:disabled{cursor:not-allowed}.admin-body [aria-busy=true]{cursor:progress}
+@media(max-width:650px){.staff-queue-filters,.service-calendar-filters{grid-template-columns:minmax(0,1fr)}.service-calendar-slot>.button{width:100%}.reservation-controls>.button{min-height:44px;flex:1 1 100%}}
+
+/* Room care: real operational queues, scoped action groups, accessible inspection. */
+.room-care-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}.room-care-counts .metric{min-width:0;padding:14px}.room-care-counts .metric strong{font-size:clamp(17px,2.3vw,26px);overflow-wrap:anywhere}.room-care-search{grid-template-columns:minmax(0,1fr)}
+.admin-body .room-care-record{display:block;min-width:0;padding:20px}.room-care-record[hidden],.room-care-empty[hidden]{display:none!important}.room-care-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.room-care-heading h3{margin:0;font-size:20px;line-height:1.3}.room-care-stage{font-weight:600;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line);padding:4px 0}.room-care-record .helper{margin:8px 0}.room-care-form,.room-care-inspection{border-top:1px solid var(--line);padding-top:14px;margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.room-care-form label,.room-care-inspection label{margin:0;min-width:0}.room-care-form button,.room-care-inspection button{justify-self:start}.room-care-checklist{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.room-care-checklist legend{font-weight:600;margin-bottom:10px}.room-care-record .room-care-message:empty{display:none}.room-care-record[aria-busy=true]{opacity:.85}.room-care-record .button{margin-top:10px}
+@media(max-width:650px){.room-care-counts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.room-care-counts .metric{padding:12px}.room-care-checklist{grid-template-columns:minmax(0,1fr)}.room-care-form button,.room-care-inspection button,.room-care-record>.button{width:100%}.admin-body .room-care-record{padding:16px}}
+
+.room-care-reference{font-size:12px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere;margin:6px 0 12px}.room-care-heading h3:focus{outline:2px solid var(--wine);outline-offset:4px}
+
+/* Receipt verification and fulfillment are separate staff actions. */
+.receipt-verify-form [hidden]{display:none!important}.receipt-verify-form input{width:100%;min-width:0;box-sizing:border-box}.receipt-verify-actions{display:flex;gap:10px;flex-wrap:wrap}.receipt-verify-form button{min-height:44px;white-space:normal}.receipt-verify-form video{display:block;width:100%;max-width:360px;max-height:300px;object-fit:contain;background:#111;border-radius:8px;margin-top:12px}.receipt-verification-state{margin:16px 0 8px;display:grid;gap:8px}.receipt-verification-state div{display:grid;grid-template-columns:minmax(76px,1fr) minmax(0,2fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line,#b8b8b8)}.receipt-verification-state dt{font-weight:600}.receipt-verification-state dd{margin:0;overflow-wrap:anywhere}.receipt-verify-form #receiptResult:empty{display:none}.receipt-verify-form #redeemReceipt{margin-top:8px}
+
+/* Paid dining queue: responsive record cards, not a separate payment console. */
+.food-queue-filters{margin:16px 0}.food-queue-list{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}.food-queue-card{min-width:0;border:1px solid var(--line,#ddd4c9);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere}.food-queue-header{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}.food-queue-header h3{margin:0;font-size:18px;line-height:1.4}.food-queue-card p{margin:0;line-height:1.5}.food-queue-stage{font-weight:700;font-size:12px;border:1px solid currentColor;border-radius:6px;padding:5px 8px}.food-queue-details{font-size:13px;display:grid;gap:4px}.food-queue-note{border-inline-start:2px solid currentColor;padding-inline-start:10px;font-size:13px}.food-queue-reference{font:11px/1.4 ui-monospace,monospace;overflow-wrap:anywhere;opacity:.85}.food-queue-actions,.food-queue-assignment{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.food-queue-actions .button,.food-queue-assignment .button,.food-queue-issue .button{min-height:44px;max-width:100%;white-space:normal}.food-queue-assignment label,.food-queue-issue label{display:grid;gap:6px;min-width:0;flex:1;font-size:13px}.food-queue-card select,.food-queue-card textarea{display:block;max-width:100%;width:100%;font:inherit;padding:10px;min-height:44px;border:1px solid var(--line,#aaa);border-radius:6px;background:var(--staff-paper,var(--paper,#fff));color:var(--staff-ink,var(--ink,#222))}.food-queue-issue{display:grid;gap:8px}.food-queue-pagination{margin-top:14px}.food-queue-card .button:disabled{opacity:.55;cursor:not-allowed}@media(max-width:600px){.food-queue-actions .button,.food-queue-assignment .button{flex:1 1 100%}.food-queue-card{padding:12px}.food-queue-assignment label{flex-basis:100%}}
+
+/* Inventory operational history and recovery remain readable in both staff themes. */
+.inventory-order{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
+.inventory-order .catalog-form,.inventory-history,.inventory-pending{min-width:0;width:100%}
+.inventory-history{margin-block:8px;border-block-start:1px solid var(--staff-border, currentColor);padding-block:8px}
+.inventory-history summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+.inventory-receipt-history{margin-block:8px;overflow-wrap:anywhere}
+.inventory-pending{padding-block:8px}
+#staffInventoryFilters[hidden]{display:none}
+
+.inventory-stock-record{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:10px}
+.inventory-stock-record .catalog-form{min-width:0;width:100%}
+#stockTab .stock-record>.inventory-history,#stockTab .stock-record>.inventory-pending{grid-column:1/-1}
+.inventory-history{border-color:var(--line,#ddd)}
+
+#financePanel .finance-filters{margin:14px 0;display:grid;grid-template-columns:minmax(130px,.75fr) minmax(0,1.5fr) auto;align-items:end;gap:12px}
+#financePanel .finance-filters label{min-width:0;display:grid;gap:6px;font-size:13px;font-weight:600}
+#financePanel :is(.finance-filters input,.finance-filters select,td details textarea){box-sizing:border-box;min-height:44px;width:100%;min-width:0;padding:10px 12px;font:inherit;background:var(--paper,#fffdfa);color:var(--ink,#201b1a);border:1px solid var(--line,#b6afa6);border-radius:6px}
+#financePanel :is(input,select,textarea):focus-visible{outline:2px solid var(--wine);outline-offset:2px}
+#financePanel td details label{font-size:13px}
+#financePanel .finance-pager{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin:12px 0}
+#financePanel .finance-pager .button{width:100%;min-width:0;white-space:normal;padding-inline:12px}
+#financePanel .finance-pager span{text-align:center;font-size:13px}
+#financePanel .finance-review-history{max-height:260px;overflow:auto;overflow-wrap:anywhere}
+#financePanel .finance-review-history p{padding:8px 0;border-bottom:1px solid var(--line,#d9d0c6);font-size:12px}
+#financePanel td details{min-width:200px;max-width:440px;margin-top:8px;overflow-wrap:anywhere}
+#financePanel td details textarea{width:100%;min-height:60px}
+#financePanel .toolbar button:disabled{opacity:.55;cursor:not-allowed}
+html[data-staff-theme=dark] #financePanel .state.ok{color:var(--staff-success,#9bd8ac)}
+html[data-staff-theme=dark] #financePanel .state.review{color:var(--staff-error,#f3a1ad)}
+html[data-staff-theme=dark] #financePanel .disclaimer{color:var(--muted,#c8c1ba)}
+#staffMembersList .admin-record{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,1.7fr);gap:14px;align-items:center}
+#staffMembersList .admin-controls{display:grid;grid-template-columns:minmax(110px,1fr) minmax(100px,.8fr) auto;gap:10px;align-items:end;min-width:0}
+#staffMembersList .admin-controls label{display:grid;gap:5px;min-width:0;margin:0;font-size:13px}
+#staffMembersList .admin-controls select{min-width:0;width:100%;min-height:44px}
+#staffMembersList .admin-controls .button{min-height:44px;white-space:normal}
+#staffMembersList .form-message{grid-column:1/-1;margin:0}
+#staffMembersList .form-message:empty{display:none}
+@media(max-width:1050px){#staffMembersList .admin-record{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:680px){#financePanel .finance-filters{grid-template-columns:minmax(0,1fr)}#staffMembersList .admin-controls{grid-template-columns:repeat(2,minmax(0,1fr))}#staffMembersList .admin-controls .button{grid-column:1/-1}}
+.property-profile-preview{display:block;max-height:150px;max-width:100%;object-fit:contain;border:1px solid var(--line,#ddd);margin-bottom:8px}.property-profile-preview[hidden]{display:none!important}
+.profile-service-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.profile-service-options label{display:flex;gap:8px;align-items:center}.profile-service-options input[type=checkbox],#publicProfileForm input[type=checkbox]{width:auto;min-height:0;accent-color:var(--wine,#564035)}#publicProfileForm[hidden]{display:none!important}@media(max-width:600px){.profile-service-options{grid-template-columns:1fr}}
+
+/* Compact, responsive workspace. Keep all permissions and action gates in the existing handlers. */
+.admin-body{--workspace-gap:clamp(12px,2vw,20px)}
+.manage-main{padding-block:clamp(18px,3vw,36px) 48px}
+#dashboardSection .admin-page-heading{padding:12px 0 16px;gap:12px}
+#dashboardSection .admin-page-heading h1{font-size:clamp(24px,3vw,36px);margin:6px 0}
+#dashboardSection .metric-strip{margin:16px 0;gap:12px}
+#dashboardSection .metric{padding:clamp(12px,2vw,18px);border-radius:10px}
+#dashboardSection .metric strong{margin-bottom:3px}
+.dashboard-shortcuts{padding:10px 12px;gap:8px;margin-bottom:16px;border-radius:10px}
+.dashboard-shortcuts .button{min-height:44px!important}
+#dashboardSection[data-active-management-tab]:not([data-active-management-tab=daily])>:is(.metric-strip,.dashboard-shortcuts){display:none}
+#dashboardSection .workspace-shell{gap:var(--workspace-gap)}
+#dashboardSection .admin-card,.staff-workspace .admin-card{padding:clamp(14px,2vw,22px);margin-bottom:var(--workspace-gap);border-radius:10px;box-shadow:none}
+#dashboardSection .admin-card h2,.staff-workspace .admin-card h2{font-size:clamp(18px,2vw,23px);margin-bottom:12px;line-height:1.3}
+.admin-body .admin-card h3,#dailyResults h3{font:600 clamp(16px,1.6vw,20px)/1.35 Inter,Arial,sans-serif;letter-spacing:-.015em;margin:20px 0 10px}
+.admin-body .admin-card p.helper,.admin-body .helper{font-size:12px;line-height:1.5;margin:6px 0 12px}
+.admin-body .form-message:empty,.admin-body #reportMessage:empty{display:none}
+.admin-body .form-message{min-height:0;margin:8px 0 12px;line-height:1.45}
+.admin-body :is(.catalog-form,.admin-inline-form,.staff-queue-filters){gap:12px}
+.admin-body .admin-card label{margin-bottom:6px;line-height:1.4}
+.admin-body .catalog-form label{margin:0}
+.admin-body .catalog-form :is(input,select,textarea){margin-top:5px}
+.admin-body :is(.admin-card,.admin-record,.admin-controls,.catalog-form,.form-wide) :is(input,select,textarea){min-width:0;max-width:100%;box-sizing:border-box}
+.admin-body .admin-card select{padding-inline:10px 26px;line-height:1.25}
+.admin-body .admin-card input[type=file]{padding:8px;font-size:13px;overflow:hidden}
+.admin-body .admin-card input[type=checkbox]{width:18px;min-height:18px;flex:0 0 18px}
+.admin-body .admin-record{padding:14px;gap:12px}
+.admin-body .admin-record .name{overflow-wrap:anywhere}
+.admin-body .admin-actions{gap:8px}
+.admin-body .context-help{border-top:1px solid var(--line,#ddd);margin:8px 0 12px;padding:4px 0;color:var(--muted);font-size:12px;line-height:1.5;min-width:0}
+.admin-body .context-help summary{cursor:pointer;min-height:44px;display:list-item;padding:12px 2px;font-weight:600;color:var(--wine);outline-offset:3px}
+.admin-body .context-help p{margin:0 0 8px}
+.admin-body .context-help[open] summary{margin-bottom:4px}
+.admin-body .role-access-table{margin:4px 0 12px;overflow-x:auto}
+.admin-body .role-access-table table{min-width:560px;table-layout:auto}
+.admin-body .role-access-table :is(td,th){overflow-wrap:normal;word-break:normal;vertical-align:top}
+.admin-body .role-access-table :is(td,th):first-child{white-space:nowrap}
+#financePanel table{min-width:720px;table-layout:auto}
+#financePanel :is(td,th){overflow-wrap:normal;word-break:normal}
+#financePanel .reference{overflow-wrap:anywhere}
+#financePanel .summary-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+.admin-body .manage-pane{scroll-margin-top:76px}
+@keyframes workspace-enter{from{opacity:.7;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:no-preference){.admin-body .manage-pane:not([hidden]){animation:workspace-enter 180ms ease-out both}.admin-body .admin-tabs button{transition:background-color 150ms ease,color 150ms ease}}
+@media(max-width:1100px){
+ .admin-sidebar{position:sticky;top:0;z-index:8;padding:6px;border-radius:10px;min-width:0}
+ .admin-sidebar .admin-tabs{gap:4px;padding:2px;scrollbar-width:thin;scroll-padding-inline:8px;overscroll-behavior-inline:contain}
+ .admin-sidebar .admin-tabs button{padding:10px 12px;font-size:13px;white-space:nowrap;min-height:44px}
+ /* Soft edge shadows appear only when content scrolls, without masking controls. */
+ .admin-sidebar .admin-tabs{background:linear-gradient(to right,var(--paper,#fff) 30%,transparent),linear-gradient(to left,var(--paper,#fff) 30%,transparent) 100% 0,linear-gradient(to right,#0002,transparent),linear-gradient(to left,#0002,transparent) 100% 0;background-repeat:no-repeat;background-size:22px 100%,22px 100%,12px 100%,12px 100%;background-attachment:local,local,scroll,scroll}
+}
+@media(max-width:600px){
+ .manage-main,.admin-top{width:calc(100% - 24px)}
+ .admin-top{min-height:60px;gap:8px}
+ #dashboardSection .admin-page-heading .admin-actions{margin-top:10px}
+ #dashboardSection .admin-page-heading .admin-actions .button{flex:1 1 auto}
+ #dashboardSection .metric-strip{gap:8px;margin:12px 0}
+ #dashboardSection .metric span{font-size:12px;line-height:1.35}
+ .dashboard-shortcuts{padding:10px;gap:6px}
+ .dashboard-shortcuts .button{flex:1 1 auto;white-space:normal}
+ #dashboardSection .admin-card,.staff-workspace .admin-card{padding:14px}
+ .admin-body .chart-card{padding:14px!important}
+ .admin-body .section-caption{gap:8px;margin-bottom:10px}
+ .admin-body .catalog-photo-editor label{min-width:0;flex:1 1 100%}
+ .admin-body .catalog-photo-editor .button{width:100%}
+ .admin-body .daily-metrics{gap:8px;margin-block:12px}
+ .admin-body .daily-table-wrap{margin-bottom:16px}
+ .admin-body .admin-footer{padding:18px 0}
+ #staffMembersList .admin-controls{grid-template-columns:minmax(0,1fr);gap:8px}
+ #staffMembersList .admin-controls .button{grid-column:auto}
+ .admin-body .profile-service-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .admin-body .profile-service-options label{font-size:12px;align-items:flex-start}
+}
+@media(max-width:360px){.admin-body .profile-service-options{grid-template-columns:1fr}.admin-body .daily-date-controls{flex-wrap:wrap}.admin-body .daily-date-controls label{flex:1 1 120px}}
+@media(prefers-reduced-motion:reduce){.admin-body .manage-pane{animation:none!important}}
+
+/* Optional actions stay folded until selected; all form controls remain native. */
+.admin-body details.action-disclosure>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-size:16px;font-weight:650;line-height:1.4}
+.admin-body details.action-disclosure>summary::-webkit-details-marker{display:none}
+.admin-body details.action-disclosure>summary::after{content:'+';font-size:22px;font-weight:400;flex:none}
+.admin-body details.action-disclosure[open]>summary{margin-bottom:14px}
+.admin-body details.action-disclosure[open]>summary::after{content:'−'}
+.admin-body details.action-disclosure>summary:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:4px}
+.admin-body .context-help summary{color:inherit}
+.admin-body .workspace-content{min-width:0}
+.admin-body .daily-date-controls{min-width:0}
+.admin-body .daily-date-controls label{min-width:0}
+.admin-body .daily-date-controls input{width:100%;min-width:0}
+@media(max-width:1100px){.admin-sidebar #openFinance{width:auto}}
+@media(max-width:600px){.admin-body .room-rate-record{grid-template-columns:minmax(0,1fr)}.admin-body .room-rate-record .admin-controls{min-width:0}.admin-body .daily-date-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:end}.admin-body .daily-date-controls>.button{grid-column:1/-1}.admin-body .daily-date-controls>button:not(.button){min-width:0;width:44px}.admin-body .daily-date-controls input{padding-inline:6px;font-size:16px}.admin-body .daily-date-controls label{width:100%}}

@@ -4,7 +4,7 @@ import {
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const ROLES=new Set(['manager','front_desk','concierge','facilities','restaurant','inventory','housekeeping','accountant']);
+const ROLES=new Set(['manager','front_desk','concierge','facilities','events','restaurant','inventory','housekeeping','accountant']);
 
 function reply(res,code,body){
   res.setHeader('Cache-Control','no-store');

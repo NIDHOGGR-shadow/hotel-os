@@ -271,3 +271,23 @@ test('closing transferred access revokes the token server-side and permits retri
  assert.equal(malformed.code,422);
  assert.equal(malformed.calls.length,0);
 });
+
+test('public review requires explicit consent and original verified completed stay',async()=>{
+ const review={action:'submit',rating:4,comment:'A verified guest review.',consentVersion:1};
+ const complete={...stay,status:'checked_out'};
+ for(const bad of [{...review,consentVersion:0},{...review,rating:6},{...review,comment:'short'},{...review,unknown:true}]){
+  const r=await lookup({body:{checkoutAttemptId:attempt,review:bad},stayRows:[complete]});assert.equal(r.code,422);assert.equal(r.calls.length,0);
+ }
+ const uncompleted=await lookup({body:{checkoutAttemptId:attempt,review},stayRows:[stay]});assert.equal(uncompleted.code,403);assert.equal(uncompleted.calls.length,2);
+ const record={status:'pending',rating:4,comment:review.comment,version:1};
+ const r=await lookup({body:{checkoutAttemptId:attempt,review},stayRows:[complete],rpcResults:{hotel_guest_review:{...record,privateReference:reference}}});
+ assert.equal(r.code,200);assert.deepEqual(r.result,record);const call=r.calls.at(-1);assert.match(call.url.pathname,/\/rpc\/hotel_guest_review$/);assert.deepEqual(JSON.parse(call.options.body),{p_property:property,p_reference:reference,p_action:'submit',p_rating:4,p_comment:review.comment,p_consent_version:1});
+});
+test('review view and withdrawal cannot use a transferred credential or be combined with unrelated mutations',async()=>{
+ const now=Date.parse('2026-12-05T12:00:00Z'),code='stay2.'+'a'.repeat(43)+'.'+(now+60000);
+ for(const fields of [{view:'review'},{review:{action:'withdraw'}}]){
+  const r=await lookup({body:{transferCode:code,...fields},now});assert.equal(r.code,403);assert.equal(r.calls.length,0);
+ }
+ const mixed=await lookup({body:{checkoutAttemptId:attempt,view:'review',consent:{marketing:true}}});assert.equal(mixed.code,422);assert.equal(mixed.calls.length,0);
+ const r=await lookup({body:{checkoutAttemptId:attempt,review:{action:'withdraw'}},stayRows:[{...stay,status:'checked_out'}],rpcResults:{hotel_guest_review:{status:'withdrawn',rating:null,comment:'',version:3}}});assert.equal(r.code,200);assert.equal(r.result.status,'withdrawn');assert.equal(JSON.parse(r.calls.at(-1).options.body).p_action,'withdraw');
+});

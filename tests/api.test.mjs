@@ -26,7 +26,8 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,63);
+ assert.equal(Object.keys(actions).length,67);
+ assert.equal(actions.save_public_profile.fn,'hotel_save_public_profile');
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);
@@ -149,7 +150,7 @@ test('Every property-scoped read includes a property filter and bounded limit',a
 test('Purchasing reads expose only fields the inventory workspace needs',async()=>{
  for(const [resource,fields] of [
   ['suppliers','id,name,contact'],
-  ['purchase_orders','id,supplier_id,status,created_at'],
+  ['purchase_orders','id,supplier_id,status,created_at,version,closure_reason,closed_at'],
   ['purchase_order_lines','purchase_order_id,stock_item_id,quantity,received_quantity,unit_cost_minor'],
   ['purchase_order_receipts','id,purchase_order_id,request_key,created_at'],
   ['purchase_order_receipt_lines','receipt_id,purchase_order_id,stock_item_id,quantity,unit_cost_minor'],
@@ -196,8 +197,12 @@ test('Money and quantity values are validated before reaching the backend',()=>{
   assert.throws(()=>validateAction('submit_stock_count',{p_property:property,p_item:roomType,p_counted:counted,p_note:'Shelf count completed',p_request_key:key}),/Invalid quantity/);
  assert.equal(validateAction('decide_stock_count',{p_property:property,p_count:key,p_approve:true,p_note:'Count reviewed by management',p_version:1}).fn,'hotel_decide_stock_count');
 });
-test('Guest staff operations cannot request owner role',()=>{
- assert.throws(()=>validateAction('add_staff',{p_property:property,p_user:guest,p_role:'owner'}),/Invalid role/);
+test('Retired direct staff grant and inherited action names are not routable',async()=>{
+ for(const action of ['add_staff','constructor','toString','__proto__']){
+  assert.throws(()=>validateAction(action,{p_property:property,p_user:guest,p_role:'owner'}),/Unknown action/);
+  const calls=[];const res=await run({method:'POST',query:{action},body:{p_property:property,p_user:guest,p_role:'front_desk'}},remote(calls));
+  assert.equal(res.status,404);assert.ok(calls.every(c=>!c.url.includes('/rpc/')));
+ }
  assert.throws(()=>validateAction('stock_adjustment',{p_property:property,p_item:roomType,p_delta:2,p_reason:'sale',p_request_key:key}),/Invalid reason/);
 });
 test('Unconfigured database explicitly fails closed',async()=>{
@@ -277,14 +282,14 @@ test('housekeeping turnover lists active checkout tasks and accepts only explici
  assert.equal(calls[1].options.headers.Authorization,headers.authorization);
  assert.equal(validateAction('update_turnover',{p_property:property,p_task:key,p_status:'completed'}).fn,'hotel_update_turnover');
  assert.throws(()=>validateAction('update_turnover',{p_property:property,p_task:key,p_status:'ready'}),/housekeeping status/);
- const assignment=validateAction('assign_turnover',{p_property:property,p_task:key,p_assignee:user});
- assert.equal(assignment.fn,'hotel_assign_turnover');assert.equal(assignment.params.p_assignee,user);
- assert.equal(validateAction('assign_turnover',{p_property:property,p_task:key,p_assignee:null}).params.p_assignee,null);
- assert.throws(()=>validateAction('assign_turnover',{p_property:property,p_task:key,p_assignee:'not-a-user'}),/identifier/);
+ const assignment=validateAction('assign_turnover',{p_property:property,p_task:key,p_assignee:user,p_version:1});
+ assert.equal(assignment.fn,'hotel_assign_turnover');assert.equal(assignment.params.p_assignee,user);assert.equal(assignment.params.p_version,1);
+ assert.equal(validateAction('assign_turnover',{p_property:property,p_task:key,p_assignee:null,p_version:2}).params.p_assignee,null);
+ assert.throws(()=>validateAction('assign_turnover',{p_property:property,p_task:key,p_assignee:'not-a-user',p_version:1}),/identifier/);
 });
 
 test('kitchen preparation action cannot accept fulfillment as a transition',()=>{
- const data={p_property:property,p_reference:'food-'+key,p_status:'preparing'};
+ const data={p_property:property,p_reference:'food-'+key,p_status:'preparing',p_note:'',p_version:1};
  assert.equal(validateAction('update_food_preparation',data).fn,'hotel_update_food_preparation');
  assert.throws(()=>validateAction('update_food_preparation',{...data,p_status:'delivered'}),/Invalid preparation status/);
  assert.equal(validateAction('update_food_handoff',{p_property:property,p_reference:'food-'+key,p_status:'exception',p_note:'Guest could not be reached at room 101',p_version:3}).fn,'hotel_update_food_handoff');
@@ -306,4 +311,50 @@ test('Department availability mutations validate hotel-local slots and explicit 
  assert.throws(()=>validateAction('transition_service_booking',{p_property:property,p_booking:id,p_status:'confirmed',p_note:'',p_version:2}));
  assert.throws(()=>validateAction('confirm_service_booking',{p_property:property,p_enquiry:id,p_resource:id,p_slot:id,p_request_key:requestKey,p_version:0}));
  assert.equal(validateAction('update_staff_access',{p_property:property,p_user:id,p_expected_role:'events',p_expected_active:true,p_role:'facilities',p_active:true}).fn,'hotel_update_staff_access');
+});
+
+// A stale manager must not overwrite another manager's assignment.
+test('Housekeeping assignment API requires the displayed version and maps a stale RPC to conflict',async()=>{
+ const body={p_property:property,p_task:key,p_assignee:user,p_version:1};
+ const {p_version,...legacy}=body;
+ const omittedCalls=[],omitted=await run({method:'POST',query:{action:'assign_turnover'},body:legacy},remote(omittedCalls,key));
+ assert.equal(omitted.status,422);assert.equal(omittedCalls.filter(x=>x.url.includes('/rpc/')).length,0);
+ for(const value of [undefined,null,0,-1,1.5,'1',2147483647]){
+  const calls=[],result=await run({method:'POST',query:{action:'assign_turnover'},body:{...body,p_version:value}},remote(calls,key));
+  assert.equal(result.status,422,`version ${value}`);
+  assert.equal(calls.filter(x=>x.url.includes('/rpc/')).length,0);
+ }
+ const calls=[],good=await run({method:'POST',query:{action:'assign_turnover'},body},remote(calls,key));
+ assert.equal(good.status,200);assert.deepEqual(good.body,{data:key});
+ assert.deepEqual(JSON.parse(calls[1].options.body),body);
+ assert.equal(calls[1].url,env.SUPABASE_URL+'/rest/v1/rpc/hotel_assign_turnover');
+ assert.equal(calls[1].options.headers.Authorization,headers.authorization);
+ const conflict=await run({method:'POST',query:{action:'assign_turnover'},body},async(url)=>String(url).endsWith('/auth/v1/user')?Response.json({id:user}):Response.json({code:'40001',message:'This housekeeping task changed. Refresh before saving.'},{status:500}));
+ assert.equal(conflict.status,409);assert.equal(conflict.body.error,'This record changed. Refresh before saving.');
+});
+
+test('Inventory pagination is bounded, deterministic, and property scoped',async()=>{
+ for(const [resource,sort] of [['purchase_orders','created_at.desc,id.desc'],['purchase_order_lines','purchase_order_id.asc,stock_item_id.asc'],['stock_balances','stock_item_id.asc'],['stock_counts','created_at.desc,id.desc'],['stock_movements','created_at.desc,id.desc']]){
+  const calls=[],res=await run({method:'GET',query:{resource,property_id:property,offset:'100',limit:'100',...(resource==='stock_movements'?{item:roomType}:{})}},remote(calls));
+  assert.equal(res.status,200);const url=new URL(calls[1].url);assert.equal(url.searchParams.get('offset'),'100');assert.equal(url.searchParams.get('limit'),'100');assert.equal(url.searchParams.get('order'),sort);assert.equal(url.searchParams.get('property_id'),'eq.'+property);
+  if(resource==='stock_movements')assert.equal(url.searchParams.get('stock_item_id'),'eq.'+roomType);
+ }
+ for(const query of [{resource:'guests',offset:'100'},{resource:'stock_items',offset:'-1'},{resource:'stock_items',offset:'10001'},{resource:'stock_items',offset:['0','1']},{resource:'stock_items',item:roomType},{resource:'stock_movements',item:'not-a-uuid'}]){
+  const calls=[],res=await run({method:'GET',query:{property_id:property,...query}},remote(calls));assert.equal(res.status,422);assert.equal(calls.length,1);
+ }
+});
+test('Purchase closure requires reason, current version and fixed property/order IDs',async()=>{
+ const body={p_property:property,p_order:key,p_reason:'Supplier unable to deliver outstanding items',p_version:3};
+ assert.equal(validateAction('close_purchase_order',body).fn,'close_hotel_purchase_order');
+ for(const invalid of [{...body,p_version:0},{...body,p_version:undefined},{...body,p_reason:'short'},{...body,p_order:'wrong'},{...body,status:'received'}])assert.throws(()=>validateAction('close_purchase_order',invalid));
+ const calls=[],result=await run({method:'POST',query:{action:'close_purchase_order'},body},remote(calls,'closed_short'));assert.equal(result.status,200);assert.deepEqual(JSON.parse(calls[1].options.body),body);assert.match(calls[1].url,/\/rpc\/close_hotel_purchase_order$/);
+});
+test('Stock movement direction cannot be reversed by the client',()=>{
+ for(const [reason,delta] of [['receipt',-1],['return',-1],['waste',1]])assert.throws(()=>validateAction('stock_adjustment',{p_property:property,p_item:roomType,p_request_key:key,p_reason:reason,p_delta:delta}),/wrong sign/);
+ for(const [reason,delta] of [['receipt',1],['return',1],['waste',-1],['adjustment',-1],['adjustment',1]])assert.equal(validateAction('stock_adjustment',{p_property:property,p_item:roomType,p_request_key:key,p_reason:reason,p_delta:delta}).params.p_delta,delta);
+});
+
+test('Inventory quantities accept exact three decimal places despite binary floating point',()=>{
+ for(const value of [1.001,4.013,0.001,99999999.999]){assert.equal(validateAction('stock_adjustment',{p_property:property,p_item:roomType,p_request_key:key,p_reason:'receipt',p_delta:value}).params.p_delta,value);assert.equal(validateAction('receive_purchase_order',{p_property:property,p_order:key,p_lines:[{stock_item_id:roomType,quantity:value}],p_request_key:key}).params.p_lines[0].quantity,value);}
+ for(const value of [1.0001,0.0011])assert.throws(()=>validateAction('stock_adjustment',{p_property:property,p_item:roomType,p_request_key:key,p_reason:'receipt',p_delta:value}));
 });

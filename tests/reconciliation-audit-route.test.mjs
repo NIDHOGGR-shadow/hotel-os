@@ -28,7 +28,7 @@ function fixture(opts={}){
    if(u.pathname.endsWith('/hotel_checkout_sessions')||u.pathname.endsWith('/hotel_food_purchases')){
     assert.equal(u.searchParams.get('property_id'),'eq.'+property);
     const rows=u.pathname.endsWith('/hotel_checkout_sessions')?rooms:foods;
-    const ref=u.searchParams.get('reference');return Response.json(ref?rows.filter(r=>'eq.'+r.reference===ref):rows);
+    const ref=u.searchParams.get('reference'),offset=Number(u.searchParams.get('offset')||0),limit=Number(u.searchParams.get('limit')||rows.length);const matched=ref&&!opts.rawSessions?rows.filter(r=>'eq.'+r.reference===ref):rows;return Response.json(matched.slice(offset,offset+limit));
    }
    if(u.pathname.endsWith('/paystack_verified_charges')){
     const filter=u.searchParams.get('reference');return Response.json(opts.rawLedger?charges:charges.filter(c=>filter==='eq.'+c.reference||filter?.slice(4,-1).split(',').includes(c.reference)));
@@ -74,3 +74,33 @@ test('Historical reconciliation matches Stripe records by the saved session iden
 test('B10 missing or invalid provider ID is excluded from historical matched gross',async()=>{const f=fixture({charges:[{...ledgerFor(room,1),paystack_transaction_id:'invalid'}]});const r=await f.run(handleAdminReconciliation);assert.equal(r.body.summary.reconciledMinor,0);assert.equal(r.body.summary.attentionCount,1);assert.equal(r.body.records[0].reconciliation,'invalid_charge_identity')});
 for(const [name,opts] of [['foreign local record',{rooms:[{...room,property_id:'different'}]}],['duplicate local record',{rooms:[room,room]}],['duplicate ledger',{charges:[ledgerFor(room,1),ledgerFor(room,1)]}],['foreign ledger',{charges:[ledgerFor(food,2)],rawLedger:true}]])test('B10 '+name+' invalidates the snapshot',async()=>{const f=fixture(opts);assert.equal((await f.run(handleAdminReconciliation)).status,503)});
 test('B10 bounded list exposes truncation rather than claiming all history',async()=>{const rooms=Array.from({length:101},(_,i)=>({...room,reference:'hotel-00000000-0000-4000-8000-'+String(i+100).padStart(12,'0')}));const f=fixture({rooms,charges:[]});const r=await f.run(handleAdminReconciliation);assert.equal(r.status,200);assert.equal(r.body.coverage.truncated,true);assert.equal(r.body.records.length,100);assert.equal(f.calls.filter(c=>c.url.includes('paystack_verified_charges?')).length,2)});
+
+test('F4 finance pagination covers older records and keeps each page total scoped',async()=>{
+ const rooms=Array.from({length:102},(_,i)=>({...room,reference:'hotel-00000000-0000-4000-8000-'+String(i+100).padStart(12,'0')}));
+ const f=fixture({rooms,charges:rooms.map((r,i)=>ledgerFor(r,i+1))});
+ const first=await f.run(handleAdminReconciliation,{query:{kind:'room',page:'0'}});
+ assert.equal(first.status,200);assert.equal(first.body.records.length,100);assert.equal(first.body.summary.reconciledMinor,10000000);assert.equal(first.body.paging.hasNext,true);
+ const next=await f.run(handleAdminReconciliation,{query:{kind:'room',page:'1'}});
+ assert.equal(next.status,200);assert.equal(next.body.records.length,2);assert.equal(next.body.summary.reconciledMinor,200000);assert.equal(next.body.paging.hasPrevious,true);assert.equal(next.body.paging.hasNext,false);
+ assert.equal(new Set([...first.body.records,...next.body.records].map(r=>r.reference)).size,102);assert.ok(f.calls.some(c=>new URL(c.url).searchParams.get('offset')==='100'));
+ assert.ok(f.calls.every(c=>!c.url.includes('hotel_food_purchases')&&!c.url.includes('api.paystack.co')));
+});
+test('F4 exact lookup is property scoped, service scoped, read only and can find older receipts',async()=>{
+ const rooms=Array.from({length:102},(_,i)=>({...room,reference:'hotel-00000000-0000-4000-8000-'+String(i+100).padStart(12,'0')}));
+ const target=rooms.at(-1);const f=fixture({rooms,charges:[ledgerFor(target,1)]});
+ const found=await f.run(handleAdminReconciliation,{query:{kind:'all',page:'0',lookup:target.reference}});
+ assert.equal(found.status,200);assert.deepEqual(found.body.records.map(r=>r.reference),[target.reference]);assert.equal(found.body.paging.hasNext,false);
+ const missing=await f.run(handleAdminReconciliation,{query:{kind:'all',lookup:roomRef}});assert.equal(missing.status,200);assert.deepEqual(missing.body.records,[]);
+ assert.ok(f.calls.filter(c=>c.url.includes('hotel_checkout_sessions')).every(c=>new URL(c.url).searchParams.get('property_id')==='eq.'+property));
+ assert.ok(f.calls.every(c=>!c.url.includes('hotel_food_purchases')&&!c.url.includes('api.paystack.co')));
+ const foodOnly=fixture();const result=await foodOnly.run(handleAdminReconciliation,{query:{kind:'food',page:'0'}});assert.equal(result.status,200);assert.deepEqual(result.body.records.map(r=>r.reference),[foodRef]);assert.ok(foodOnly.calls.every(c=>!c.url.includes('hotel_checkout_sessions')));
+});
+test('F4 malformed page/lookup parameters and foreign returned receipt fail without ledger side effects',async()=>{
+ for(const query of [{page:'-1'},{page:'1001'},{page:['1']},{page:'1.5'},{kind:'guest'},{lookup:['bad']},{lookup:'food-bad'},{lookup:foodRef,kind:'room'},{lookup:foodRef,page:'1'}]){
+  const f=fixture();const r=await f.run(handleAdminReconciliation,{query});assert.equal(r.status,422,JSON.stringify(query));assert.equal(f.calls.length,2);
+ }
+ const f=fixture({rawSessions:true});const r=await f.run(handleAdminReconciliation,{query:{kind:'room',lookup:'hotel-00000000-0000-4000-8000-000000000999'}});assert.equal(r.status,503);assert.ok(f.calls.every(c=>!c.url.includes('verified_charges')));
+});
+test('F4 advanced report denies non-finance actors before property ledger read',async()=>{
+ for(const role of ['restaurant','front_desk','inventory',null]){const f=fixture({role});const r=await f.run(handleAdminReconciliation,{query:{kind:'all',page:'1'}});assert.equal(r.status,403);assert.equal(f.calls.length,2);}
+});

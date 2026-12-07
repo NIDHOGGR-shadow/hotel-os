@@ -21,20 +21,21 @@ async function rpc(db,name,params,request){
  method:'POST',headers:headers(db),body:JSON.stringify(params),signal:AbortSignal.timeout(12000)});
  if(!response.ok){
   const body=await response.json().catch(()=>({}));
-  const unavailable=body?.message==='No available room for these dates',changed=body?.message==='Room price changed';
-  const e=new Error(unavailable?'This room is no longer available for the selected dates.':changed?'Room price changed. Check availability again.':"The hotel booking records are temporarily unavailable.");
-  e.code=unavailable||changed?409:503;throw e;
+  const unavailable=body?.message==='No available room for these dates',changed=body?.message==='Room price changed',invalidDate=body?.code==='22023'&&body?.message==='Invalid hotel-local stay dates',unsupportedCurrency=body?.code==='22023'&&body?.message==='Unsupported property currency';
+  const e=new Error(unavailable?'This room is no longer available for the selected dates.':changed?'Room price changed. Check availability again.':invalidDate?'Arrival is before today at the hotel. Choose new dates.':unsupportedCurrency?'Online booking is not available in this hotel currency. Contact the hotel.':"The hotel booking records are temporarily unavailable.");
+  e.code=unavailable||changed?409:invalidDate||unsupportedCurrency?422:503;throw e;
  }
  return response.json();
 }
 function parsedDate(s){if(typeof s!=='string'||!DATE.test(s))return NaN;const n=Date.parse(s+'T00:00:00Z');return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===s?n:NaN;}
 function stay(body,now=Date.now()){
  const a=parsedDate(body?.checkIn),b=parsedDate(body?.checkOut);
- const utcToday=Date.parse(new Date(now).toISOString().slice(0,10)+'T00:00:00Z');
+ // Reject only dates already past in every time zone (UTC-12 is the earliest).
+ const earliestToday=Date.parse(new Date(now-12*3600000).toISOString().slice(0,10)+'T00:00:00Z');
  const rawGuests=body?.guests;
  const guests=typeof rawGuests==='number'?rawGuests:
   typeof rawGuests==='string'&&/^[1-8]$/.test(rawGuests)?Number(rawGuests):NaN;
- if(!Number.isFinite(a)||!Number.isFinite(b)||a<utcToday||b<=a||(b-a)>30*ISO_DAY||!Number.isInteger(guests)||guests<1||guests>8)return null;
+ if(!Number.isFinite(a)||!Number.isFinite(b)||a<earliestToday||b<=a||(b-a)>30*ISO_DAY||!Number.isInteger(guests)||guests<1||guests>8)return null;
  return {checkIn:body.checkIn,checkOut:body.checkOut,guests};
 }
 function checkoutData(body,now){
@@ -101,7 +102,7 @@ export async function handlePublicAvailability(req,res,env=process.env,request=f
   const rooms=validatedPublicRooms(rows);
   if(!rooms)return reply(res,503,{error:'Hotel inventory unavailable.'});
   return reply(res,200,{rooms});
- }catch{return reply(res,503,{error:'Unable to check live room availability at the moment.'});}
+ }catch(error){return reply(res,error?.code===422?422:503,{error:error?.code===422?error.message:'Unable to check live room availability at the moment.'});}
 }
 function validatedPublicRooms(rows){
  if(!Array.isArray(rows)||rows.length>100)return null;
@@ -232,6 +233,6 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
    }catch{/* The outcome remains unknown if storage is unavailable. */}
    return reply(res,503,recoveryResponse(ref));
   }
-  return reply(res,error.code===409?409:503,{error:error.code===409?error.message:'Unable to start secure checkout. No new checkout link has been issued.'});
+  return reply(res,[409,422].includes(error.code)?error.code:503,{error:[409,422].includes(error.code)?error.message:'Unable to start secure checkout. No new checkout link has been issued.'});
  }
 }

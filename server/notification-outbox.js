@@ -38,8 +38,8 @@ async function dispatch(ctx,jobId){
 export async function queueBookingReceipt(ctx,{reference,to,isDemo}){
  if(!enabled(ctx.env))return 'not_configured';
  const property=ctx.env.HOTEL_PROPERTY_ID;
- if(!UUID.test(property||'')||typeof to!=='string')return 'invalid_details';
- const job=await rpc(ctx,'hotel_queue_booking_receipt',{p_property:property,p_reference:reference,p_recipient:to,p_demo:isDemo});
+ if(!UUID.test(property||'')||typeof isDemo!=='boolean'||(isDemo&&typeof to!=='string'))return 'invalid_details';
+ const job=await rpc(ctx,'hotel_queue_booking_receipt',{p_property:property,p_reference:reference,p_recipient:isDemo?to:null,p_demo:isDemo});
  if(job===null)return 'review';
  if(!UUID.test(job))throw Error('Invalid notification job identity');
  return dispatch(ctx,job);

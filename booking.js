@@ -12,20 +12,41 @@ const guestFields=document.getElementById('guestContactFields');
 const readinessStatus=document.getElementById('checkoutReadinessStatus');
 const alternative=document.getElementById('checkoutAlternative');
 const providerAvailability=document.getElementById('providerAvailability');
+const providerChoice=document.getElementById('paymentProviderChoice');
+const readinessRetry=document.getElementById('checkoutReadinessRetry');
 const providerInputs=[...document.querySelectorAll('input[name="paymentProvider"]')];
 const checkInInput=form.elements.namedItem('checkIn');
 const checkOutInput=form.elements.namedItem('checkOut');
 const guestsInput=form.elements.namedItem('guests');
-const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(n/100);
+const bookingContext=()=>window.HotelPropertyUI?.bookingContext?.()||null;
+// The existing checkout API only settles NGN. Never quote or collect details
+// in another currency or while authoritative property metadata is unavailable.
+const canQuote=()=>bookingContext()?.currency==='NGN';
+const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2,maximumFractionDigits:2}).format(n/100);
 let selected=null;
 let selectedQuery=null;
 const providerReady={paystack:false,stripe:false};
 let readinessChecked=false;
+let readinessInFlight=false;
 let requestNumber=0;
+let availabilityInFlight=false;
 let checkoutInFlight=false;
+let checkoutGeneration=0;
+let restoreCheckoutControls=null;
 let activeAttemptId=null;
 const attemptStorageKey='hotel-os.room-checkout-attempt.v1';
 const attemptPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// The summary reflects only the room quote for the current search. Never a payment receipt.
+function renderQuoteSummary(room=null,query=null){
+ const quote=document.getElementById('bookingQuote');
+ if(!quote)return;
+ const visible=!!(room&&query);
+ quote.hidden=!visible;
+ document.getElementById('summaryPrompt').hidden=visible;
+ document.getElementById('summaryRecheck').hidden=!visible;
+ const values={summaryRoom:visible?room.name:'',summaryArrival:visible?query.checkIn:'',summaryDeparture:visible?query.checkOut:'',summaryGuests:visible?String(query.guests)+' guest'+(query.guests===1?'':'s'):'',summaryRate:visible?money(room.nightlyRateMinor)+' / night':'',summaryTotal:visible?money(room.nightlyRateMinor*query.nights):''};
+ for(const [id,value] of Object.entries(values))document.getElementById(id).textContent=value;
+}
 function checkoutAttemptId(){
  if(activeAttemptId)return activeAttemptId;
  try{const saved=sessionStorage.getItem(attemptStorageKey);if(attemptPattern.test(saved||''))activeAttemptId=saved;}catch{}
@@ -42,10 +63,10 @@ function showCheckoutRecovery(reference,provider='paystack'){
  payStatus.append(link,message,button);
 }
 
-function note(target,message,error=false){
+function note(target,message,error=false,pending=false){
  target.replaceChildren();
  const div=document.createElement('div');
- div.className='note'+(error?' error':'');
+ div.className='note'+(error?' error':'')+(pending?' stay-signal':'');
  div.textContent=message;
  target.appendChild(div);
 }
@@ -61,46 +82,70 @@ function dateNumber(value){
  return Number.isFinite(date)&&new Date(date).toISOString().slice(0,10)===value?date:NaN;
 }
 
+function validateAvailability(data,query){
+ if(!Array.isArray(data?.rooms)||data.rooms.length>100)return false;
+ const ids=new Set(),uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+ for(const room of data.rooms){
+  if(!room||!uuid.test(room.id||'')||ids.has(room.id.toLowerCase())||typeof room.name!=='string'||!room.name.trim()||room.name.trim().length>140||!Number.isSafeInteger(room.capacity)||room.capacity<1||room.capacity>30||!Number.isSafeInteger(room.availableRooms)||room.availableRooms<0||!Number.isSafeInteger(room.nightlyRateMinor)||room.nightlyRateMinor<=0||!Number.isSafeInteger(room.nightlyRateMinor*query.nights))return false;
+  ids.add(room.id.toLowerCase());
+ }
+ return true;
+}
+
 function currentSelection(){
+ const metadata=bookingContext();
+ if(!metadata||metadata.currency!=='NGN')return null;
  const checkIn=checkInInput.value;
  const checkOut=checkOutInput.value;
  const guests=Number(guestsInput.value);
  const start=dateNumber(checkIn),end=dateNumber(checkOut);
- const today=Date.parse(new Date().toISOString().slice(0,10)+'T00:00:00Z');
+ const today=dateNumber(metadata.today);
+ if(!Number.isFinite(today))return null;
  if(!Number.isFinite(start)||!Number.isFinite(end)||start<today||end<=start||
     end-start>30*86400000||!Number.isInteger(guests)||guests<1||guests>8)return null;
- return {checkIn,checkOut,guests,nights:Math.round((end-start)/86400000)};
+ return {checkIn,checkOut,guests,nights:Math.round((end-start)/86400000),propertyId:metadata.propertyId,currency:metadata.currency};
 }
 
 function applyCheckoutState(){
- // Server-readiness is informational. The POST endpoint independently enforces
- // the same conditions; changing a browser button can never bypass them.
- const provider=providerInputs.find(input=>input.checked)?.value||'paystack';
- const checkoutReady=providerReady[provider]===true;
- guestFields.hidden=!Object.values(providerReady).some(Boolean);
- alternative.hidden=Object.values(providerReady).some(Boolean);
- for(const input of providerInputs)input.disabled=checkoutInFlight||!providerReady[input.value];
- payButton.disabled=!checkoutReady||checkoutInFlight;
- payButton.textContent=checkoutReady?'Continue to '+(provider==='stripe'?'Stripe':'Paystack')+' →':'Selected payment unavailable';
+ // Availability is read from the real server. POST still independently verifies eligibility.
+ const enabled=canQuote()?providerInputs.filter(input=>providerReady[input.value]===true):[];
+ const chosen=enabled.find(input=>input.checked)||enabled[0];
+ for(const input of providerInputs){
+  const available=enabled.includes(input);
+  const label=input.closest('label');
+  if(label){label.hidden=!available;label.dataset.unavailable=String(!available);}
+  input.checked=input===chosen;
+  input.disabled=checkoutInFlight||!available;
+ }
+ providerChoice.hidden=enabled.length<2;
+ guestFields.hidden=enabled.length===0;
+ alternative.hidden=!readinessChecked||enabled.length>0;
+ readinessRetry.disabled=readinessInFlight||checkoutInFlight;
+ payButton.hidden=enabled.length===0;
+ payButton.disabled=!chosen||checkoutInFlight;
+ payButton.textContent='Continue to payment →';
+ providerAvailability.textContent=enabled.length>1?'Choose how you would like to pay.':'';
  if(selected){
-  note(readinessStatus,checkoutReady?
-   (provider==='stripe'?'Pay by international card through Stripe. The hotel price is charged in NGN.':'Pay through Paystack in NGN.'):
-   readinessChecked?'This payment method is currently unavailable. Choose another enabled method.':'Checking secure checkout availability…',!checkoutReady&&readinessChecked);
+  if(chosen)readinessStatus.replaceChildren();
+  else note(readinessStatus,readinessChecked?
+   'Online booking is currently unavailable. Contact the hotel for assistance.':
+   'Checking payment availability…',false,!readinessChecked);
  }
 }
 
 async function fetchCheckoutReadiness(){
+ if(readinessInFlight||checkoutInFlight)return;
+ readinessInFlight=true;
  providerReady.paystack=false;providerReady.stripe=false;
  readinessChecked=false;
  applyCheckoutState();
  const methods=[['paystack','/api/paystack-checkout'],['stripe','/api/stripe?action=checkout']];
- await Promise.all(methods.map(async([provider,url])=>{try{const response=await fetch(url,{method:'GET',cache:'no-store'});if(!response.ok)throw Error('unavailable');const data=await response.json();providerReady[provider]=data?.checkoutAvailable===true;}catch{providerReady[provider]=false;}}));
- if(!providerReady.paystack&&providerReady.stripe)providerInputs.find(input=>input.value==='stripe').checked=true;
- for(const input of providerInputs){const label=input.closest('label');if(label)label.dataset.unavailable=String(!providerReady[input.value]);}
- providerAvailability.textContent=providerReady.paystack&&providerReady.stripe?'Paystack is available for Nigerian payments; Stripe is available for international card payments.':providerReady.stripe?'International card checkout is available through Stripe.':providerReady.paystack?'Paystack checkout is available for Nigerian payments.':'No online payment method is currently enabled.';
- readinessChecked=true;applyCheckoutState();
+ const checks=await Promise.all(methods.map(async([provider,url])=>{try{const response=await fetch(url,{method:'GET',cache:'no-store',signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error('unavailable');const data=await response.json();return [provider,data?.checkoutAvailable===true];}catch{return [provider,false];}}));
+ for(const [provider,available] of checks)providerReady[provider]=available;
+ readinessInFlight=false;readinessChecked=true;applyCheckoutState();
 }
 providerInputs.forEach(input=>input.addEventListener('change',applyCheckoutState));
+readinessRetry.addEventListener('click',fetchCheckoutReadiness);
 fetchCheckoutReadiness();
 
 // Room quotes belong to the exact dates and guest count that produced them.
@@ -108,8 +153,11 @@ function invalidateAvailability(){
  if(checkoutInFlight)return;
  const hadQuery=selectedQuery!==null;
  ++requestNumber;
+ availabilityInFlight=false;
+ results.setAttribute('aria-busy','false');
  selected=null;
  selectedQuery=null;
+ renderQuoteSummary();
  results.replaceChildren();
  payForm.hidden=true;
  if(hadQuery)note(status,'Dates or guests changed. Check availability again.');
@@ -119,24 +167,36 @@ form.addEventListener('change',invalidateAvailability);
 
 form.addEventListener('submit',async(event)=>{
  event.preventDefault();
- if(checkoutInFlight)return;
+ if(checkoutInFlight||availabilityInFlight)return;
  const token=++requestNumber;
  results.replaceChildren();
  payForm.hidden=true;
  selected=null;
  selectedQuery=null;
+ renderQuoteSummary();
  if(!form.reportValidity())return;
+ if(!bookingContext()){
+  availabilityInFlight=true;results.setAttribute('aria-busy','true');note(status,'Checking hotel booking configuration…',false,true);
+  try{await window.HotelGuest?.loadCatalog?.();}catch{}
+  finally{if(token===requestNumber){availabilityInFlight=false;results.setAttribute('aria-busy','false');}}
+  if(token!==requestNumber)return;
+ }
+ if(!bookingContext()){note(status,'Hotel booking configuration could not be verified. Check availability again or contact the hotel.',true);return;}
+ if(!canQuote()){note(status,'Online booking is not available in this hotel currency. Contact the hotel to reserve.',true);return;}
  const query=currentSelection();
  if(!query){note(status,'Choose valid dates (up to 30 nights) and a guest count.',true);return}
  selectedQuery=query;
- note(status,'Checking real room availability…');
+ availabilityInFlight=true;
+ results.setAttribute('aria-busy','true');
+ note(status,'Checking room availability…',false,true);
  try{
   const params=new URLSearchParams({checkIn:query.checkIn,checkOut:query.checkOut,guests:String(query.guests)});
-  const response=await fetch('/api/public-availability?'+params,{cache:'no-store'});
+  const response=await fetch('/api/public-availability?'+params,{cache:'no-store',signal:AbortSignal.timeout(15000)});
   const data=await response.json();
   if(token!==requestNumber)return;
+  if(!canQuote()||bookingContext()?.propertyId!==query.propertyId){invalidateAvailability();note(status,'Hotel booking configuration changed. Check availability again.',true);return;}
   if(!response.ok){note(status,data.error||'Room availability is temporarily unavailable.',true);return}
-  if(!Array.isArray(data.rooms))throw Error('Invalid inventory');
+  if(!validateAvailability(data,query))throw Error('Invalid inventory');
   if(!data.rooms.length){note(status,'No room types available for those dates. Try another date.',true);return}
   const available=data.rooms.filter(room=>room.availableRooms>0 && room.capacity>=query.guests);
   note(status,available.length?
@@ -144,7 +204,7 @@ form.addEventListener('submit',async(event)=>{
     'No rooms are currently free for the selected dates.',!available.length);
   for(const room of data.rooms){
    const card=document.createElement('article');
-   card.className='room-option';
+   card.className='room-option';card.setAttribute('data-room-type-id',room.id);
    const body=document.createElement('div');
    const title=document.createElement('h3');
    title.textContent=room.name;
@@ -159,13 +219,14 @@ form.addEventListener('submit',async(event)=>{
    button.textContent=canSelect?'Select room →':'Unavailable';
    if(canSelect)button.setAttribute('aria-label','Select room: '+room.name);
    button.addEventListener('click',()=>{
-    if(token!==requestNumber||checkoutInFlight)return;
+    if(token!==requestNumber||checkoutInFlight||!canQuote()||bookingContext()?.propertyId!==query.propertyId)return;
     selected=room;
     payForm.hidden=false;
     const selectedHeading=document.getElementById('selectedRoom');
     selectedHeading.textContent=room.name;
     document.getElementById('selectedDetails').textContent='Check in '+query.checkIn+' · Check out '+query.checkOut+' · '+query.nights+' night'+(query.nights===1?'':'s');
     document.getElementById('amount').textContent=money(room.nightlyRateMinor*query.nights);
+    renderQuoteSummary(room,query);
     payStatus.replaceChildren();
     applyCheckoutState();
     selectedHeading.focus({preventScroll:true});
@@ -177,28 +238,32 @@ form.addEventListener('submit',async(event)=>{
   }
  }catch{
   if(token===requestNumber)note(status,'Could not reach the live hotel availability service. Please try again.',true);
+ }finally{
+  if(token===requestNumber){availabilityInFlight=false;results.setAttribute('aria-busy','false');}
  }
 });
 
 payForm.addEventListener('submit',async(event)=>{
  event.preventDefault();
  if(checkoutInFlight)return;
- const provider=providerInputs.find(input=>input.checked)?.value||'paystack';
- if(!providerReady[provider]){note(payStatus,'That online payment method is not enabled for this property. No charge has been made.',true);return}
+ const provider=providerInputs.find(input=>input.checked)?.value;
+ if(!canQuote()||!provider||!providerReady[provider]){note(payStatus,'That online payment method is not enabled for this property. No charge has been made.',true);return}
  if(!selected||!selectedQuery||!payForm.reportValidity())return;
  const current=currentSelection();
- if(!current||current.checkIn!==selectedQuery.checkIn||current.checkOut!==selectedQuery.checkOut||current.guests!==selectedQuery.guests){
+ if(!current||current.checkIn!==selectedQuery.checkIn||current.checkOut!==selectedQuery.checkOut||current.guests!==selectedQuery.guests||current.propertyId!==selectedQuery.propertyId||current.currency!==selectedQuery.currency){
   invalidateAvailability();
   note(status,'Your stay details changed. Check availability again before continuing.',true);
   return;
  }
  checkoutInFlight=true;
+ const generation=++checkoutGeneration;
  const controls=[...form.querySelectorAll('input,select,button'),...results.querySelectorAll('button'),...payForm.querySelectorAll('input,select,textarea,button')];
  const prior=controls.map(control=>control.disabled);
+ restoreCheckoutControls=()=>{controls.forEach((control,index)=>{control.disabled=prior[index]});restoreCheckoutControls=null;};
  for(const control of controls)control.disabled=true;
  payButton.disabled=true;
  payForm.setAttribute('aria-busy','true');
- note(payStatus,'Preparing secure checkout…');
+ note(payStatus,'Preparing secure checkout…',false,true);
  let recoveryReference=null,recoveryProvider=provider;
  try{
   const payload={
@@ -217,28 +282,69 @@ payForm.addEventListener('submit',async(event)=>{
    body:JSON.stringify(payload),signal:AbortSignal.timeout(55000)
   });
   const data=await response.json();
+  if(generation!==checkoutGeneration)return;
   if(!response.ok){if(data?.recoveryRequired===true){recoveryReference=data.reference;if(['paystack','stripe'].includes(data.provider))recoveryProvider=data.provider;}throw Error(data.error||'Secure checkout is unavailable.');}
   const trustedUrl=provider==='stripe'?trustedStripeCheckoutUrl(data.authorizationUrl):/^https:\/\/checkout\.paystack\.com\/[A-Za-z0-9]+\/?$/.test(data.authorizationUrl||'');
   if(!trustedUrl||data.provider&&data.provider!==provider)
    throw Error('Unexpected payment provider response.');
   location.assign(data.authorizationUrl);
  }catch(error){
+  if(generation!==checkoutGeneration)return;
   checkoutInFlight=false;
-  controls.forEach((control,index)=>{control.disabled=prior[index]});
+  restoreCheckoutControls?.();
   payForm.setAttribute('aria-busy','false');
   const message=error.name==='TimeoutError'
    ?'Checkout could not be confirmed. Retry this same checkout to check whether a payment attempt already exists.'
    :error.message||'We could not confirm checkout initiation.';
   note(payStatus,recoveryReference?message:message+' Check any existing payment or receipt before starting another booking.',true);
   if(recoveryReference)showCheckoutRecovery(recoveryReference,recoveryProvider);
-  payButton.disabled=!providerReady[provider];
+  payButton.disabled=!canQuote()||!providerReady[provider];
   if(document.activeElement===document.body)payButton.focus({preventScroll:true});
  }
 });
 
+// A returned tab must never reuse an old displayed quote or start a new charge.
+function updateBookingDateLimits(adjustDeparture=false){
+ const hotelDay=bookingContext()?.today;
+ const today=dateNumber(hotelDay);
+ // Do not impose client-clock date bounds before the hotel context is known.
+ if(!Number.isFinite(today)){checkInInput.min='';checkOutInput.min='';checkOutInput.max='';return;}
+ checkInInput.min=hotelDay;
+ const arrival=dateNumber(checkInInput.value);
+ const validArrival=Number.isFinite(arrival)&&arrival>=today;
+ const start=validArrival?arrival:today;
+ checkOutInput.min=new Date(start+86400000).toISOString().slice(0,10);
+ checkOutInput.max=validArrival?new Date(start+30*86400000).toISOString().slice(0,10):'';
+ // Only correct a departure when a guest changes arrival. Never silently
+ // rewrite invalid dates supplied in a shared link or restored by the browser.
+ if(adjustDeparture&&validArrival&&checkOutInput.value&&
+    (checkOutInput.value<checkOutInput.min||checkOutInput.value>checkOutInput.max)){
+   checkOutInput.value=checkOutInput.min;
+ }
+}
+updateBookingDateLimits();
+window.addEventListener?.('hotel:property-updated',()=>{updateBookingDateLimits();const context=bookingContext();if(selectedQuery&&(!currentSelection()||context?.propertyId!==selectedQuery.propertyId||context?.currency!==selectedQuery.currency))invalidateAvailability();applyCheckoutState();});
+window.addEventListener?.('hotel:property-unavailable',()=>{updateBookingDateLimits();if(selectedQuery)invalidateAvailability();applyCheckoutState();});
+checkInInput.addEventListener('change',()=>updateBookingDateLimits(true));
+window.addEventListener?.('pageshow',event=>{
+ if(!event.persisted)return;
+ const hadCheckout=checkoutInFlight;
+ ++checkoutGeneration;
+ checkoutInFlight=false;
+ restoreCheckoutControls?.();
+ payForm.setAttribute('aria-busy','false');
+ updateBookingDateLimits();
+ invalidateAvailability();
+ void fetchCheckoutReadiness();
+ note(status,hadCheckout?'Check any existing payment or receipt before retrying. Search availability again.':'Your previous quote may have changed. Search availability again.',false);
+});
 const params=new URLSearchParams(location.search);
 if(params.has('checkIn')&&params.has('checkOut')){
  checkInInput.value=params.get('checkIn');
  checkOutInput.value=params.get('checkOut');
  if(params.has('guests'))guestsInput.value=params.get('guests');
+ updateBookingDateLimits();
+ // Forwarded dates are an availability search, never a checkout or room hold.
+ const searchForwarded=()=>{updateBookingDateLimits();if(currentSelection())form.requestSubmit?.();else note(status,'Review the selected dates and guests, then check availability.',true);};
+ if(window.HotelGuest?.catalog)void window.HotelGuest.catalog.then(searchForwarded,searchForwarded);else searchForwarded();
 }

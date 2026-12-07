@@ -8,19 +8,18 @@
   <title>My stay | Hotel</title>
   <link rel="stylesheet" href="/hotel.css">
   <script src="/appearance-init.js"></script>
-  <link rel="stylesheet" href="/site-shell.css?v=stay-visibility-20261205">
+  <link rel="stylesheet" href="/site-shell.css">
+  <script src="/site-shell.js" defer></script><script src="/public-property-ui.js" defer></script>
   <script src="/guest-stay.js?v=guest-privacy-20261206" defer></script>
 </head>
-<body>
-  <header class="masthead solid"><div class="wrap nav"><a class="brand" href="/">Hotel<span>.</span></a></div></header>
+<body data-guest-layout="stay">
+  <header class="masthead solid"><div class="wrap nav"><a class="brand" href="/" aria-label="Hotel home">Hotel<span>.</span></a><nav class="navlinks" aria-label="Guest navigation"><a href="/rooms.html">Rooms &amp; suites</a><a href="/services.html">Guest services</a><a href="/stay.html" aria-current="page">My Stay</a><a href="/receipts.html">My receipts</a><a href="/contact.html">Contact</a></nav><button class="menu-button" type="button" data-menu aria-label="Open guest menu" aria-expanded="false">☰</button></div></header>
   <main class="section stay-workspace">
-    <div class="wrap form-shell">
-      <div>
+    <div class="wrap form-shell stay-layout">
+      <div class="stay-intro">
         <p class="eyebrow">My stay</p>
         <h1>View your reservation</h1>
-        <p class="lead">Open this page in the tab you used for checkout to see your latest stay details.</p>
-        <p>For changes or questions, contact the property team. The hotel must approve cancellation, rescheduling or refunds.</p>
-        <a class="button outline" href="/contact.html">Contact the hotel</a>
+        <p class="lead">Use the tab you booked in, or enter a private access code to view your stay on another device.</p>
       </div>
       <section class="panel" aria-labelledby="stay-details-title">
         <h2 id="stay-details-title">Stay details</h2>
@@ -31,15 +30,17 @@
           <button type="submit" class="button">Open stay</button>
         </form>
         <p id="stay-status" role="status" aria-live="polite"></p>
+        <p id="stay-access-mode" class="note" hidden></p>
+        <button id="stay-end-access" type="button" class="button outline" hidden>End access on this tab</button>
         <dl id="stay-dates" hidden>
           <dt>Check-in</dt><dd id="stay-check-in"></dd>
           <dt>Check-out</dt><dd id="stay-check-out"></dd>
         </dl>
         <button id="stay-refresh" type="button" class="button" hidden>Check again</button>
-        <button id="stay-transfer-close" type="button" class="button outline" hidden>Close transferred access</button>
+        <button id="stay-transfer-close" type="button" class="button outline" hidden>Revoke shared access code</button>
         <section id="stay-transfer-create" aria-labelledby="stay-transfer-title" hidden>
           <h3 id="stay-transfer-title">Open on another device</h3>
-          <p>Create a private code that can view these stay details and recent folio entries for 15 minutes. You can revoke it here at any time.</p>
+          <p>Share dates and stay status for up to 15 minutes. No personal details, payments or changes. Revoke the code anytime.</p>
           <button id="stay-transfer-button" type="button" class="button outline">Create access code</button>
           <p id="stay-transfer-status" role="status" aria-live="polite"></p>
           <div id="stay-transfer-output" class="field" hidden>
@@ -49,7 +50,7 @@
         </section>
         <section id="stay-handoff" aria-labelledby="stay-handoff-title" hidden>
           <h3 id="stay-handoff-title">Arrival and departure</h3>
-          <p>Ask front desk to confirm your arrival or departure. Staff will verify and update your stay.</p>
+          <p id="stay-handoff-help">Request arrival or departure confirmation from front desk. Check-in requests are available during your reserved stay.</p>
           <button id="stay-handoff-button" class="button outline" type="button" hidden></button>
           <p id="stay-handoff-status" role="status" aria-live="polite"></p>
         </section>
@@ -64,7 +65,7 @@
         </section>
         <section id="stay-profile" aria-labelledby="stay-profile-title" hidden>
           <h3 id="stay-profile-title">Profile and privacy</h3>
-          <p>This is accountless access for this verified checkout tab. It is not a password account. Personal details are never available through a transferred access code.</p>
+          <p>This is accountless access. Personal details stay private when a code is shared.</p>
           <button id="stay-profile-button" type="button" class="button outline">View my profile</button>
           <p id="stay-profile-status" role="status" aria-live="polite"></p>
           <dl id="stay-profile-details" hidden>
@@ -87,12 +88,11 @@
           </form>
           <div id="stay-data-actions" hidden>
             <h4>Your data</h4>
-            <p>Ask the hotel for a copy of your data or request deletion where retention law and active stay obligations permit. A request does not immediately erase booking or financial records.</p>
+            <p>Request your data or deletion. Legal retention and active stay obligations may apply; records are not erased immediately.</p>
             <button id="stay-data-access" type="button" class="button outline">Request my data</button>
             <button id="stay-data-erasure" type="button" class="button outline">Request deletion</button>
             <p id="stay-data-status" role="status" aria-live="polite"></p>
           </div>
-          <button id="stay-end-access" type="button" class="button outline">End access on this tab</button>
         </section>
         <p id="stay-change-status" role="status" aria-live="polite" hidden></p>
         <form id="stay-change" method="post" action="/api/guest-stay" hidden>
@@ -111,7 +111,7 @@
           </fieldset>
           <section id="stay-price-quote" aria-labelledby="stay-price-title">
             <h4 id="stay-price-title">Replacement room-price estimate</h4>
-            <p>Check the current room-price estimate before requesting new dates. Availability and final approval remain with the hotel.</p>
+            <p>Check the estimated price for new dates. Hotel approval is required.</p>
             <button id="stay-price-quote-button" type="button" class="button outline">Show estimate</button>
             <p id="stay-price-quote-status" role="status" aria-live="polite"></p>
             <div id="stay-price-consent" hidden>
@@ -123,8 +123,24 @@
           <button type="submit" class="button">Send request for review</button>
           <p id="stay-change-message" role="status" aria-live="polite"></p>
         </form>
+        <section id="stay-review" aria-labelledby="stay-review-heading" hidden>
+          <h3 id="stay-review-heading">Review your completed stay</h3>
+          <p>One public review per verified stay. Sharing is optional and separate from private feedback.</p>
+          <button type="button" class="button outline" id="stay-review-load">Check review status</button>
+          <p id="stay-review-status" role="status" aria-live="polite"></p>
+          <div id="stay-review-record" hidden><p id="stay-review-rating"></p><p id="stay-review-comment" style="overflow-wrap:anywhere"></p></div>
+          <form id="stay-review-form" hidden>
+            <div class="field"><label for="stay-review-score">Your rating</label><select name="rating" id="stay-review-score" required><option value="">Choose a rating</option><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Fair</option><option value="2">2 — Poor</option><option value="1">1 — Very poor</option></select></div>
+            <div class="field"><label for="stay-review-text">Public review</label><textarea id="stay-review-text" name="comment" minlength="10" maxlength="1500" rows="4" required></textarea></div>
+            <p>Keep private details out of reviews. The hotel moderates submissions. Withdraw consent from your original stay access to remove your review and rating.</p>
+            <label for="stay-review-consent"><input type="checkbox" id="stay-review-consent" name="consent" required> I consent to publishing this rating and review as “Verified guest” on the hotel website.</label>
+            <button type="submit" class="button">Submit for moderation</button>
+          </form>
+          <button type="button" class="button outline" id="stay-review-withdraw" hidden>Withdraw public review and consent</button>
+        </section>
         <noscript><p>Enable JavaScript to view your stay from this checkout tab.</p></noscript>
       </section>
+      <aside class="stay-support" aria-label="More stay services"><p>The hotel must approve cancellation, rescheduling or refunds.</p><div class="hstack stay-quick-links"><a class="button outline" href="/receipts.html">My receipts</a><a class="button outline" href="/services.html">Request a service</a><a class="button outline" href="/support.html">Feedback &amp; support</a><a class="button outline" href="/contact.html">Contact the hotel</a></div></aside>
     </div>
   </main>
 </body>

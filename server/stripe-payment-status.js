@@ -1,12 +1,11 @@
-import {createRequire} from 'node:module';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {stripeMode,stripeRequest,validStripeSession} from './stripe-payments.js';
 
-const require=createRequire(import.meta.url);
+import {receiptQrFields} from './receipt-qr.js';
 const REF=/^hotel-[a-f0-9-]{36}$/i,UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function reply(res,status,body){res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');return res.status(status).json(body);}
 
-export async function handleStripePaymentStatus(req,res,env=process.env,request=fetch){
+export async function handleStripePaymentStatus(req,res,env=process.env,request=fetch,renderQr){
  if(req.method!=='GET'){res.setHeader('Allow','GET');return reply(res,405,{error:'Method not allowed'});}
  const reference=req.query?.reference;
  if(typeof reference!=='string'||!REF.test(reference))return reply(res,422,{error:'Invalid payment reference'});
@@ -53,8 +52,7 @@ export async function handleStripePaymentStatus(req,res,env=process.env,request=
   if(confirmed){
    body.receipt={reference,amountMinor:checkout.amount_total,currency:'NGN',paidAt};
    if(req.query?.qr==='1'){
-    const QRCode=require('qrcode');
-    body.receipt.qr=await QRCode.toDataURL(reference,{width:240,margin:2,errorCorrectionLevel:'M'});
+    Object.assign(body.receipt,await receiptQrFields(reference,renderQr));
    }
   }
   return reply(res,200,body);

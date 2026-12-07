@@ -62,6 +62,7 @@ export async function allocateCheckoutAttempt(db,attempt,params,request,rpc){
   try{
    const existing=await findCheckoutAttempt(db,attempt.reference,request);
    if(existing)return {status:409,body:recoveryResponse(attempt.reference,existing.status,existing.payment_provider)};
+   if(error?.code===422)return {status:422,body:{error:error.message}};
   }catch{}
   if(error?.code===409)return {status:409,body:{error:error.message}};
   return {status:503,body:recoveryResponse(attempt.reference)};

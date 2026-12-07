@@ -12,14 +12,28 @@ function list(){
       Number.isSafeInteger(r.amountMinor) && r.amountMinor>0 && typeof r.savedAt==='string').slice(0,25):[];
  }catch{return []}
 }
-function saveVerified(data,ref){
- if(data?.paymentStatus!=='verified'||!data.receipt||!REFERENCE.test(ref||'') ||
+const providerFor=value=>value==='stripe'?'stripe':'paystack';
+function statusUrl(ref,provider='paystack',qr=false){
+ if(!REFERENCE.test(ref||'')||!['paystack','stripe'].includes(provider)||(provider==='stripe'&&ref.startsWith('hoteldemo-')))throw Error('Invalid payment reference or provider');
+ const params=new URLSearchParams({reference:ref});
+ if(provider==='stripe')params.set('action','status');
+ if(qr)params.set('qr','1');
+ return (provider==='stripe'?'/api/stripe':'/api/payment-status')+'?'+params;
+}
+function callbackUrl(ref,provider='paystack'){
+ if(!REFERENCE.test(ref||'')||!['paystack','stripe'].includes(provider))throw Error('Invalid payment reference or provider');
+ return '/payment-callback.html?'+new URLSearchParams({reference:ref,provider});
+}
+function saveVerified(data,ref,provider='paystack'){
+ if(!['paystack','stripe'].includes(provider)||(provider==='stripe'&&ref?.startsWith('hoteldemo-'))||
+    data?.paymentStatus!=='verified'||!data.receipt||!REFERENCE.test(ref||'') ||
     data.receipt.reference!==ref||data.receipt.currency!=='NGN'||
     !Number.isSafeInteger(data.receipt.amountMinor)||data.receipt.amountMinor<=0 ||
     (data.demoPurchase===true && !ref.startsWith('hoteldemo-'))||
     (data.demoPurchase!==true && !ref.startsWith('hotel-')))return null;
  const record={
   reference:ref,
+  provider,
   currency:'NGN',
   amountMinor:data.receipt.amountMinor,
   paidAt:typeof data.receipt.paidAt==='string'?data.receipt.paidAt:null,
@@ -52,5 +66,5 @@ function download(record){
  setTimeout(()=>URL.revokeObjectURL(url),3000);
  return true;
 }
-window.HotelReceipts={list,saveVerified,download,format:fmt};
+window.HotelReceipts={list,saveVerified,download,format:fmt,providerFor,statusUrl,callbackUrl};
 })();

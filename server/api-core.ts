@@ -11,14 +11,14 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'service_department' | 'party_limit' | 'slot_count' | 'service_booking_status' | 'service_booking_note' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'privacy_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
+type ParamType = 'review_decision' | 'public_profile' | 'profile_version' | 'service_department' | 'party_limit' | 'slot_count' | 'service_booking_status' | 'service_booking_note' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'privacy_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
 const keyRe = /^[a-z][a-z_]*$/;
 
 export const resources = new Set([
-  'properties','staff_memberships','property_features','room_types','rooms','guests',
+  'properties','hotel_guest_reviews','hotel_public_profiles','staff_memberships','property_features','room_types','rooms','guests',
   'reservations','folios','folio_entries','restaurant_tables','menu_items','stock_items',
   'stock_balances','recipe_ingredients','restaurant_orders','restaurant_order_lines',
   'stock_movements','stock_counts','suppliers','purchase_orders','purchase_order_lines','purchase_order_receipts','purchase_order_receipt_lines',
@@ -26,8 +26,9 @@ export const resources = new Set([
 ]);
 export const actions: Record<string,{fn:string;fields:Field[]}> = {
   create_property:{fn:'create_hotel_property',fields:[['p_name','name'],['p_timezone','timezone',true]]},
+  moderate_guest_review:{fn:'hotel_moderate_guest_review',fields:[['p_property','uuid'],['p_review','uuid'],['p_expected_version','version'],['p_decision','review_decision']]},
+  save_public_profile:{fn:'hotel_save_public_profile',fields:[['p_property','uuid'],['p_expected_version','profile_version'],['p_content','public_profile'],['p_published','boolean']]},
   set_feature:{fn:'set_hotel_feature',fields:[['p_property','uuid'],['p_feature','feature'],['p_enabled','boolean']]},
-  add_staff:{fn:'add_hotel_staff',fields:[['p_property','uuid'],['p_user','uuid'],['p_role','role']]},
   list_staff_access:{fn:'hotel_list_staff_access',fields:[['p_property','uuid']]},
   update_staff_access:{fn:'hotel_update_staff_access',fields:[['p_property','uuid'],['p_user','uuid'],['p_expected_role','staff_role'],['p_expected_active','boolean'],['p_role','staff_role'],['p_active','boolean']]},
   list_staff_invites:{fn:'hotel_list_staff_invites',fields:[['p_property','uuid']]},
@@ -52,6 +53,7 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   daily_close_state:{fn:'hotel_daily_close_state',fields:[['p_property','uuid'],['p_day','date']]},
   record_daily_close:{fn:'hotel_record_daily_close',fields:[['p_property','uuid'],['p_day','date'],['p_fingerprint','text'],['p_note','close_reason']]},
   list_reconciliation_reviews:{fn:'hotel_list_reconciliation_reviews',fields:[['p_property','uuid']]},
+  reconciliation_review_history:{fn:'hotel_reconciliation_review_history',fields:[['p_property','uuid'],['p_reference','text']]},
   record_reconciliation_review:{fn:'hotel_record_reconciliation_review',fields:[['p_property','uuid'],['p_review','uuid'],['p_reference','text'],['p_follow_up','boolean'],['p_note','close_reason']]},
   update_enquiry:{fn:'hotel_update_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_status','enquiry_status'],['p_note','note'],['p_version','version']]},
   assign_event_enquiry:{fn:'hotel_assign_event_enquiry',fields:[['p_property','uuid'],['p_enquiry','uuid'],['p_assignee','uuid'],['p_version','version']]},
@@ -79,13 +81,15 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   approve_purchase_order:{fn:'approve_hotel_purchase_order',fields:[['p_property','uuid'],['p_order','uuid']]},
   receive_purchase_order:{fn:'receive_hotel_purchase_order',fields:[['p_property','uuid'],['p_order','uuid'],['p_lines','receipt_lines'],['p_request_key','uuid']]},
   cancel_draft_purchase_order:{fn:'cancel_draft_hotel_purchase_order',fields:[['p_property','uuid'],['p_order','uuid'],['p_reason','close_reason']]},
+  close_purchase_order:{fn:'close_hotel_purchase_order',fields:[['p_property','uuid'],['p_order','uuid'],['p_reason','close_reason'],['p_version','version']]},
   open_restaurant_order:{fn:'open_restaurant_order',fields:[['p_property','uuid'],['p_table','uuid',true],['p_folio','uuid',true],['p_request_key','uuid']]},
   add_restaurant_item:{fn:'add_restaurant_item',fields:[['p_property','uuid'],['p_order','uuid'],['p_menu_item','uuid'],['p_quantity','quantity']]},
   create_restaurant_table:{fn:'create_hotel_restaurant_table',fields:[['p_property','uuid'],['p_label','text'],['p_seats','seats']]},
-  update_food_preparation:{fn:'hotel_update_food_preparation',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_preparation']]},
+  assign_food_order:{fn:'hotel_assign_food_order',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_assignee','uuid',true],['p_version','version']]},
+  update_food_preparation:{fn:'hotel_update_food_preparation',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_preparation'],['p_note','food_handoff_note'],['p_version','version']]},
   update_food_handoff:{fn:'hotel_update_food_handoff',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_handoff_status'],['p_note','food_handoff_note'],['p_version','version']]},
   update_turnover:{fn:'hotel_update_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_status','turnover_status']]},
-  assign_turnover:{fn:'hotel_assign_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_assignee','uuid',true]]},
+  assign_turnover:{fn:'hotel_assign_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_assignee','uuid',true],['p_version','version']]},
   set_room_condition:{fn:'set_hotel_room_condition',fields:[['p_property','uuid'],['p_room','uuid'],['p_condition','condition']]},
   finalize_restaurant_order:{fn:'finalize_restaurant_order',fields:[['p_property','uuid'],['p_order','uuid']]}
 };
@@ -96,6 +100,23 @@ export class ApiError extends Error {
 }
 function onlyString(v: string | string[] | undefined): string | undefined {return Array.isArray(v)?undefined:v;}
 function check(type:ParamType,value:unknown):unknown {
+  if(type==='profile_version'){
+    if(!Number.isSafeInteger(value)||Number(value)<0||Number(value)>=2147483646)throw new ApiError(422,'Invalid public profile version');
+    return value;
+  }
+  if(type==='public_profile'){
+    const max:Record<string,number>={name:140,description:1600,address:300,email:254,phone:25,logoPath:160,heroPath:160};
+    const keys=[...Object.keys(max),'services'];
+    if(!value||typeof value!=='object'||Array.isArray(value))throw new ApiError(422,'Invalid public property profile');
+    const row=value as Record<string,unknown>;
+    if(Object.keys(row).length!==keys.length||keys.some(k=>!Object.hasOwn(row,k)))throw new ApiError(422,'Invalid public property profile');
+    for(const [k,n] of Object.entries(max)){
+      const v=row[k];if(typeof v!=='string'||v!==v.trim()||v.length>n||/[\u0000-\u001f\u007f]/u.test(v))throw new ApiError(422,'Invalid public property profile');
+    }
+    const services=row.services;
+    if(String(row.name).length<2||(row.email!==''&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(row.email)))||(row.phone!==''&&!/^[+0-9 ()-]{7,25}$/.test(String(row.phone)))||!Array.isArray(services)||new Set(services).size!==services.length||services.some(v=>!['dining','event','housekeeping','laundry','room_service','transport','concierge','facility_appointment'].includes(v)))throw new ApiError(422,'Invalid public property profile');
+    return row;
+  }
   if(type==='checklist'){
     const keys=['bathroom','linen','surfaces','amenities','safety'];
     if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==keys.length||Object.keys(value).some(k=>!keys.includes(k))||keys.some(k=>typeof (value as Record<string,unknown>)[k]!=='boolean'))throw new ApiError(422,'Complete the room inspection checklist');
@@ -119,7 +140,7 @@ function check(type:ParamType,value:unknown):unknown {
       const row=line as Record<string,unknown>,expected=receiving?['stock_item_id','quantity']:['stock_item_id','quantity','unit_cost_minor'];
       if(Object.keys(row).length!==expected.length||Object.keys(row).some(key=>!expected.includes(key)))throw new ApiError(422,'Invalid inventory order line');
       const item=check('uuid',row.stock_item_id) as string,quantity=row.quantity;
-      if(seen.has(item)||typeof quantity!=='number'||!Number.isFinite(quantity)||quantity<=0||quantity>1e8||Math.round(quantity*1000)!==quantity*1000)throw new ApiError(422,'Invalid inventory order quantity');
+      if(seen.has(item)||typeof quantity!=='number'||!Number.isFinite(quantity)||quantity<=0||quantity>1e8||Number(quantity.toFixed(3))!==quantity)throw new ApiError(422,'Invalid inventory order quantity');
       seen.add(item);
       if(receiving)return {stock_item_id:item,quantity};
       const cost=row.unit_cost_minor;
@@ -159,7 +180,7 @@ function check(type:ParamType,value:unknown):unknown {
   if(type==='quantity'||type==='stock_level'||type==='stock_count'||type==='delta'){
     if(typeof value!=='number'||!Number.isFinite(value)||Math.abs(value)>1e8||
       (type==='quantity'&&value<=0)||(type==='stock_level'&&value<0)||(type==='stock_count'&&value<0)||(type==='delta'&&value===0)||
-      Math.round(value*1000)!==value*1000)throw new ApiError(422,'Invalid quantity');
+      Number(value.toFixed(3))!==value)throw new ApiError(422,'Invalid quantity');
     return value;
   }
   if(typeof value!=='string')throw new ApiError(422,'Expected a text field');
@@ -169,6 +190,7 @@ function check(type:ParamType,value:unknown):unknown {
     if(!/^\d{4}-\d{2}-\d{2}$/.test(s)||Number.isNaN(Date.parse(s+'T00:00:00Z'))||
       new Date(s+'T00:00:00Z').toISOString().slice(0,10)!==s)throw new ApiError(422,'Invalid date');
   }
+  if(type==='review_decision'&&!['published','rejected','hidden'].includes(s))throw new ApiError(422,'Invalid review decision');
   if(type==='name'&&!nameRe.test(s))throw new ApiError(422,'Invalid name');
   if(type==='contact'&&(s.length>240||s.includes('\u0000')))throw new ApiError(422,'Invalid supplier contact');
   if(type==='menu_category'&&(s.length<1||s.length>60))throw new ApiError(422,'Invalid menu category');
@@ -182,7 +204,7 @@ function check(type:ParamType,value:unknown):unknown {
   if(type==='catalog_kind'&&!['room-types','menu-items'].includes(s))throw new ApiError(422,'Invalid image category');
   if(type==='image_path'&&(s.length>240||!/^[0-9a-f-]{36}\/(?:room-types|menu-items)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/.test(s)))throw new ApiError(422,'Invalid image reference');
   if(type==='food_reference'&&!/^food-[a-f0-9-]{36}$/.test(s))throw new ApiError(422,'Invalid food order reference');
-  if(type==='food_preparation'&&!['preparing','ready'].includes(s))throw new ApiError(422,'Invalid preparation status');
+  if(type==='food_preparation'&&!['preparing','ready','exception'].includes(s))throw new ApiError(422,'Invalid preparation status');
   if(type==='food_handoff_status'&&!['in_progress','exception'].includes(s))throw new ApiError(422,'Invalid food handoff status');
   if(type==='turnover_status'&&!['in_progress','completed'].includes(s))throw new ApiError(422,'Invalid housekeeping status');
   if(type==='inspection_outcome'&&!['passed','reclean','maintenance'].includes(s))throw new ApiError(422,'Invalid inspection result');
@@ -201,7 +223,8 @@ function check(type:ParamType,value:unknown):unknown {
   return s;
 }
 export function validateAction(action:string,input:unknown):{fn:string;params:Record<string,unknown>}{
-  const op=actions[action];if(!op)throw new ApiError(404,'Unknown action');
+  if(!Object.hasOwn(actions,action))throw new ApiError(404,'Unknown action');
+  const op=actions[action];
   if(typeof input!=='object'||!input||Array.isArray(input))throw new ApiError(400,'Expected a JSON object');
   const body=input as Record<string,unknown>;
   if(Object.keys(body).some(k=>!op.fields.some(([field])=>field===k)))throw new ApiError(422,'Unrecognized field');
@@ -214,6 +237,15 @@ export function validateAction(action:string,input:unknown):{fn:string;params:Re
     }
     params[field]=check(type,body[field]);
   }
+  if(action==='save_public_profile'){
+    const content=params.p_content as Record<string,unknown>;
+    const prefix=String(params.p_property).toLowerCase()+'/property-media/';
+    for(const field of ['logoPath','heroPath']){
+      const path=String(content[field]);
+      if(path!==''&&(!path.startsWith(prefix)||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(jpg|jpeg|png|webp)$/.test(path.slice(prefix.length))))throw new ApiError(422,'Invalid property image reference');
+    }
+  }
+  if(action==='stock_adjustment' &&((params.p_reason==='waste'&&Number(params.p_delta)>=0)||(['receipt','return'].includes(String(params.p_reason))&&Number(params.p_delta)<=0)))throw new ApiError(422,'Movement quantity has the wrong sign');
   if(action==='close_reservation'||(action==='change_reservation'&&['cancelled','no_show'].includes(String(params.p_status))))throw new ApiError(409,'Hotel approval request required for reservation change');
   if(action==='request_reservation_change'){
     const start=params.p_replacement_check_in,end=params.p_replacement_check_out;
@@ -221,7 +253,7 @@ export function validateAction(action:string,input:unknown):{fn:string;params:Re
       if(typeof start!=='string'||typeof end!=='string'||end<=start||(Date.parse(end)-Date.parse(start))/86400000>30)throw new ApiError(422,'Choose valid replacement dates (up to 30 nights)');
     }else if(start!=null||end!=null)throw new ApiError(422,'Replacement dates are only allowed for rescheduling');
   }
-  if(action==='update_food_handoff'&&params.p_status==='exception'&&String(params.p_note).trim().length<10)throw new ApiError(422,'Describe the delivery issue in at least 10 characters');
+  if(['update_food_handoff','update_food_preparation'].includes(action)&&params.p_status==='exception'&&String(params.p_note).trim().length<10)throw new ApiError(422,'Describe the delivery issue in at least 10 characters');
   if(action==='create_reservation'&&String(params.p_check_out)<=String(params.p_check_in))throw new ApiError(422,'Departure must follow arrival');
   return {fn:op.fn,params};
 }
@@ -244,7 +276,7 @@ function safeDatabaseError(code:string|undefined,message:string|undefined,status
   if(code==='42501'||status===401||status===403)return new ApiError(403,'Not authorized for this operation');
   if(code==='40001')return new ApiError(409,'This record changed. Refresh before saving.');
   if(code==='23505'||code==='23P01')return new ApiError(409,'A conflicting record already exists');
-  const known=['Invalid service resource','Invalid availability slot','Service resource unavailable','Availability overlaps an existing slot','An event venue can have only one booking per slot','Resource unavailable for this department','Selected availability does not match this request','This enquiry already has a confirmed arrangement','A confirmed arrangement needs manager review before the enquiry can be cancelled','Invalid arrangement update','Invalid arrangement transition','No available room for these dates','Guest not found','Room type not found',
+  const known=['Invalid public property profile','Property image upload not found','Invalid service resource','Invalid availability slot','Service resource unavailable','Availability overlaps an existing slot','An event venue can have only one booking per slot','Resource unavailable for this department','Selected availability does not match this request','This enquiry already has a confirmed arrangement','A confirmed arrangement needs manager review before the enquiry can be cancelled','Invalid arrangement update','Invalid arrangement transition','No available room for these dates','Guest not found','Room type not found',
     'Room is not ready','Invalid status transition','Invalid stay dates','Room-service folio is not checked in',
     'Insufficient stock','Insufficient ingredient stock','Recipe missing for a stock-tracked item',
     'Order is not open','Restaurant disabled','Reservations disabled','Inventory disabled','Required stock item unavailable','Invalid day close review','Close the day after it ends in the hotel time zone',
@@ -260,9 +292,9 @@ function safeDatabaseError(code:string|undefined,message:string|undefined,status
     'Duplicate stock item line','Invalid purchase order quantity or cost','Stock item not found',
     'Invalid delivery receipt','Invalid delivery receipt line','Duplicate delivery line','Purchase order not found',
     'Purchase order cannot be submitted','Purchase order is not awaiting manager approval','Purchase order is not receiving deliveries','Delivery exceeds outstanding quantity',
-    'Only an unsent draft order may be cancelled','Provide a cancellation reason','Housekeeping disabled',
+    'Only an unsent draft order may be cancelled','Purchase order cannot be closed','Conflicting purchase closure reason','Movement quantity has the wrong sign','Provide a cancellation reason','Housekeeping disabled',
     'Housekeeping staff member unavailable','Turnover unavailable','Turnover unavailable for assignment',
-    'Invalid food handoff update','Order is not available for handoff','Invalid food handoff transition','Invalid shift handoff','A vehicle can have only one trip per slot',
+    'Invalid food handoff update','Invalid preparation transition','Order is not available for preparation','Paid food order unavailable','Food order requires payment review','Restaurant staff member unavailable','Food service already attended','Invalid food workflow version','Order is not available for handoff','Invalid food handoff transition','Invalid shift handoff','A vehicle can have only one trip per slot',
     'Invalid reconciliation review','Payment reference unavailable for review'];
   if(message&&known.includes(message))return new ApiError(message.startsWith('No available')?409:422,message);
   return new ApiError(status>=400&&status<500?422:502,'Unable to complete the requested operation');
@@ -295,16 +327,28 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
       const limit=limitRaw===undefined?50:Number(limitRaw);
       if(!Number.isInteger(limit)||limit<1||limit>100)throw new ApiError(422,'Invalid limit');
       const projection:Record<string,string>={
+        hotel_guest_reviews:'id,property_id,rating,comment,status,version,created_at,published_at',
         suppliers:'id,name,contact',
-        purchase_orders:'id,supplier_id,status,created_at',
+        purchase_orders:'id,supplier_id,status,created_at,version,closure_reason,closed_at',
         purchase_order_lines:'purchase_order_id,stock_item_id,quantity,received_quantity,unit_cost_minor',
         purchase_order_receipts:'id,purchase_order_id,request_key,created_at',
         purchase_order_receipt_lines:'receipt_id,purchase_order_id,stock_item_id,quantity,unit_cost_minor',
         audit_events:'id,property_id,actor_user_id,action,entity_type,entity_id,created_at'
       };
+      const inventorySort:Record<string,string>={hotel_guest_reviews:'created_at.desc,id.desc',suppliers:'id.asc',stock_items:'id.asc',stock_balances:'stock_item_id.asc',purchase_orders:'created_at.desc,id.desc',purchase_order_lines:'purchase_order_id.asc,stock_item_id.asc',purchase_order_receipts:'created_at.desc,id.desc',purchase_order_receipt_lines:'receipt_id.asc,stock_item_id.asc',stock_counts:'created_at.desc,id.desc',stock_movements:'created_at.desc,id.desc'};
+      const offsetRaw=onlyString(req.query?.offset);
+      if(req.query?.offset!==undefined&&(!Object.hasOwn(inventorySort,resource)||!offsetRaw||!/^\d{1,5}$/.test(offsetRaw)||Number(offsetRaw)>10000))throw new ApiError(422,'Invalid inventory page offset');
       const params=new URLSearchParams({select:projection[resource]||'*',limit:String(limit)});
+      if(offsetRaw!==undefined){params.set('offset',offsetRaw);params.set('order',inventorySort[resource]);}
+      if(req.query?.item!==undefined){const item=onlyString(req.query.item);if(!['stock_movements','stock_counts'].includes(resource)||!item||!uuid.test(item))throw new ApiError(422,'Invalid stock item filter');params.set('stock_item_id','eq.'+item);}
+
       if(resource!=='properties')params.set('property_id','eq.'+property);
-      if(resource==='guest_enquiries'||resource==='reservations'||resource==='reservation_change_requests'||resource==='stock_counts'||resource==='audit_events')params.set('order','created_at.desc');
+      if(resource==='hotel_guest_reviews'){
+        const state=onlyString(req.query?.state)??'pending';
+        if(!['pending','published','rejected','hidden','withdrawn'].includes(state))throw new ApiError(422,'Choose a review state');
+        params.set('status','eq.'+state);params.set('order','created_at.desc,id.desc');
+      }
+      if(resource==='guest_enquiries'||resource==='reservations'||resource==='reservation_change_requests'||resource==='audit_events'||(resource==='stock_counts'&&offsetRaw===undefined))params.set('order','created_at.desc');
       if(resource==='housekeeping_tasks'&&req.query?.lane!==undefined){
         const lane=onlyString(req.query.lane);
         if(lane==='turnover')params.set('or','(reservation_id.is.null,status.in.(pending,in_progress))');

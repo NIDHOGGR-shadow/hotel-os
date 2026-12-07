@@ -1,5 +1,6 @@
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {stripeMode,validateStripeSignature,stripeRequest,validStripeSession} from './stripe-payments.js';
+import {queueBookingReceipt} from './notification-outbox.js';
 
 const REF=/^hotel-[a-f0-9-]{36}$/i;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -61,6 +62,13 @@ export async function handleStripeWebhook(req,res,env=process.env,request=fetch,
   if(!settled.ok)throw Error('Settlement unavailable');
   const bookingStatus=await settled.json();
   if(!['confirmed','unknown','manual_review','duplicate'].includes(bookingStatus))throw Error('Unexpected settlement response');
-  return reply(res,200,{received:true,processed:bookingStatus!=='duplicate',bookingStatus});
+  let emailStatus='not_applicable';
+  if(mode==='live'&&['confirmed','duplicate'].includes(bookingStatus)){
+   // Settlement already queued the receipt. Opportunistic delivery is safe to
+   // retry through the durable outbox even when the original response was lost.
+   try{emailStatus=await queueBookingReceipt({base:db.url,headers,env,request},{reference,isDemo:false});}
+   catch{emailStatus='queued_or_review';}
+  }
+  return reply(res,200,{received:true,processed:bookingStatus!=='duplicate',bookingStatus,emailStatus});
  }catch{return reply(res,503,{error:'Unable to process Stripe webhook.'});}
 }

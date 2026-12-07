@@ -15,7 +15,8 @@ function verified(status='success',domain='live'){
 }
 test('Callback file can display a transaction status without announcing a booking confirmation',()=>{
  const html=readFileSync(resolve('payment-callback.html'),'utf8');
- assert.match(html,/provider==='stripe'\?'\/api\/stripe\?action=status':'\/api\/payment-status'/);
+ assert.match(html,/window\.HotelReceipts\.statusUrl\(ref,provider,true\)/);
+ // The provider-specific URL and query parameters are exercised by receipt-provider-ui.test.mjs.
  assert.match(html,/not yet confirmed/);
  assert.doesNotMatch(html,/PAYSTACK_SECRET_KEY/);
 });

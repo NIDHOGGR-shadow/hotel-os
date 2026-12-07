@@ -7,14 +7,15 @@
 <meta name="theme-color" content="#201b1a">
 <title>HOTEL | Secure Staff Access</title>
 <link rel="stylesheet" href="/hotel.css">
-<link rel="stylesheet" href="/manage.css?v=operations-20261113">
+<link rel="stylesheet" href="/manage.css?v=compact-20261207">
+<script src="/staff-appearance.js"></script>
 </head>
 <body class="admin-body">
 <header class="admin-header">
   <div class="wrap admin-top">
     <a href="/" class="brand">HOTEL<span>.</span></a>
     <span class="admin-marker">PROPERTY MANAGEMENT</span>
-    <a class="admin-link" href="/" target="_blank" rel="noopener">View guest website ↗</a>
+    <div class="admin-header-actions"><label class="staff-appearance-label" for="staffAppearance">Appearance</label><select id="staffAppearance" aria-label="Staff appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select><a class="admin-link" href="/" target="_blank" rel="noopener">Guest website ↗</a></div>
   </div>
 </header>
 <main class="wrap manage-main">
@@ -23,8 +24,8 @@
   <div>
     <div class="eyebrow">Hotel operations</div>
     <h1>Manage your<br>property.</h1>
-    <p class="lead">Rooms, rates, guests and daily operations in one workspace.</p>
-    <p class="helper">Sign in with the account approved by your HOTEL owner.</p>
+
+
   </div>
   <form id="loginForm" class="admin-card">
     <h2>Staff sign in</h2>
@@ -36,7 +37,7 @@
     </div>
     <button type="button" class="admin-text-button" id="forgotPasswordButton">Forgot password?</button>
     <button class="button full" id="loginButton" type="submit">Sign in securely →</button>
-    <p class="helper">Staff access is invitation-only. Your account must be approved by the HOTEL owner.</p>
+    <p class="helper">Staff access is by invitation only.</p>
     <p class="form-message" id="loginStatus" role="status" aria-live="polite"></p>
   </form>
 </section>
@@ -44,8 +45,8 @@
   <div>
     <div class="eyebrow">ACCOUNT RECOVERY</div>
     <h1>Reset your<br>password.</h1>
-    <p class="lead">Enter the email address associated with your approved HOTEL account.</p>
-    <p class="helper">If an account exists, you will receive a secure recovery link. Staff access remains invitation-only.</p>
+
+    <p class="helper">If registered, you’ll receive a recovery link.</p>
   </div>
   <form id="resetPasswordForm" class="admin-card">
     <h2>Request a password reset</h2>
@@ -60,8 +61,8 @@
   <div>
     <div class="eyebrow">PRIVATE STAFF INVITATION</div>
     <h1>Welcome<br>to HOTEL.</h1>
-    <p class="lead">Your HOTEL owner has approved your account. Set a personal password to finish accepting the invitation.</p>
-    <p class="helper">Use a personal password to accept your invitation.</p>
+    <p class="lead">Set your password to accept the invitation.</p>
+
   </div>
   <form id="setPasswordForm" class="admin-card">
     <h2>Finish your account setup</h2>
@@ -76,7 +77,7 @@
 <section id="staffWorkspace" class="staff-workspace" hidden>
   <div class="admin-page-heading"><div>
     <div class="eyebrow">HOTEL STAFF WORKSPACE</div>
-    <h1>Your workspace.</h1><p class="lead">Access is based on the role assigned by the HOTEL owner.</p>
+    <h1>Your workspace.</h1>
   </div><div class="admin-actions">
     <button class="button outline" id="staffRefreshButton" type="button">Refresh records</button>
     <button class="button outline" id="staffLogoutButton" type="button">Sign out</button>
@@ -85,11 +86,20 @@
     <span class="eyebrow" id="staffRoleLabel">STAFF</span>
     <h2 id="staffWorkspaceTitle">Your assigned records</h2>
     <p class="helper" id="staffWorkspaceDescription">Only records permitted for your role are shown here.</p>
+    <div class="staff-queue-filters" id="staffReservationFilters" hidden>
+      <label>Find reservation<input type="search" id="staffReservationSearch" placeholder="Reference, room, guest or date" autocomplete="off"></label>
+      <label>Reservation status<select id="staffReservationStatusFilter"><option value="all">All statuses</option><option value="inquiry">Inquiry</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="checked_out">Checked out</option><option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
+    </div>
+    <div class="staff-queue-filters" id="staffRoomCareFilters" hidden>
+      <label>Find room or task<input type="search" id="staffRoomCareSearch" placeholder="Room number or reference" autocomplete="off"></label>
+      <label>Task stage<select id="staffRoomCareStage"><option value="all">All records</option></select></label>
+    </div>
     <p class="form-message" id="staffWorkspaceStatus" role="status" aria-live="polite"></p>
+    <section id="staffInventoryFilters" class="staff-queue-filters" hidden><label>Search stock<input type="search" id="staffInventorySearch" placeholder="Name or SKU"></label><label>Stock level<select id="staffInventoryState"><option value="all">All stock</option><option value="low">Low stock</option><option value="empty">Out of stock</option></select></label><div class="admin-actions"><button class="button outline" type="button" id="staffInventoryPrevious">Previous stock page</button><button class="button outline" type="button" id="staffInventoryNext">Next stock page</button></div></section>
     <div id="staffWorkspaceRecords" class="admin-list"></div>
     <section class="admin-card" id="staffInventoryPurchasing" hidden>
       <h2>Stock purchasing</h2>
-      <p class="helper">Inventory staff create internal orders for manager approval. After approval, staff can record deliveries into stock. Hotel OS does not message or pay suppliers.</p>
+      <details class="context-help"><summary>Purchase approval</summary><p>Orders require manager approval. Record deliveries after approval. No supplier message or payment is sent.</p></details>
       <div id="staffInventoryPurchasingContent"></div>
     </section>
     <section class="admin-card" id="staffStayHandoffs" hidden></section>
@@ -100,7 +110,7 @@
   <div id="staffFinanceMount"></div><div class="admin-card" id="staffEnquiriesCard" hidden>
     <div class="section-caption"><div><span class="eyebrow">Guest requests</span><h2>Requests for your team</h2></div>
       <button class="button outline" type="button" data-refresh-enquiries="staffEnquiriesList">Refresh requests</button></div>
-    <p class="helper">The latest 100 requests permitted for your role. A request needs staff follow-up; it is not a confirmed booking.</p>
+    <p class="helper">Up to 100 requests. Enquiries are not bookings.</p>
     <form class="catalog-form" data-find-enquiry="staffEnquiriesList">
         <label>Request reference<input name="reference" placeholder="HREQ-0000000000000001" maxlength="21" autocapitalize="characters" spellcheck="false" required></label>
         <button class="button outline" type="submit">Find request</button>
@@ -109,9 +119,9 @@
     <div class="admin-list" id="staffEnquiriesList"></div>
   </div>
 </section>
-<section id="dashboardSection" hidden>
+<section id="dashboardSection" data-active-management-tab="daily" hidden>
   <div class="admin-page-heading">
-    <div><div class="eyebrow">HOTEL OS / MANAGEMENT</div><h1 id="dashboardHeading">Your hotel, at a glance.</h1><p class="lead">Manage reservations, room availability, staff operations and dining from one workspace.</p></div>
+    <div><div class="eyebrow">MANAGEMENT</div><h1 id="dashboardHeading">Overview</h1></div>
     <div class="admin-actions"><button class="button outline" id="refreshButton" type="button">Refresh records</button><button class="button outline" id="logoutButton" type="button">Sign out</button></div>
   </div>
   <div class="metric-strip" id="metrics" aria-live="polite"></div>
@@ -120,52 +130,44 @@
     <button class="button outline" type="button" data-open-tab="reservations">Manage reservations</button>
     <button class="button outline" type="button" data-open-tab="rates">Room rates &amp; photos</button>
     <button class="button outline" type="button" data-open-tab="menu">Food menu &amp; photos</button>
+    <button class="button outline" type="button" data-open-tab="housekeeping">Room care</button>
     <button class="button outline" type="button" data-open-tab="daily">Daily records</button>
   </div>
   <section class="admin-card publish-guide" id="publishGuide" hidden aria-labelledby="publishGuideHeading">
     <span class="eyebrow">YOUR FIRST BOOKABLE ROOM</span><h2 id="publishGuideHeading">Put your rooms on the website.</h2>
-    <p class="helper">Add a category, nightly price and room number. Published rooms are available for dates without an overlapping reservation.</p>
+    <p class="helper">Add a category and room number to get started.</p>
     <ol><li id="publishCategoryStep">Add a category and nightly rate.</li><li id="publishRoomStep">Add the available room numbers.</li><li>Guests can check available dates. Online payment requires an enabled checkout.</li></ol>
-    <div class="admin-actions"><button class="button" type="button" data-open-tab="rates">Add a room category</button><button class="button outline" type="button" data-open-tab="inventory">Add room numbers</button></div>
+    <div class="admin-actions"><button class="button" type="button" data-open-tab="rates" data-open-target="newTypeForm">Add a room category</button><button class="button outline" type="button" data-open-tab="inventory" data-open-target="newRoomForm">Add room numbers</button></div>
   </section>
   <div class="workspace-shell">
     <nav class="admin-sidebar" aria-label="Hotel management">
-      <div class="sidebar-heading"><strong>HOTEL OS</strong><small>OPERATIONS CONSOLE</small></div>
+      <div class="sidebar-heading"><strong>Workspace</strong></div>
       <div class="admin-tabs" role="tablist" aria-label="Management views">
         <span class="sidebar-group">OVERVIEW &amp; FRONT DESK</span>
-        <button role="tab" type="button" data-tab="daily" aria-selected="true">Overview &amp; daily records</button>
+        <button role="tab" type="button" data-tab="daily" aria-selected="true">Overview</button>
         <button role="tab" type="button" data-tab="reservations" aria-selected="false">Reservations</button>
         <button role="tab" type="button" data-tab="enquiries" aria-selected="false">Guest inbox</button>
         <span class="sidebar-group">ROOMS &amp; DINING</span>
-        <button role="tab" type="button" data-tab="rates" aria-selected="false">Room types, rates &amp; photos</button>
+        <button role="tab" type="button" data-tab="rates" aria-selected="false">Rooms &amp; rates</button>
         <button role="tab" type="button" data-tab="inventory" aria-selected="false">Physical rooms</button>
+        <button role="tab" type="button" data-tab="housekeeping" aria-selected="false">Room care</button>
         <button role="tab" type="button" data-tab="menu" aria-selected="false">Food &amp; menu</button>
         <button role="tab" type="button" data-tab="stock" aria-selected="false">Stock &amp; supplies</button>
-        <span class="sidebar-group">FINANCE</span><button role="tab" type="button" id="openFinance" data-tab="finance" aria-selected="false">Payments &amp; QR receipts</button><span class="sidebar-group">ADMINISTRATION</span>
+        <span class="sidebar-group">FINANCE</span><button role="tab" type="button" id="openFinance" data-tab="finance" aria-selected="false">Payments &amp; receipts</button><span class="sidebar-group">ADMINISTRATION</span>
+        <button role="tab" type="button" data-tab="profile" aria-selected="false">Website</button>
         <button role="tab" type="button" data-tab="staff" aria-selected="false" id="staffAccessTab" hidden>Staff access</button>
       </div>
-      <p class="sidebar-caption">Changes are saved to your hotel records and limited by staff permissions.</p>
+
     </nav>
   <div class="workspace-content"><p class="form-message" id="actionStatus" role="status" aria-live="polite"></p>
+  <section id="profileTab" class="manage-pane" hidden><div class="admin-card"><div class="section-caption"><div><span class="eyebrow">PUBLIC WEBSITE</span><h2>Property presentation</h2></div><button type="button" id="refreshPublicProfile" class="button outline">Reload saved profile</button></div><p class="helper">Only publish information and images you have permission to share. Uploaded images are public, even in drafts.</p><p id="publicProfileStatus" class="form-message" role="status" aria-live="polite"></p><form id="publicProfileForm" class="catalog-form" hidden><fieldset id="publicProfileFields" class="form-wide" disabled style="border:0;padding:0;margin:0;min-width:0"><div class="catalog-form"><label>Public hotel name<input name="name" required minlength="2" maxlength="140" autocomplete="organization"></label><label>Public address<input name="address" maxlength="300" autocomplete="street-address"></label><label class="form-wide">Description<textarea name="description" maxlength="1600" rows="5"></textarea></label><label>Public email<input name="email" type="email" maxlength="254" autocomplete="email"></label><label>Public telephone<input name="phone" type="tel" maxlength="25" autocomplete="tel"></label><label>Hotel logo (JPG, PNG or WebP)<input name="logo" type="file" accept="image/jpeg,image/png,image/webp"></label><label>Hero photograph (JPG, PNG or WebP)<input name="hero" type="file" accept="image/jpeg,image/png,image/webp"></label><div><img id="profileLogoPreview" alt="Saved public logo" hidden class="property-profile-preview"><label><input name="removeLogo" type="checkbox"> Remove saved logo</label></div><div><img id="profileHeroPreview" alt="Saved public hero photograph" hidden class="property-profile-preview"><label><input name="removeHero" type="checkbox"> Remove saved hero</label></div></div><fieldset style="margin-top:20px"><legend>Services guests may enquire about</legend><div class="profile-service-options"><label><input name="services" type="checkbox" value="dining"> Dining</label><label><input name="services" type="checkbox" value="event"> Meetings &amp; events</label><label><input name="services" type="checkbox" value="housekeeping"> Housekeeping</label><label><input name="services" type="checkbox" value="laundry"> Laundry</label><label><input name="services" type="checkbox" value="room_service"> Room service</label><label><input name="services" type="checkbox" value="transport"> Transport</label><label><input name="services" type="checkbox" value="concierge"> Concierge assistance</label><label><input name="services" type="checkbox" value="facility_appointment"> Facility appointments</label></div></fieldset><label style="margin-top:16px"><input name="published" type="checkbox"> Publish this profile on the public website</label><button class="button" type="submit" id="savePublicProfile">Save property profile</button></fieldset></form></div>  <section class="admin-card" aria-labelledby="reviewModerationHeading"><h2 id="reviewModerationHeading">Verified guest reviews</h2><p class="helper">Publish consented reviews without private information. Negative reviews alone are not grounds for rejection.</p><div class="admin-controls"><label>Review state<select id="reviewModerationState"><option value="pending">Awaiting moderation</option><option value="published">Published</option><option value="rejected">Rejected</option><option value="hidden">Unpublished</option><option value="withdrawn">Consent withdrawn</option></select></label><button class="button outline" type="button" id="reviewModerationRefresh">Refresh reviews</button></div><p id="reviewModerationStatus" role="status" aria-live="polite"></p><div id="reviewModerationList" class="admin-list"></div><div class="admin-controls"><button class="button outline" type="button" id="reviewModerationPrev" disabled>Previous</button><button class="button outline" type="button" id="reviewModerationNext" disabled>Next</button></div></section>
+</section>
   <section id="dailyTab" class="manage-pane"><div class="overview-charts" id="overviewCharts" hidden><section class="admin-card chart-card"><span class="eyebrow">ROOM OPERATIONS</span><h2>Room condition</h2><div id="roomChart"></div></section><section class="admin-card chart-card"><span class="eyebrow">FRONT DESK</span><h2>Reservation status</h2><div id="reservationChart"></div></section></div>
     <section class="admin-card" id="auditReview" hidden aria-labelledby="auditReviewHeading">
       <div class="section-caption"><div><span class="eyebrow">MANAGER REVIEW</span><h2 id="auditReviewHeading">Recent activity</h2></div><button class="button outline" type="button" id="refreshAuditReview">Refresh activity</button></div>
-      <p class="helper">Latest recorded staff and system changes for this property. Guest notes and private details are omitted from this summary.</p>
+
       <p id="auditReviewStatus" class="form-message" role="status" aria-live="polite"></p>
       <div id="auditReviewList" class="admin-list" aria-live="polite"></div>
-    </section>
-    <section class="admin-card" id="housekeepingDispatch" hidden aria-labelledby="housekeepingDispatchHeading">
-      <div class="section-caption"><div><span class="eyebrow">HOUSEKEEPING DISPATCH</span><h2 id="housekeepingDispatchHeading">Assign room turnover</h2></div>
-        <button class="button outline" type="button" id="refreshHousekeepingDispatch">Refresh tasks</button></div>
-      <p class="helper">Assign pending checkout cleaning to an active housekeeping team member. Assignment does not mark a room clean or change its readiness.</p>
-      <p id="housekeepingDispatchStatus" class="form-message" role="status" aria-live="polite"></p>
-      <div id="housekeepingDispatchList" class="admin-list"></div>
-      <h3>Completed cleaning awaiting inspection</h3>
-      <p class="helper">A cleaned room stays unavailable until an owner or manager records the checklist and approves readiness.</p>
-      <div id="housekeepingInspectionList" class="admin-list"></div>
-      <h3>Maintenance follow-up</h3>
-      <p class="helper">Escalated rooms stay out of service. After facilities resolves an issue, housekeeping must clean and pass inspection before the room is ready.</p>
-      <div id="roomMaintenanceQueue" class="admin-list"></div>
     </section>
     <div class="admin-card">
       <div class="section-caption"><div><span class="eyebrow">Daily reconciliation</span><h2>Rooms, receipts &amp; stock</h2></div>
@@ -176,12 +178,12 @@
         <p class="helper" id="dailyContext"></p>
         <div id="dailyMetrics" class="daily-metrics"></div><section class="admin-card chart-card trend-card"><span class="eyebrow">CASH FLOW</span><h3>Historical gross room receipts · seven days</h3><p class="helper" id="trendStatus" role="status"></p><div id="revenueChart"></div></section>
         <h3>Rooms for this night</h3><div id="dailyRooms" class="daily-table-wrap"></div>
-        <h3>Food sales</h3><p class="helper">Finalized orders, including food charged to a room. These sales are separate from payment receipts.</p><div id="dailyFood" class="daily-table-wrap"></div>
-        <h3>Stock movement</h3><p class="helper">Opening + received − food use − waste + other changes = closing. Each item's closing balance carries into the next day.</p><div id="dailyStock" class="daily-table-wrap"></div>
+        <h3>Internal restaurant sales</h3><details class="context-help"><summary>Sales breakdown</summary><p>Internal POS sales include room charges and exclude paid web dining and payment receipts.</p></details><div id="dailyFood" class="daily-table-wrap"></div>
+        <h3>Paid web dining</h3><details class="context-help"><summary>About these totals</summary><p>Historical gross web dining receipts. Reconcile overlap before adding to other totals.</p></details><div id="dailyWebFood" class="daily-table-wrap"></div><h3>Stock movement</h3><details class="context-help"><summary>Stock calculation</summary><p>Opening + received − food use − waste + other changes = closing. Each item's closing balance carries into the next day.</p></details><div id="dailyStock" class="daily-table-wrap"></div>
         <section aria-labelledby="dailyCloseTitle">
           <h3 id="dailyCloseTitle">Day close</h3>
-          <p class="helper">Close records the reviewed hotel ledger for this day. Bank settlements, cash counts and refunds require separate review.</p>
-          <p id="dailyCloseStatus" class="form-message" role="status" aria-live="polite"></p>
+          <details class="context-help"><summary>Day close details</summary><p>Close the reviewed hotel ledger. Bank settlements, cash and refunds require separate review.</p></details>
+          <p id="dailyCloseStatus" class="form-message" role="status" aria-live="polite"></p><p id="dailyCloseDrift" class="helper" role="status"></p>
           <form id="dailyCloseForm" hidden>
             <label for="dailyCloseNote">Reconciliation review note</label>
             <textarea id="dailyCloseNote" required minlength="10" maxlength="1000" rows="3"></textarea>
@@ -192,10 +194,27 @@
       </div>
     </div>
   </section>
+  <section id="housekeepingTab" class="manage-pane" hidden>
+    <section class="admin-card" id="housekeepingDispatch" hidden aria-labelledby="housekeepingDispatchHeading">
+      <div class="section-caption"><div><span class="eyebrow">HOUSEKEEPING DISPATCH</span><h2 id="housekeepingDispatchHeading">Room care &amp; turnover</h2></div>
+        <button class="button outline" type="button" id="refreshHousekeepingDispatch">Refresh tasks</button></div>
+      <p class="helper">Assign checkout cleaning. Inspection is required before a room is ready.</p>
+      <p id="housekeepingDispatchStatus" class="form-message" role="status" aria-live="polite"></p>
+      <div id="roomCareCounts" class="room-care-counts" aria-label="Loaded queue counts"></div>
+      <div class="staff-queue-filters room-care-search"><label>Find a room or task<input type="search" id="roomCareSearch" placeholder="Room number or reference" autocomplete="off"></label></div>
+      <h3>Cleaning queue</h3><div id="housekeepingDispatchList" class="admin-list" aria-label="Cleaning queue"></div>
+      <h3>Completed cleaning awaiting inspection</h3>
+      <p class="helper">Manager or owner approval required.</p>
+      <div id="housekeepingInspectionList" class="admin-list" aria-label="Inspection queue"></div>
+      <h3>Maintenance follow-up</h3>
+      <p class="helper">Repairs must be resolved, then cleaning inspected.</p>
+      <div id="roomMaintenanceQueue" class="admin-list" aria-label="Maintenance queue"></div>
+    </section>
+  </section>
   <section id="ratesTab" class="manage-pane" hidden>
-    <div class="admin-card"><div class="section-caption"><div><h2>Room categories &amp; nightly rates</h2><p class="helper">These NGN prices are stored in the hotel database. A changed price applies to new reservations; existing confirmed reservations retain their recorded amounts.</p></div><a href="/rooms.html" target="_blank" rel="noopener" class="text-link">See guest prices ↗</a></div><div id="ratesList" class="admin-list"></div></div>
-    <div class="admin-card"><h2>Add a room category</h2>
-      <p class="helper">Choose a photo from your device. The room photo will appear on the guest website after the category and a physical room are published.</p>
+    <div class="admin-card"><div class="section-caption"><div><h2>Room categories &amp; nightly rates</h2><p class="helper">New rates apply to future bookings only.</p></div><a href="/rooms.html" target="_blank" rel="noopener" class="text-link">See guest prices ↗</a></div><div id="ratesList" class="admin-list"></div></div>
+    <details class="admin-card action-disclosure"><summary>Add a room category</summary>
+      <p class="helper">Photos appear when the category and a room are published.</p>
       <form id="newTypeForm" class="catalog-form">
         <label>Category name<input name="name" required minlength="2" maxlength="140" placeholder="e.g. Deluxe King"></label>
         <label>Capacity<input type="number" name="capacity" min="1" max="8" value="2" required></label>
@@ -203,12 +222,12 @@
         <label>Room photo (optional)<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>
         <button class="button" type="submit">Create category &rarr;</button>
       </form>
-    </div>
+    </details>
   </section>
   <section id="inventoryTab" class="manage-pane" hidden>
     <div class="admin-card">
       <div class="section-caption"><div><span class="eyebrow">ROOM OPERATIONS</span><h2>Rooms by category</h2></div><span class="helper">Expand a category to manage room numbers</span></div>
-      <p class="helper">Standard, Deluxe and other categories contain their own numbered rooms. Ready means prepared for guests; actual availability depends on reservations and dates.</p>
+      <p class="helper">Readiness is not booking availability. Checkout cleaning requires inspection.</p>
       <div class="reservation-filters">
         <label for="roomSearch">Find a room<input id="roomSearch" type="search" autocomplete="off" placeholder="Category or room number (e.g. 101)"></label>
         <label for="roomConditionFilter">Housekeeping<select id="roomConditionFilter">
@@ -217,17 +236,18 @@
       </div>
       <div id="physicalRooms" class="admin-list" aria-live="polite"></div>
     </div>
-    <div class="admin-card"><h2>Add a physical room</h2><form id="newRoomForm" class="admin-inline-form"><label>Category <select name="roomType" id="newRoomType" required></select></label><label>Room number <input name="roomNumber" maxlength="120" required placeholder="e.g. 105"></label><button class="button" type="submit">Add room</button></form></div>
+    <details class="admin-card action-disclosure"><summary>Add a physical room</summary><form id="newRoomForm" class="admin-inline-form"><label>Category <select name="roomType" id="newRoomType" required></select></label><label>Room number <input name="roomNumber" maxlength="120" required placeholder="e.g. 105"></label><button class="button" type="submit">Add room</button></form></details>
   </section>
   <section id="reservationsTab" class="manage-pane" hidden>
     <div class="admin-card">
       <div class="section-caption"><div><span class="eyebrow">FRONT DESK</span><h2>Reservations</h2></div><span class="helper">Most recent 100 records</span></div>
-      <p class="helper">Search bookings and check guests in or out. Cancellation, date changes and no-show requests require an authorized hotel decision. A request never releases a room or sends a refund.</p>
+      <p class="helper">Requests need approval. They do not release rooms or issue refunds.</p>
       <div class="reservation-filters">
         <label for="reservationSearch">Search booking or guest<input id="reservationSearch" type="search" placeholder="Name, email, reference or dates" autocomplete="off"></label>
-        <label for="reservationStatusFilter">Status<select id="reservationStatusFilter"><option value="all">All bookings</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="checked_out">Checked out</option><option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
+        <label for="reservationStatusFilter">Status<select id="reservationStatusFilter"><option value="all">All bookings</option><option value="inquiry">Inquiry</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="checked_out">Checked out</option><option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
       </div>
-      <div id="reservationStats" class="reservation-stats" aria-label="Booking counts"></div>
+      <div id="reservationStats" class="reservation-stats" aria-label="Loaded booking counts"></div>
+      <p id="reservationDirectoryStatus" class="helper" role="status" aria-live="polite" hidden></p>
       <div id="reservationList" class="admin-list"></div>
     </div>
     <section class="admin-card" id="adminStayHandoffs" hidden></section>
@@ -239,7 +259,7 @@
     <div class="admin-card">
       <div class="section-caption"><div><span class="eyebrow">GUEST COMMUNICATIONS</span><h2>Guest inbox</h2></div>
         <button class="button outline" type="button" data-refresh-enquiries="enquiriesList">Refresh inbox</button></div>
-      <p class="helper">Messages from your hotel website: contact questions, dining requests, event enquiries and guest services. These are enquiries, not confirmed reservations. Contact each guest, update their status and keep internal notes here.</p>
+      <p class="helper">Enquiries are not confirmed bookings.</p>
       <form class="catalog-form" data-find-enquiry="enquiriesList">
         <label>Request reference<input name="reference" placeholder="HREQ-0000000000000001" maxlength="21" autocapitalize="characters" spellcheck="false" required></label>
         <button class="button outline" type="submit">Find request</button>
@@ -249,7 +269,7 @@
     </div>
     <div class="admin-card" id="serviceCalendarAdmin" hidden>
       <div class="section-caption"><div><span class="eyebrow">DEPARTMENT AVAILABILITY</span><h2>Service availability calendar</h2></div><button class="button outline" id="refreshServiceCalendar" type="button">Refresh availability</button></div>
-      <p class="helper">Managers define hotel-local availability. Each venue or vehicle slot accepts one booking within its party limit. Facility and concierge slots may accept multiple appointments. Assigned staff confirm specific slots.</p>
+      <details class="context-help"><summary>Slot rules</summary><p>Venues and vehicles allow one booking per slot within capacity. Facilities and concierge may allow several. Staff confirm requests.</p></details>
       <form id="serviceResourceForm" class="catalog-form">
         <label>Department<select name="department" required><option value="events">Events</option><option value="facilities">Facilities</option><option value="concierge">Concierge</option><option value="transport">Transport</option></select></label>
         <label>Resource name<input name="name" minlength="2" maxlength="120" required></label>
@@ -263,57 +283,64 @@
         <label>Start time<input name="start" type="time" required></label>
         <label>End time<input name="end" type="time" required></label>
         <label>Concurrent appointments<input name="maxBookings" id="serviceSlotCapacity" type="number" min="1" max="100" step="1" value="1" required></label>
-        <button class="button outline" type="submit">Add availability</button>
+        <button class="button outline" type="submit" disabled>Add availability</button>
       </form>
       <p class="form-message" id="serviceSlotStatus" role="status" aria-live="polite"></p>
+      <div class="staff-queue-filters service-calendar-filters">
+        <label>Department<select id="serviceCalendarDepartment"><option value="all">All departments</option><option value="events">Events</option><option value="facilities">Facilities</option><option value="concierge">Concierge</option><option value="transport">Transport</option></select></label>
+        <label>Hotel local date<input type="date" id="serviceCalendarDate"></label>
+        <label class="staff-check-filter"><input type="checkbox" id="serviceCalendarInactive"> Include inactive resources and slots</label>
+      </div>
+      <p class="form-message" id="serviceCalendarReadStatus" role="status" aria-live="polite"></p>
       <div id="serviceCalendarList" class="admin-list"></div>
     </div>
   </section>
-  <section id="menuTab" class="manage-pane" hidden>
+  <section id="menuTab" class="manage-pane" hidden><section class="admin-card"><div class="section-caption"><div><span class="eyebrow">Kitchen and service</span><h2>Paid dining operations</h2></div><button type="button" class="button outline" id="openDiningQueue">Open service queue</button></div></section>
     <div class="admin-card"><div class="section-caption"><div><span class="eyebrow">Dining</span><h2>Food &amp; menu</h2></div><a href="/dining.html#menu" class="text-link" target="_blank" rel="noopener">View guest menu &rarr;</a></div><p class="form-message" id="menuStatus" role="status" aria-live="polite"></p><div id="menuAdminList" class="admin-list"></div></div>
-    <div class="admin-card"><h2>Add a dish</h2><form id="newMenuForm" class="catalog-form"><label>Dish name<input name="name" required minlength="2" maxlength="140"></label><label>Price (₦)<input name="price" type="number" min="0.01" step="0.01" required></label><label>Category<input name="category" maxlength="60" value="Mains" required></label><label class="form-wide">Description<textarea name="description" maxlength="360" rows="2"></textarea></label><label class="form-wide">Food photo (optional)<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>
-    <label class="check-label"><input name="tracked" type="checkbox">Deduct recipe ingredients when sold</label><button class="button" type="submit">Add to menu</button></form></div>
-    <div class="admin-card"><h2>Recipe ingredients</h2><p class="helper">For a dish that tracks ingredients, add each stock item used per serving.</p><form id="recipeForm" class="catalog-form"><label>Dish<select id="recipeMenu" name="menu" required></select></label><label>Stock item<select id="recipeStock" name="stock" required></select></label><label>Quantity per serving<input name="quantity" type="number" min="0.001" step="0.001" value="1" required></label><button type="submit" class="button">Save ingredient</button></form><p id="recipeStatus" class="form-message" role="status" aria-live="polite"></p><div id="recipeAdminList" class="admin-list"></div></div>
+    <details class="admin-card action-disclosure"><summary>Add a dish</summary><form id="newMenuForm" class="catalog-form"><label>Dish name<input name="name" required minlength="2" maxlength="140"></label><label>Price (₦)<input name="price" type="number" min="0.01" step="0.01" required></label><label>Category<input name="category" maxlength="60" value="Mains" required></label><label class="form-wide">Description<textarea name="description" maxlength="360" rows="2"></textarea></label><label class="form-wide">Food photo (optional)<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <label class="check-label"><input name="tracked" type="checkbox">Deduct recipe ingredients when sold</label><button class="button" type="submit">Add to menu</button></form></details>
+    <div class="admin-card"><h2>Recipe ingredients</h2><form id="recipeForm" class="catalog-form"><label>Dish<select id="recipeMenu" name="menu" required></select></label><label>Stock item<select id="recipeStock" name="stock" required></select></label><label>Quantity per serving<input name="quantity" type="number" min="0.001" step="0.001" value="1" required></label><button type="submit" class="button">Save ingredient</button></form><p id="recipeStatus" class="form-message" role="status" aria-live="polite"></p><div id="recipeAdminList" class="admin-list"></div></div>
   </section>
   <section id="stockTab" class="manage-pane" hidden>
     <section class="admin-card" id="adminInventoryPurchasing" hidden>
       <h2>Supplier orders and approvals</h2>
-      <p class="helper">Inventory staff request manager approval before an order is marked submitted. Approval does not send a supplier message or make a payment.</p>
+      <p class="helper">Approval records the order only; no supplier message or payment is sent.</p>
       <div id="adminInventoryPurchasingContent"></div>
     </section>
     <section class="admin-card" id="stockCountApprovals" hidden>
       <div class="section-caption"><div><span class="eyebrow">INVENTORY REVIEW</span><h2>Physical count approvals</h2></div><button class="button outline" type="button" id="refreshStockCounts">Refresh counts</button></div>
-      <p class="helper">Inventory staff submit a shelf count. Review the recorded variance against the current ledger before approving; if stock changed after the count, the count becomes stale and no correction is posted.</p>
+      <p class="helper">Review variances before approving. Counts become stale after stock changes.</p>
       <div id="stockCountApprovalList" class="admin-list" aria-live="polite"></div>
     </section>
     <div class="admin-card"><div class="section-caption"><div><span class="eyebrow">INVENTORY CONTROL</span><h2>Stock &amp; supplies</h2></div><button class="button outline" type="button" id="refreshStockButton">Refresh stock</button></div>
-      <p class="helper">Actual quantities for food, drinks and supplies. Receive purchases into stock, record waste or adjustments, and monitor low-stock alerts. These figures come from recorded movements.</p>
+
       <div class="stock-overview" id="stockOverview" aria-live="polite"></div>
       <p id="stockStatus" class="form-message" role="status" aria-live="polite"></p>
       <div id="stockAdminList" class="admin-list"></div>
     </div>
     <div class="admin-card"><h2>Add a stock item</h2><form id="newStockForm" class="catalog-form"><label>Item name<input name="name" minlength="2" maxlength="140" required></label><label>SKU<input name="sku" maxlength="120" required></label><label>Unit<select name="unit"><option value="piece">Piece</option><option value="kg">Kilograms</option><option value="g">Grams</option><option value="l">Litres</option><option value="ml">Millilitres</option><option value="pack">Pack</option></select></label><label>Low-stock level<input name="reorder" type="number" min="0" step="0.001" value="0" required></label><button type="submit" class="button">Add item</button></form></div>
-    <div class="admin-card"><h2>Record a stock movement</h2><form id="stockMovementForm" class="catalog-form"><label>Stock item<select id="movementStock" name="item" required></select></label><label>Movement<select name="reason"><option value="receipt">Received</option><option value="waste">Waste</option><option value="return">Returned to stock</option><option value="adjustment">Adjustment (+/−)</option></select></label><label>Quantity<input name="quantity" type="number" step="0.001" required></label><button class="button" type="submit">Record movement</button></form><p class="helper">Use the item's unit. Adjustments may be positive or negative; waste is deducted.</p><p id="stockMovementStatus" class="form-message" role="status" aria-live="polite"></p></div>
+    <details class="admin-card action-disclosure"><summary>Record a stock movement</summary><form id="stockMovementForm" class="catalog-form"><label>Stock item<select id="movementStock" name="item" required></select></label><label>Movement<select name="reason"><option value="receipt">Received</option><option value="waste">Waste</option><option value="return">Returned to stock</option><option value="adjustment">Adjustment (+/−)</option></select></label><label>Quantity<input name="quantity" type="number" step="0.001" required></label><button class="button" type="submit">Record movement</button></form><details class="context-help"><summary>Stock adjustment rules</summary><p>Use the item’s unit. Record incoming stock or waste once; adjustments are for authorized corrections only.</p></details><p id="stockMovementStatus" class="form-message" role="status" aria-live="polite"></p></details>
   </section>
   <section id="financeTab" class="manage-pane" hidden><section id="financePanel" hidden>
-    <section class="admin-card" id="receiptTools"><h2 style="font-size:27px">Verify a receipt</h2><form id="verifyReceipt"><div class="field"><label for="receiptId">Receipt ID (or scan QR)</label><input id="receiptId" required autocomplete="off" placeholder="food-… or hotel-…"></div><button class="button" type="submit">Check payment</button> <button class="button outline" type="button" id="scanReceipt">Scan QR</button><video id="receiptCamera" playsinline muted hidden style="width:100%;max-width:360px"></video><p id="receiptResult" role="status" aria-live="polite" style="overflow-wrap:anywhere"></p><button type="button" class="button" id="redeemReceipt" hidden>Mark receipt as used</button></form></section><section class="admin-card" id="foodOrderTools"><h2 style="font-size:27px">Paid food orders</h2><button type="button" id="refreshFoodOrders" class="button outline">Refresh orders</button><p id="foodOrdersStatus" role="status"></p><div id="foodOrdersList"></div></section><section id="financeReportTools"><div class="summary-grid" aria-label="Finance summary">
-      <div class="metric"><span>Historical ledger matches</span><strong id="reconciled">—</strong></div>
-      <div class="metric"><span>Matched gross amount (NGN)</span><strong id="total">—</strong></div>
-      <div class="metric"><span>Items needing attention</span><strong id="attention">—</strong></div>
+    <section class="admin-card" id="receiptTools"><h2 style="font-size:27px">Verify a receipt</h2><form id="verifyReceipt" class="receipt-verify-form"><p class="helper">Scan or enter a reference. Verification does not mark attendance.</p><div class="field"><label for="receiptId">Receipt ID</label><input id="receiptId" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="42" placeholder="food-… or hotel-…"></div><div class="receipt-verify-actions"><button class="button" id="checkReceipt" type="submit">Verify receipt</button><button class="button outline" type="button" id="scanReceipt" aria-pressed="false">Scan QR</button></div><video id="receiptCamera" playsinline muted hidden aria-label="Receipt QR camera"></video><dl class="receipt-verification-state"><div><dt>Payment</dt><dd id="receiptPaymentState">Not checked</dd></div><div><dt>Attendance</dt><dd id="receiptAttendanceState">Not checked</dd></div></dl><p id="receiptResult" role="status" aria-live="polite" aria-atomic="true" style="overflow-wrap:anywhere"></p><button type="button" class="button" id="redeemReceipt" hidden>Mark as attended</button></form></section><section class="admin-card" id="foodOrderTools"><div class="section-caption"><div><span class="eyebrow">Restaurant operations</span><h2>Kitchen &amp; service queue</h2></div><button type="button" id="refreshFoodOrders" class="button outline">Refresh orders</button></div><p class="helper">Verify receipts before service. Service issues do not issue refunds.</p><div class="staff-queue-filters food-queue-filters"><label>Queue<select id="foodQueueLane"><option value="active">Active orders</option><option value="history">Attendance history</option></select></label><label>Stage<select id="foodQueueStage"><option value="all">All stages</option><option value="received">Awaiting preparation</option><option value="preparing">Preparing</option><option value="preparation_issue">Preparation issue</option><option value="ready">Ready for handoff</option><option value="in_progress">Service in progress</option><option value="exception">Delivery issue</option><option value="delivered">Attended</option><option value="review">Needs review</option></select></label><label>Search this page<input type="search" id="foodQueueSearch" placeholder="Room, table, dish or reference" maxlength="120"></label></div><p id="foodOrdersStatus" role="status" aria-live="polite"></p><p class="helper" id="foodQueueSummary"></p><div id="foodOrdersList" class="food-queue-list"></div><div class="food-queue-actions food-queue-pagination"><button type="button" id="foodQueuePrevious" class="button outline" disabled>Previous page</button><button type="button" id="foodQueueNext" class="button outline" disabled>Next page</button></div></section><section id="financeReportTools"><div class="summary-grid" aria-label="Finance summary">
+      <div class="metric"><span>Ledger matches on this page</span><strong id="reconciled">—</strong></div>
+      <div class="metric"><span>Matched gross on this page (NGN)</span><strong id="total">—</strong></div>
+      <div class="metric"><span>Page items needing attention</span><strong id="attention">—</strong></div>
     </div>
     <div class="toolbar">
-      <div class="tabs" role="tablist" aria-label="Reconciliation views"><button type="button" role="tab" id="allTab" aria-selected="true">Room transactions</button>
+      <div class="tabs" role="tablist" aria-label="Reconciliation views"><button type="button" role="tab" id="allTab" aria-selected="true">All transactions</button>
         <button type="button" role="tab" id="exceptionsTab" aria-selected="false">Needs attention</button></div>
       <div class="tools"><button type="button" id="refresh">Refresh records</button><button type="button" id="exportCsv">Export CSV</button><button type="button" id="printReport">Print report</button></div>
     </div>
-    <p class="helper">Room and food ledger matches are historical gross amounts before adjustments and fees, not current net revenue. Audit individual payments to check current provider evidence.</p>
+    <form id="financeFilterForm" class="staff-queue-filters finance-filters"><label>Service<select id="financeKind"><option value="all">All services</option><option value="room">Rooms</option><option value="food">Food</option></select></label><label>Exact receipt reference<input id="financeLookup" type="search" maxlength="42" placeholder="hotel-… or food-…" autocomplete="off"></label><button type="submit" class="button outline">Find records</button></form>
+    <div class="food-queue-actions finance-pager"><button type="button" class="button outline" id="financePrevious" disabled>Previous page</button><span id="financePage" aria-live="polite">Page 1</span><button type="button" class="button outline" id="financeNext" disabled>Next page</button></div>
+    <details class="context-help"><summary>How totals are calculated</summary><p>Gross historical matches, not current net revenue. Audit a receipt for current provider evidence.</p></details>
     <p id="reportMessage" role="status" aria-live="polite"></p>
     <div class="table-wrap"><table><thead><tr><th>Reference</th><th>Amount</th><th>Type / local state</th><th>Payment</th><th>Reconciliation</th><th>Recorded</th></tr></thead><tbody id="reportRows"></tbody></table></div>
-    <p class="disclaimer">This table comes from hotel checkout sessions and payment-verification records in Supabase. Local browser receipts are not considered financial evidence. Only confirmed, amount-matched records count toward reconciled totals. This is a read-only operational report, not a bank settlement report.</p>
+    <details class="context-help"><summary>Report limitations</summary><p>Only confirmed, amount-matched records count. Audit notes do not adjust payments. This is not a bank settlement report.</p></details>
   </section></section></section><section id="staffTab" class="manage-pane" hidden>
-    <div class="admin-card">
-      <h2>Invite a team member</h2>
-      <p class="helper">Only the HOTEL owner can authorize access. Staff do not self-register; they receive a private invitation by email.</p>
+    <details class="admin-card action-disclosure"><summary>Invite a team member</summary>
+
       <form id="inviteStaffForm" class="admin-inline-form">
         <label>Staff email <input id="inviteStaffEmail" type="email" name="email" autocomplete="off" required maxlength="254"></label>
         <label>Role <select id="inviteStaffRole" name="role" required>
@@ -330,23 +357,23 @@
         <button class="button" type="submit" id="inviteStaffButton">Send invitation →</button>
       </form>
       <p class="form-message" id="inviteStaffStatus" role="status" aria-live="polite"></p>
-    </div>
+    </details>
     <div class="admin-card">
-      <div class="section-caption"><div><h2>Pending invitations</h2><p class="helper">Withdraw hotel access for an unaccepted invitation. This does not remove an email already sent or delete its sign-in identity; a withdrawn invitation cannot grant access.</p></div><button class="button outline" type="button" id="refreshStaffInvites">Refresh invitations</button></div>
+      <div class="section-caption"><div><h2>Pending invitations</h2><p class="helper">Withdraw pending access; previously sent emails remain.</p></div><button class="button outline" type="button" id="refreshStaffInvites">Refresh invitations</button></div>
       <p id="staffInvitesStatus" class="form-message" role="status" aria-live="polite"></p>
       <div class="admin-list" id="staffInvitesList" aria-live="polite"></div>
     </div>
     <div class="admin-card">
-      <div class="section-caption"><div><h2>Granted staff access</h2><p class="helper">Only the owner can change a non-owner account's role or access. Changes are enforced by the database and recorded in the audit log.</p></div><button class="button outline" type="button" id="refreshStaffMembers">Refresh staff</button></div>
+      <div class="section-caption"><div><h2>Granted staff access</h2><p class="helper">Owner only. Access changes are audited.</p></div><button class="button outline" type="button" id="refreshStaffMembers">Refresh staff</button></div>
       <p id="staffMembersStatus" class="form-message" role="status" aria-live="polite"></p>
-      <div class="role-access-table"><table><thead><tr><th>Role</th><th>Workspace</th><th>Payment access</th></tr></thead><tbody><tr><td>Owner</td><td>All departments and staff invitations</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Manager</td><td>All operational departments</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Accountant</td><td>Financial records</td><td>All receipts, read only</td></tr><tr><td>Front desk</td><td>Reservations and guest requests</td><td>Room receipts and redemption</td></tr><tr><td>Concierge</td><td>Concierge and transport enquiries</td><td>None</td></tr><tr><td>Facilities</td><td>Assigned facility appointments and room maintenance</td><td>None</td></tr><tr><td>Events</td><td>Assigned event enquiries, venue availability and confirmed event arrangements</td><td>None</td></tr><tr><td>Restaurant</td><td>Restaurant orders and dining requests</td><td>Food receipts and redemption</td></tr><tr><td>Inventory</td><td>Stock records</td><td>None</td></tr><tr><td>Housekeeping</td><td>Housekeeping records and requests</td><td>None</td></tr></tbody></table></div>
-      <p class="helper">Account roles are assigned by the owner and enforced in the database. Invitation links expire after seven days. Ownership changes require a separate process.</p>
-      <div class="admin-list" id="staffMembersList"></div>
+      <details class="context-help role-guide"><summary>Role permissions</summary><div class="role-access-table"><table><thead><tr><th>Role</th><th>Workspace</th><th>Payment access</th></tr></thead><tbody><tr><td>Owner</td><td>All departments and staff invitations</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Manager</td><td>All operational departments</td><td>Finance and receipt verification / redemption</td></tr><tr><td>Accountant</td><td>Financial records and reconciliation notes</td><td>All receipts, no redemption</td></tr><tr><td>Front desk</td><td>Reservations and guest requests</td><td>Room receipts and redemption</td></tr><tr><td>Concierge</td><td>Concierge and transport enquiries</td><td>None</td></tr><tr><td>Facilities</td><td>Assigned facility appointments and room maintenance</td><td>None</td></tr><tr><td>Events</td><td>Assigned event enquiries, venue availability and confirmed event arrangements</td><td>None</td></tr><tr><td>Restaurant</td><td>Restaurant orders and dining requests</td><td>Food receipts and redemption</td></tr><tr><td>Inventory</td><td>Stock records</td><td>None</td></tr><tr><td>Housekeeping</td><td>Housekeeping records and requests</td><td>None</td></tr></tbody></table></div></details>
+      <p class="helper">Invitations expire in 7 days. Ownership changes are separate.</p>
+      <div class="staff-queue-filters"><label>Find staff<input id="staffAccessSearch" type="search" autocomplete="off" maxlength="254" placeholder="Account email or role"></label><label>Access<select id="staffAccessFilter"><option value="all">All staff</option><option value="true">Active</option><option value="false">Inactive</option></select></label></div><p id="staffAccessMatches" class="helper" role="status"></p><div class="admin-list" id="staffMembersList"></div>
     </div>
   </section>
   </div></div>
 </section>
 </main>
-<footer class="admin-footer"><div class="wrap">Hotel · Protected management workspace. <a href="/">Return to guest site</a></div></footer>
-<script src="/reservation-approvals.js?v=guest-request-source-20261205" defer></script><script src="/manage.js?v=staff-invitation-withdrawal-20261206" defer></script><script src="/hotel-media.js?v=admin-operations-20261112" defer></script><script src="/daily-records.js?v=staff-login-fix-20261112" defer></script><script src="/catalog-admin.js?v=operations-20261113" defer></script>
-<script src="/admin-charts.js" defer></script><script src="/manage-finance.js" defer></script><script src="/staff-receipt.js?v=food-preparation-20261205" defer></script></body></html>
+<footer class="admin-footer"><div class="wrap"><a href="/">Guest website</a></div></footer>
+<script src="/reservation-approvals.js?v=guest-request-source-20261205" defer></script><script src="/manage.js?v=compact-20261207" defer></script><script src="/hotel-media.js?v=admin-operations-20261112" defer></script><script src="/daily-records.js?v=compact-20261207" defer></script><script src="/catalog-admin.js?v=compact-20261207" defer></script><script src="/public-profile-admin.js?v=compact-20261207" defer></script><script src="/review-admin.js" defer></script>
+<script src="/admin-charts.js?v=compact-20261207" defer></script><script src="/manage-finance.js?v=compact-20261207" defer></script><script src="/staff-food-queue.js" defer></script><script src="/staff-receipt.js?v=attendance-20261206" defer></script></body></html>

@@ -109,20 +109,27 @@ export async function handleAdminReconciliation(req,res,env=process.env,request=
  try{
    const staff=await resolveStaff(req,db,request);
    if(!staff)return reply(res,403,{error:'Staff finance access required.'});
-   const includeFood=req.query?.includeFood==='1';
-   const scope='property_id=eq.'+encodeURIComponent(db.property);
-   const rooms=await supabaseGet(db,'/rest/v1/hotel_checkout_sessions?'+scope+
-     '&select=reference,property_id,reservation_id,amount_minor,currency,status,paid_at,created_at,payment_provider,provider_session_id&order=created_at.desc,reference.desc&limit=101',request);
-   const food=includeFood?await supabaseGet(db,'/rest/v1/hotel_food_purchases?'+scope+
-     '&select=reference,property_id,amount_minor,paid_at,created_at&order=created_at.desc,reference.desc&limit=101',request):[];
+   const q=req.query||{};
+   const advanced=q.page!==undefined||q.kind!==undefined||q.lookup!==undefined;
+   const page=q.page===undefined?0:typeof q.page==='string'&&/^\d{1,4}$/.test(q.page)?Number(q.page):-1;
+   const kind=q.kind??(q.includeFood==='1'?'all':'room');
+   const lookup=q.lookup??'';
+   if(!Number.isInteger(page)||page<0||page>1000||!['all','room','food'].includes(kind)||typeof lookup!=='string'||(lookup&&!validAuditReference(lookup))||(lookup&&page!==0)||(lookup&&kind!=='all'&&!lookup.startsWith(kind==='room'?'hotel-':'food-')))return reply(res,422,{error:'Invalid reconciliation page or receipt reference.'});
+   const includeFood=kind!=='room';
+   const scope='property_id=eq.'+encodeURIComponent(db.property)+(lookup?'&reference=eq.'+encodeURIComponent(lookup):'');
+   const offset=page?'&offset='+page*100:'';
+   const rooms=kind==='food'||lookup.startsWith('food-')?[]:await supabaseGet(db,'/rest/v1/hotel_checkout_sessions?'+scope+
+     '&select=reference,property_id,reservation_id,amount_minor,currency,status,paid_at,created_at,payment_provider,provider_session_id&order=created_at.desc,reference.desc&limit=101'+offset,request);
+   const food=includeFood&&!lookup.startsWith('hotel-')?await supabaseGet(db,'/rest/v1/hotel_food_purchases?'+scope+
+     '&select=reference,property_id,amount_minor,paid_at,created_at&order=created_at.desc,reference.desc&limit=101'+offset,request):[];
    const valid=(row,kind)=>row&&validAuditReference(row.reference)&&row.reference.startsWith(kind==='room'?'hotel-':'food-')&&
-      row.property_id===db.property&&Number.isSafeInteger(row.amount_minor)&&row.amount_minor>0&&
+      row.property_id===db.property&&(!lookup||row.reference===lookup)&&Number.isSafeInteger(row.amount_minor)&&row.amount_minor>0&&
       (kind==='room'?row.currency==='NGN'&&ROOM_STATES.has(row.status)&&[null,undefined,'paystack','stripe'].includes(row.payment_provider):row.paid_at==null||!!validPaidAt(row.paid_at));
    if(rooms.length>101||food.length>101||rooms.some(r=>!valid(r,'room'))||food.some(r=>!valid(r,'food')))throw Error('Invalid checkout records');
    const sessions=[...rooms.slice(0,100).map(r=>({...r,kind:'room'})),...food.slice(0,100).map(r=>({...r,kind:'food',currency:'NGN',status:r.paid_at?'verified':'pending'}))];
    const refs=sessions.map(s=>s.reference);
    if(new Set(refs).size!==refs.length)throw Error('Duplicate checkout records');
-   const lookup=new Map();
+   const chargesByReference=new Map();
    // Keep URL length bounded and refuse foreign or repeated ledger rows.
    for(const [provider,identityFields] of [['paystack','paystack_transaction_id'],['stripe','stripe_checkout_session_id,stripe_payment_intent_id']]){
      const providerRefs=sessions.filter(s=>(s.payment_provider??'paystack')===provider).map(s=>s.reference);
@@ -132,13 +139,13 @@ export async function handleAdminReconciliation(req,res,env=process.env,request=
          ')&select=reference,'+identityFields+',amount_minor,currency,environment,paid_at&limit=50',request);
        if(charges.length>batch.length)throw Error('Unexpected charge records');
        for(const charge of charges){
-         if(!charge||!expected.has(charge.reference)||lookup.has(charge.reference))throw Error('Invalid or duplicate charge records');
-         lookup.set(charge.reference,charge);
+         if(!charge||!expected.has(charge.reference)||chargesByReference.has(charge.reference))throw Error('Invalid or duplicate charge records');
+         chargesByReference.set(charge.reference,charge);
        }
      }
    }
    const records=sessions.map(s=>{
-     const charge=lookup.get(s.reference)||null;
+     const charge=chargesByReference.get(s.reference)||null;
      return {
        reference:s.reference,
        kind:s.kind,
@@ -161,7 +168,8 @@ export async function handleAdminReconciliation(req,res,env=process.env,request=
    };
    if(!Number.isSafeInteger(summary.reconciledMinor))throw Error('Historical payment total exceeds safe integer range');
    return reply(res,200,{role:staff.role,currency:'NGN',generatedAt:new Date().toISOString(),summaryBasis:'historical_gross_ledger_match',
-     coverage:{rooms:Math.min(100,rooms.length),food:Math.min(100,food.length),includeFood,truncated:rooms.length>100||food.length>100},summary,records});
+     coverage:{rooms:Math.min(100,rooms.length),food:Math.min(100,food.length),includeFood,truncated:rooms.length>100||food.length>100},
+     ...(advanced?{paging:{page,kind,lookup,hasPrevious:page>0,hasNext:!lookup&&page<1000&&(rooms.length>100||food.length>100),limitReached:page===1000&&(rooms.length>100||food.length>100)}}:{}),summary,records});
  }catch{return reply(res,503,{error:'Unable to read historical reconciliation records right now.'});}
 }
 

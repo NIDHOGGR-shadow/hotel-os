@@ -4,7 +4,7 @@
   "type": "module",
   "private": true,
   "engines": {
-    "node": ">=22"
+    "node": ">=22.2.0"
   },
   "description": "Hotel OS public website and authenticated hospitality operations API",
   "scripts": {
@@ -14,8 +14,5 @@
   },
   "devDependencies": {
     "typescript": "5.8.3"
-  },
-  "dependencies": {
-    "qrcode": "1.5.4"
   }
 }

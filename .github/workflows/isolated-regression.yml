@@ -35,6 +35,13 @@ jobs:
           node --experimental-strip-types --test "${tests[@]}"
       - name: Typecheck backend
         run: npm run typecheck
+      - name: Independently decode production QR receipt images
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/hotel-qr-qa"
+          "$RUNNER_TEMP/hotel-qr-qa/bin/python" -m pip install --disable-pip-version-check -r scripts/requirements-qr-verification.txt
+          "$RUNNER_TEMP/hotel-qr-qa/bin/python" scripts/verify-receipt-qr.py
 
   postgres-payment:
     if: github.ref == 'refs/heads/chatgpt/guest-experience-20261204' || github.event_name == 'pull_request'
@@ -74,6 +81,15 @@ jobs:
         env:
           HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
         run: docker exec "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -c "grant select on public.paystack_verified_charges to service_role; grant select,insert on public.audit_events to service_role"
+      - name: Run rollback-only backend SQL fixtures
+        env:
+          HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in tests/sql/*.sql; do
+            docker exec -i "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -f - < "$file"
+          done
       - name: Verify SQL constraints and real concurrent transactions
         env:
           HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}

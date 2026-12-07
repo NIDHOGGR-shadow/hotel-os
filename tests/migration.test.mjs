@@ -13,7 +13,18 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,63);
+ assert.equal(Object.keys(actions).length,67);
+ assert.equal(actions.save_public_profile.fn,'hotel_save_public_profile');
+});
+test('Public profile publication remains versioned, property scoped, audited and management only',()=>{
+ const migration=readFileSync(resolve(root,'supabase/migrations/20261207091000_public_property_profile.sql'),'utf8').toLowerCase();
+ assert.match(migration,/alter table public\.hotel_public_profiles enable row level security/);
+ assert.match(migration,/public\.has_staff_role\(property_id,array\['owner','manager'\]\)/);
+ assert.match(migration,/property_id=p_property and user_id=v_actor and active and role in \('owner','manager'\) for share/);
+ assert.match(migration,/coalesce\(v_version,0\)<>p_expected_version/);
+ assert.match(migration,/property\.public_profile_saved/);
+ assert.match(migration,/revoke all on function public\.hotel_save_public_profile\(uuid,integer,jsonb,boolean\) from public,anon,authenticated,service_role/);
+ assert.match(migration,/grant execute on function public\.hotel_save_public_profile\(uuid,integer,jsonb,boolean\) to authenticated/);
 });
 test('Pending staff invitations can only be listed or withdrawn by their property owner',()=>{
  assert.match(allMigrations,/add column revoked_at timestamptz/);
@@ -112,4 +123,19 @@ test('Purchase receipts update ordered quantity and stock in one audited idempot
  assert.match(migration,/inventory\.purchase_order_received/);assert.match(migration,/v_status not in \('submitted','part_received'\)/);
  assert.match(migration,/inventory\.purchase_order_approval_requested/);assert.match(migration,/inventory\.purchase_order_approved/);
  assert.match(migration,/v_status<>'pending_approval'/);
+});
+test('Inventory closure is versioned, manager authorized, and never reverses stock',()=>{
+ const sql=readFileSync(resolve(root,'supabase/migrations/20261206160000_inventory_controls.sql'),'utf8');
+ const closure=sql.slice(sql.indexOf('create function public.close_hotel_purchase_order'),sql.indexOf('-- Prevent reversed'));
+ assert.match(closure,/has_staff_role\(p_property,array\['owner','manager'\]\)/);
+ assert.match(closure,/v_order.version<>p_version/);assert.match(closure,/for update/);assert.match(closure,/40001/);assert.match(closure,/closed_short/);assert.match(closure,/inventory.purchase_order_closed/);assert.doesNotMatch(closure,/stock_movements|purchase_order_receipt_lines/);
+ assert.match(sql,/create trigger purchase_order_version before update/);assert.match(sql,/order by \(value->>'stock_item_id'\)::uuid/);assert.match(sql,/A different manager must review this count/);assert.match(sql,/Movement quantity has the wrong sign/);
+});
+
+test('Legacy direct staff grants remain revoked and private invitation data is protected',()=>{
+ const migration=readFileSync(resolve(root,'supabase/migrations/20261207130619_staff_invitation_integrity_and_private_rls.sql'),'utf8').toLowerCase();
+ assert.equal(Object.hasOwn(actions,'add_staff'),false);
+ for(const table of ['owner_invites','staff_invites','reservation_policy_snapshots'])assert.ok(migration.includes('alter table hotel_private.'+table+' enable row level security'));
+ assert.match(migration,/revoke all on function public\.add_hotel_staff\(uuid,uuid,text\) from public,anon,authenticated,service_role/);
+ assert.match(migration,/p_role is null or p_role not in \([^)]*'events'/);
 });
