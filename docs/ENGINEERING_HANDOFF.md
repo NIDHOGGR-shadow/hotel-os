@@ -106,6 +106,8 @@ Inventory role visual review: synthetic responsive captures cover low stock, pen
 
 Events role visual review: the request was duplicated as a generic status record and as a detailed request card. Events and concierge now rely on the detailed queue, with role status copy pointing to it. The synthetic assigned enquiry and slot fixture is documented in [events workspace evidence](visual-evidence/2026-12-07-events-workspace/README.md); no mutation was submitted.
 
+Concierge role review also confirmed that its generic records feed is intentionally empty while assigned transport enquiries appear in the detailed requests panel. The status now points there rather than claiming no assigned requests. The synthetic read-only review and unverified service/notification acceptance are in [concierge workspace evidence](visual-evidence/2026-12-07-concierge-workspace/README.md).
+
 ### Event and facility availability
 
 The repository had guest preferred date/time fields and assignment RPCs, but no event-space or appointment availability model. The new migration adds property-scoped resources and hotel-local availability slots. Managers create resources and windows. Event resources require a party limit and allow one event booking per slot; a facility slot has an explicit appointment capacity. Overlapping active windows for one resource are rejected while the resource row is locked.

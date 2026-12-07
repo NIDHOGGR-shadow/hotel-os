@@ -23,4 +23,5 @@ test('events and concierge use the detailed request queue without duplicate gene
   const source=readFileSync(new URL('../manage.js',import.meta.url),'utf8');
   assert.match(source,/const requestsWorkspace=currentRole==='events'\|\|currentRole==='concierge';\s*const visibleRows=requestsWorkspace\?\[\]:rows;/);
   assert.match(source,/shown in Requests for your team below\./);
+  assert.match(source,/Assigned concierge requests appear in Requests for your team below\./);
 });

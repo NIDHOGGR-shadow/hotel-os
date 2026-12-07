@@ -1141,7 +1141,9 @@ async function loadStaffWorkspace(){
     if(approvalRoot){approvalRoot.hidden=currentRole!=='front_desk';if(currentRole==='front_desk')void window.HotelReservationApprovals?.load(approvalRoot,approvalContext(loadStaffWorkspace));}
     void loadInventoryPurchasing();
     const emptyStatus=requestsWorkspace
-      ?(rows.length?rows.length+' assigned request'+(rows.length===1?'':'s')+' shown in Requests for your team below.':'No assigned requests. Check Requests for your team below.')
+      ?currentRole==='concierge'
+        ?'Assigned concierge requests appear in Requests for your team below.'
+        :(rows.length?rows.length+' assigned request'+(rows.length===1?'':'s')+' shown in Requests for your team below.':'No assigned requests. Check Requests for your team below.')
       :currentRole==='restaurant'
       ?'No restaurant orders are assigned to this role feed. Check paid food orders below for the active queue.'
       :'No records are currently assigned to this role.';
