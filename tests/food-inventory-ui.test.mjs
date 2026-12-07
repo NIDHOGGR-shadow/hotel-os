@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const source=fs.readFileSync(new URL('../staff-receipt.js',import.meta.url),'utf8');
+const page=fs.readFileSync(new URL('../manage.html',import.meta.url),'utf8');
 const property='00000000-0000-4000-8000-000000000001';
 const order={reference:'food-00000000-0000-4000-8000-000000000002',item_name:'Stew',quantity:2,
  delivery_kind:'room',delivery_label:'101',paid_at:'2026-12-07T12:00:00Z',preparation_status:'received',
@@ -31,6 +32,11 @@ function harness({role='manager',orders=[order],confirmResult=true}={}){
  vm.runInNewContext(source,context,{filename:'staff-receipt.js'});
  return {ids,calls,confirmation:()=>confirmation,open:async()=>{context.window.HotelReceiptTools.open(role);await new Promise(resolve=>setImmediate(resolve));}};
 }
+
+test('management page loads the current queue styles and inventory behavior',()=>{
+ assert.match(page,/manage\.css\?v=food-inventory-20261207/);
+ assert.match(page,/staff-receipt\.js\?v=online-inventory-20261207/);
+});
 
 test('online food order shows separate kitchen, handoff, receipt and ingredient states',async()=>{
  const h=harness();await h.open();
