@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {randomUUID} from 'node:crypto';
 const source=readFileSync(new URL('../booking.js',import.meta.url),'utf8');
+const page=readFileSync(new URL('../book.html',import.meta.url),'utf8');
 const room={id:'00000000-0000-4000-8000-000000000001',name:'King room',capacity:2,availableRooms:1,nightlyRateMinor:100000};
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
 function harness(execute,stripeEnabled=false){
@@ -16,6 +17,8 @@ function harness(execute,stripeEnabled=false){
   querySelectorAll(selector){return this.children.flatMap(n=>[...(selector.split(',').includes(n.tag)?[n]:[]),...n.querySelectorAll(selector)])}
  });
  const get=id=>ids[id]??=make();
+ for(const id of ['bookingQuote','summaryRecheck'])get(id).hidden=true;
+ get('summaryPrompt').hidden=false;
  const form=get('availabilityForm'),payForm=get('payForm'),rooms=get('availableRooms');
  const date=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
  const arrival=make('input'),departure=make('input'),guests=make('select');
@@ -47,6 +50,31 @@ function harness(execute,stripeEnabled=false){
  return {ids,form,payForm,rooms,arrival,departure,guests,date,payButton,providerInputs,location,requests,availability,checkout,fire,ready,search,select,posts};
 }
 const create=()=>harness(globals=>vm.runInNewContext(source,globals));
+test('Stay summary follows the selected quote and clears when dates change',async()=>{
+ const h=create();await h.ready();await h.search();
+ assert.equal(h.ids.bookingQuote.hidden,true);
+ await h.select();
+ assert.equal(h.ids.bookingQuote.hidden,false);
+ assert.equal(h.ids.summaryRoom.textContent,room.name);
+ assert.equal(h.ids.summaryArrival.textContent,h.date(4));
+ assert.equal(h.ids.summaryDeparture.textContent,h.date(6));
+ assert.equal(h.ids.summaryGuests.textContent,'2 guests');
+ assert.match(h.ids.summaryRate.textContent,/\/ night$/);
+ assert.equal(h.ids.summaryTotal.textContent,h.ids.amount.textContent);
+ assert.equal(h.ids.summaryRecheck.hidden,false);
+ h.departure.value=h.date(7);await h.fire(h.form,'input');
+ assert.equal(h.ids.bookingQuote.hidden,true);
+ assert.equal(h.ids.summaryTotal.textContent,'');
+ assert.equal(h.ids.summaryRoom.textContent,'');
+ assert.equal(h.ids.summaryPrompt.hidden,false);
+});
+test('Booking summary labels show a quote and a pre-checkout recheck',()=>{
+ assert.match(page,/Estimated room total/);
+ assert.match(page,/Availability and room rates are checked again before checkout/);
+ assert.match(page,/Paystack checkout \(NGN\)/);
+ assert.match(page,/Card checkout through Stripe \(NGN\)/);
+ assert.doesNotMatch(page,/Paystack for Nigerian guests|Stripe card checkout for international guests/);
+});
 test('Changing dates invalidates displayed availability and checkout',async()=>{
  const h=create();await h.ready();await h.search();await h.select();
  assert.equal(h.payForm.hidden,false);

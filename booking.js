@@ -17,6 +17,24 @@ const checkInInput=form.elements.namedItem('checkIn');
 const checkOutInput=form.elements.namedItem('checkOut');
 const guestsInput=form.elements.namedItem('guests');
 const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(n/100);
+function renderQuoteSummary(room=null,query=null){
+ const quote=document.getElementById('bookingQuote');
+ if(!quote)return;
+ const total=room&&query?room.nightlyRateMinor*query.nights:0;
+ const visible=!!(room&&query&&Number.isSafeInteger(total)&&total>0);
+ quote.hidden=!visible;
+ document.getElementById('summaryPrompt').hidden=visible;
+ document.getElementById('summaryRecheck').hidden=!visible;
+ const values={
+  summaryRoom:visible?room.name:'',
+  summaryArrival:visible?query.checkIn:'',
+  summaryDeparture:visible?query.checkOut:'',
+  summaryGuests:visible?String(query.guests)+' guest'+(query.guests===1?'':'s'):'',
+  summaryRate:visible?money(room.nightlyRateMinor)+' / night':'',
+  summaryTotal:visible?money(total):''
+ };
+ for(const [id,value] of Object.entries(values))document.getElementById(id).textContent=value;
+}
 let selected=null;
 let selectedQuery=null;
 const providerReady={paystack:false,stripe:false};
@@ -84,7 +102,7 @@ function applyCheckoutState(){
  payButton.textContent=checkoutReady?'Continue to '+(provider==='stripe'?'Stripe':'Paystack')+' →':'Selected payment unavailable';
  if(selected){
   note(readinessStatus,checkoutReady?
-   (provider==='stripe'?'Pay by international card through Stripe. The hotel price is charged in NGN.':'Pay through Paystack in NGN.'):
+   (provider==='stripe'?'Pay by card through Stripe. The hotel price is charged in NGN.':'Pay through Paystack in NGN.'):
    readinessChecked?'This payment method is currently unavailable. Choose another enabled method.':'Checking secure checkout availability…',!checkoutReady&&readinessChecked);
  }
 }
@@ -97,7 +115,7 @@ async function fetchCheckoutReadiness(){
  await Promise.all(methods.map(async([provider,url])=>{try{const response=await fetch(url,{method:'GET',cache:'no-store'});if(!response.ok)throw Error('unavailable');const data=await response.json();providerReady[provider]=data?.checkoutAvailable===true;}catch{providerReady[provider]=false;}}));
  if(!providerReady.paystack&&providerReady.stripe)providerInputs.find(input=>input.value==='stripe').checked=true;
  for(const input of providerInputs){const label=input.closest('label');if(label)label.dataset.unavailable=String(!providerReady[input.value]);}
- providerAvailability.textContent=providerReady.paystack&&providerReady.stripe?'Paystack is available for Nigerian payments; Stripe is available for international card payments.':providerReady.stripe?'International card checkout is available through Stripe.':providerReady.paystack?'Paystack checkout is available for Nigerian payments.':'No online payment method is currently enabled.';
+ providerAvailability.textContent=providerReady.paystack&&providerReady.stripe?'Paystack and card checkout are available.':providerReady.stripe?'Card checkout is available through Stripe.':providerReady.paystack?'Paystack checkout is available.':'No online payment method is currently enabled.';
  readinessChecked=true;applyCheckoutState();
 }
 providerInputs.forEach(input=>input.addEventListener('change',applyCheckoutState));
@@ -110,6 +128,7 @@ function invalidateAvailability(){
  ++requestNumber;
  selected=null;
  selectedQuery=null;
+ renderQuoteSummary();
  results.replaceChildren();
  payForm.hidden=true;
  if(hadQuery)note(status,'Dates or guests changed. Check availability again.');
@@ -125,6 +144,7 @@ form.addEventListener('submit',async(event)=>{
  payForm.hidden=true;
  selected=null;
  selectedQuery=null;
+ renderQuoteSummary();
  if(!form.reportValidity())return;
  const query=currentSelection();
  if(!query){note(status,'Choose valid dates (up to 30 nights) and a guest count.',true);return}
@@ -160,6 +180,7 @@ form.addEventListener('submit',async(event)=>{
    button.addEventListener('click',()=>{
     if(token!==requestNumber||checkoutInFlight)return;
     selected=room;
+    renderQuoteSummary(room,query);
     payForm.hidden=false;
     document.getElementById('selectedRoom').textContent=room.name;
     document.getElementById('selectedDetails').textContent='Check in '+query.checkIn+' · Check out '+query.checkOut+' · '+query.nights+' night'+(query.nights===1?'':'s');

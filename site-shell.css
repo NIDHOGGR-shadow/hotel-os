@@ -112,6 +112,21 @@ html[data-hotel-theme=pearl] .brand{letter-spacing:-.06em}
 .booking-step>small{font:12px/1.55 system-ui;color:var(--muted,#706760)}
 @media(max-width:680px){.booking-steps{grid-template-columns:1fr;gap:9px;margin-top:25px}.booking-step{grid-template-columns:32px minmax(0,1fr);gap:2px 8px;align-items:center;padding:12px 14px}.booking-step>span{grid-row:span 2}.booking-step>small{grid-column:2}}
 
+body[data-guest-layout="booking"] .booking-quote-details{margin:12px 0 16px}
+body[data-guest-layout="booking"] .booking-quote-details>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line,#e8e0d8);font-size:14px}
+body[data-guest-layout="booking"] .booking-quote-details dt{color:var(--muted,#706760)}
+body[data-guest-layout="booking"] .booking-quote-details dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+body[data-guest-layout="booking"] .booking-quote-details .booking-quote-total{padding-top:16px;border-bottom:0;font-size:16px;font-weight:700}
+body[data-guest-layout="booking"] .booking-quote-details .booking-quote-total dd{font-size:20px;color:var(--wine,#82283a)}
+@media(max-width:820px){
+ body[data-guest-layout="booking"] .form-shell{display:flex;flex-direction:column;gap:18px}
+ body[data-guest-layout="booking"] .form-shell>div:first-child{display:contents}
+ body[data-guest-layout="booking"] #availabilityForm{order:1}
+ body[data-guest-layout="booking"] #availableRooms{order:2}
+ body[data-guest-layout="booking"] .booking-summary{order:3}
+ body[data-guest-layout="booking"] #payForm{order:4}
+}
+
 /* Keep the wide desktop header uncluttered; receipts remain in More and booking footer on narrow devices. */
 .hotel-desktop-receipts{display:none!important}
 @media(min-width:1370px){.hotel-desktop-receipts{display:inline-flex!important}}
