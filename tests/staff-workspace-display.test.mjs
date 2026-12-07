@@ -30,3 +30,8 @@ test('manager dashboard lead text uses a WCAG AA contrast-safe color',()=>{
   const css=readFileSync(new URL('../manage.css',import.meta.url),'utf8');
   assert.match(css,/#dashboardSection\{--admin-ink:#22252c;--admin-muted:#62676f;color:var\(--admin-ink\)\}/);
 });
+
+test('finance reconciliation table has an accessible keyboard-focusable scroll region',()=>{
+  const html=readFileSync(new URL('../manage.html',import.meta.url),'utf8');
+  assert.match(html,/<div class="table-wrap" role="region" aria-label="Payment reconciliation records" tabindex="0">/);
+});
