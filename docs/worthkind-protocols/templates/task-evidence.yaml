@@ -1,0 +1,35 @@
+# Use one record per test or traceable grouped suite. Null means unspecified, not PASS.
+task_id: null
+project: null
+objective: null
+scope: []
+exclusions: []
+base_commit: null
+final_commit: null
+final_tree: null
+authorized_actions: []
+applicable_control_ids: []
+results:
+  - id: null
+    requirement: null
+    control_ids: []
+    layer: null
+    severity: null
+    commit: null
+    environment: null
+    preconditions: null
+    fixture: null
+    command: null
+    expected: null
+    observed: null
+    prohibited_effects_checked: null
+    exit_code: null
+    counts: null
+    status: NOT_RUN # PASS | FAIL | BLOCKED | NOT_RUN | NOT_APPLICABLE
+    artifact: null
+    blocker: null
+    owner: null
+    next_action: null
+release_approval: null
+remote_commit_verified: null
+residual_risks: []

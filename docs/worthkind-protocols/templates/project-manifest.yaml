@@ -1,0 +1,21 @@
+# Copy to project governance folder. Fill with actual nonsecret identifiers.
+protocol_version: "1.0"
+protocol_source_commit: null
+project: null
+repository: null
+owner: null
+branch: null
+baseline_commit: null
+architecture: []
+markets_and_jurisdictions: []
+actor_roles: []
+environments: [] # target identifiers, not secrets
+capabilities: []
+active_protocols: []
+not_applicable: [] # {control_id, reason, reviewer}
+critical_requirements: []
+quality_targets: []
+external_dependencies: []
+required_authorizations: []
+exceptions: [] # {control_id, scope, risk, mitigation, owner, approver, expires, evidence}
+review_date: null
