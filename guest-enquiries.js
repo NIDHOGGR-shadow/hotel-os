@@ -1,5 +1,3 @@
-/home/noirxvii/.bashrc: line 45: /home/noirxvii/.var/app/com.visualstudio.code/data/../bin/env: No such file or directory
-/home/noirxvii/.bash_profile: line 10: /home/noirxvii/.var/app/com.visualstudio.code/data/../bin/env: No such file or directory
 'use strict';
 // Receipts are shown only after the server confirms the request was persisted.
 (()=>{

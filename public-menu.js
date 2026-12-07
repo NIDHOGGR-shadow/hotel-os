@@ -23,7 +23,7 @@
           for(const item of data.menu.filter(item=>item.category===category)){
             const row=make('article',undefined,'priced-menu-item'),copy=make('div',undefined,'menu-item-copy');copy.append(make('h4',item.name));
             if(item.description)copy.append(make('p',item.description));
-            const picture=make('img',undefined,'priced-menu-photo');picture.src=item.imageUrl||photoFor(item);picture.alt=item.imageUrl?item.name:'Serving inspiration for '+item.name;picture.loading='lazy';picture.decoding='async';const buy=make('button','Order • '+guest.price(item.priceMinor),'button menu-buy');buy.type='button';buy.addEventListener('click',()=>window.HotelFood.open(item));const cover=make('button',undefined,'menu-cover');cover.type='button';cover.setAttribute('aria-label','Order '+item.name);cover.append(picture);cover.addEventListener('click',()=>window.HotelFood.open(item));row.append(cover,copy,buy);section.append(row);
+            const picture=make('img',undefined,'priced-menu-photo');picture.src=item.imageUrl||photoFor(item);picture.alt=item.imageUrl?item.name:'Serving inspiration for '+item.name;picture.loading='lazy';picture.decoding='async';picture.addEventListener('error',()=>{cover.remove();},{once:true});const buy=make('button','Order • '+guest.price(item.priceMinor),'button menu-buy');buy.type='button';buy.addEventListener('click',()=>window.HotelFood.open(item));const cover=make('button',undefined,'menu-cover');cover.type='button';cover.setAttribute('aria-label','Order '+item.name);cover.append(picture);cover.addEventListener('click',()=>window.HotelFood.open(item));row.append(cover,copy,buy);section.append(row);
           }
           list.append(section);
         }
