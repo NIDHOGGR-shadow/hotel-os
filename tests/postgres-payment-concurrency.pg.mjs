@@ -69,17 +69,17 @@ test('property provisioning requires service role and owner invitation claim',as
  assert.equal(await run("select role from public.staff_memberships where property_id='"+property+"' and user_id='"+user+"'"),'owner');
 });
 test('public room read and checkout quotas are atomic, private, and service-only',async()=>{
- assert.equal(await run(\"select has_function_privilege('anon','public.hotel_consume_public_room_rate_limit(uuid,text,text)','EXECUTE')\"),'f');
- assert.equal(await run(\"select has_function_privilege('authenticated','public.hotel_consume_public_room_rate_limit(uuid,text,text)','EXECUTE')\"),'f');
- assert.equal(await run(\"select has_function_privilege('service_role','public.hotel_consume_public_room_rate_limit(uuid,text,text)','EXECUTE')\"),'t');
- assert.equal(await run(\"select has_table_privilege('service_role','hotel_private.public_room_rate_limits','SELECT')\"),'f');
+ assert.equal(await run("select has_function_privilege('anon','public.hotel_consume_public_room_rate_limit(uuid,text,text)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('authenticated','public.hotel_consume_public_room_rate_limit(uuid,text,text)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('service_role','public.hotel_consume_public_room_rate_limit(uuid,text,text)','EXECUTE')"),'t');
+ assert.equal(await run("select has_table_privilege('service_role','hotel_private.public_room_rate_limits','SELECT')"),'f');
  const {p}=await seed(),key='a'.repeat(64);
- const results=await Promise.allSettled(Array.from({length:20},()=>asService(\"select public.hotel_consume_public_room_rate_limit('\"+p+\"','checkout','\"+key+\"')\")));
+ const results=await Promise.allSettled(Array.from({length:20},()=>asService("select public.hotel_consume_public_room_rate_limit('"+p+"','checkout','"+key+"')")));
  assert.equal(results.filter(x=>x.status==='fulfilled').length,10);
  const denied=results.filter(x=>x.status==='rejected');
  assert.equal(denied.length,10);
  assert.ok(denied.every(x=>/P0001/.test(x.reason.stderr||'')));
- assert.equal(await run(\"select hits from hotel_private.public_room_rate_limits where property_id='\"+p+\"' and scope='checkout' and subject_key='\"+key+\"'\"),'10');
+ assert.equal(await run("select hits from hotel_private.public_room_rate_limits where property_id='"+p+"' and scope='checkout' and subject_key='"+key+"'"),'10');
 });
 test('B02 stale quote atomically rolls back allocation before creating a guest',async()=>{
  const x=await seed();
