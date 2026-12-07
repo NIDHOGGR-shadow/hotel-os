@@ -108,6 +108,8 @@ Events role visual review: the request was duplicated as a generic status record
 
 Concierge role review also confirmed that its generic records feed is intentionally empty while assigned transport enquiries appear in the detailed requests panel. The status now points there rather than claiming no assigned requests. The synthetic read-only review and unverified service/notification acceptance are in [concierge workspace evidence](visual-evidence/2026-12-07-concierge-workspace/README.md).
 
+Manager overview review: synthetic data exposed a contrast issue in the dashboard lead text, now corrected and axe-clean at 390 px. Daily reconciliation and seven-day history were stubbed as read-only calls; fixture writes remained blocked. The evidence and remaining full-tab/live/operator acceptance are in [manager dashboard visual review](visual-evidence/2026-12-07-manager-dashboard/README.md).
+
 ### Event and facility availability
 
 The repository had guest preferred date/time fields and assignment RPCs, but no event-space or appointment availability model. The new migration adds property-scoped resources and hotel-local availability slots. Managers create resources and windows. Event resources require a party limit and allow one event booking per slot; a facility slot has an explicit appointment capacity. Overlapping active windows for one resource are rejected while the resource row is locked.

@@ -25,3 +25,8 @@ test('events and concierge use the detailed request queue without duplicate gene
   assert.match(source,/shown in Requests for your team below\./);
   assert.match(source,/Assigned concierge requests appear in Requests for your team below\./);
 });
+
+test('manager dashboard lead text uses a WCAG AA contrast-safe color',()=>{
+  const css=readFileSync(new URL('../manage.css',import.meta.url),'utf8');
+  assert.match(css,/#dashboardSection\{--admin-ink:#22252c;--admin-muted:#62676f;color:var\(--admin-ink\)\}/);
+});

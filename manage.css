@@ -40,7 +40,7 @@
 
 
 /* 2026 Hotel OS workspace: calm, structured admin hierarchy inspired by Honor's clean control panels. */
-#dashboardSection{--admin-ink:#22252c;--admin-muted:#70757d;color:var(--admin-ink)}
+#dashboardSection{--admin-ink:#22252c;--admin-muted:#62676f;color:var(--admin-ink)}
 #dashboardSection .admin-page-heading{align-items:center;border-bottom:1px solid #e4e0dc;padding:22px 0 30px}
 #dashboardSection .admin-page-heading h1{font-family:Inter,"Helvetica Neue",Arial,sans-serif;font-weight:720;font-size:clamp(26px,3.5vw,42px);letter-spacing:-.045em}
 #dashboardSection .admin-page-heading .lead{color:var(--admin-muted)}
