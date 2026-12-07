@@ -290,6 +290,7 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
       if(!Number.isInteger(limit)||limit<1||limit>100)throw new ApiError(422,'Invalid limit');
       const projection:Record<string,string>={
         suppliers:'id,name,contact',
+        notification_jobs:'id,property_id,guest_id,channel,template_key,status,scheduled_at,sent_at',
         purchase_orders:'id,supplier_id,status,created_at',
         purchase_order_lines:'purchase_order_id,stock_item_id,quantity,received_quantity,unit_cost_minor',
         purchase_order_receipts:'id,purchase_order_id,request_key,created_at',

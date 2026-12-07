@@ -1,4 +1,5 @@
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
+import {drainNotificationQueue} from './notification-outbox.js';
 import {stripeMode,validateStripeSignature,stripeRequest,validStripeSession} from './stripe-payments.js';
 
 const REF=/^hotel-[a-f0-9-]{36}$/i;
@@ -61,6 +62,7 @@ export async function handleStripeWebhook(req,res,env=process.env,request=fetch,
   if(!settled.ok)throw Error('Settlement unavailable');
   const bookingStatus=await settled.json();
   if(!['confirmed','unknown','manual_review','duplicate'].includes(bookingStatus))throw Error('Unexpected settlement response');
+  if(bookingStatus==='confirmed')await drainNotificationQueue({reference,env,request});
   return reply(res,200,{received:true,processed:bookingStatus!=='duplicate',bookingStatus});
  }catch{return reply(res,503,{error:'Unable to process Stripe webhook.'});}
 }

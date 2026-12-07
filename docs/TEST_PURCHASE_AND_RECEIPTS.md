@@ -21,7 +21,7 @@ After payment, /payment-callback.html verifies directly with Paystack. It displa
 
 Configure RESEND_API_KEY and HOTEL_BOOKING_EMAIL_FROM as server-only environment variables. The sender address must use a verified domain. The signed webhook attempts an email only after confirming a genuine Hotel OS reservation or an explicitly marked, verified ₦1,000 test purchase. Test emails clearly say no real money or reservation is involved.
 
-The email provider's idempotency key reduces duplicate emails for retries within its retention period (currently 24 hours). **This is not an exactly-once durable email outbox.** Provider acceptance does not prove inbox delivery. A persistent retry queue and delivery-status monitoring are required before production.
+The sandbox purchase demo still uses a direct test-only email send and has no durable retry queue. For confirmed room bookings, the repository now adds a persistent reservation email outbox and a protected worker endpoint; see the engineering handoff. The worker has bounded retries and uses the provider idempotency key, whose retention is currently 24 hours. Provider acceptance does not prove inbox delivery. No scheduler or delivery-status monitoring is configured, so email operations are not production-ready.
 
 ## Acceptance checklist
 

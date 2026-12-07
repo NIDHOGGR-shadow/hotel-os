@@ -45,6 +45,10 @@
     {
       "source": "/api/staff-invite",
       "destination": "/api/admin-reconciliation?service=staff-invite"
+    },
+    {
+      "source": "/api/notification-worker",
+      "destination": "/api/admin-reconciliation?service=notification-worker"
     }
   ],
   "redirects": [
