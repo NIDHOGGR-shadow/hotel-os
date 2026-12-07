@@ -40,6 +40,12 @@ test('PostgreSQL fixture is isolated; anonymous role cannot call privileged paym
  assert.equal(await run("select has_column_privilege('authenticated','public.notification_jobs','status','SELECT')"),'t');
  assert.equal(await run("select has_function_privilege('service_role','public.hotel_claim_notification_jobs(integer,text)','EXECUTE')"),'t');
 });
+test('public SECURITY DEFINER functions pin search_path and are not executable by anon',async()=>{
+ const unpinned=await run("select count(*) from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and not exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) setting where setting like 'search_path=%')");
+ const anonCallable=await run("select count(*) from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')");
+ assert.equal(unpinned,'0','Every public SECURITY DEFINER function must pin its search_path');
+ assert.equal(anonCallable,'0','Public SECURITY DEFINER functions must not be directly executable by anon');
+});
 test('B02 stale quote atomically rolls back allocation before creating a guest',async()=>{
  const x=await seed();
  await assert.rejects(allocate(x,ref(),74000),e=>/Room price changed/.test(e.stderr||''));
