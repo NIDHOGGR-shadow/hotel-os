@@ -1,0 +1,218 @@
+protocol: Worthkind Engineering Test Protocol v1.0 (2026-12-04)
+project: Hotel OS
+scope: Current 1 guest accounts, privacy and consent revision 2
+repository: NIDHOGGR-shadow/hotel-os
+branch: chatgpt/guest-experience-20261204
+base_commit: dda7013f68bac3b926989bf40306d467b5a2c408
+patch_commit: null
+patch_sha256: 6005e9e92d96225697e4c2b9410d3387c6574bbfcc924bb098913cbd96251482
+isolation: Local pinned-source subset; no hosted DB, production, external provider calls or repo writes;
+  offline synthetic browser and Node fixtures
+records:
+- id: C1-BASE
+  requirement: Pinned source review and baseline CI
+  layer: source_review
+  severity: high
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: GitHub read-only connector; local source subset
+  preconditions: Pinned recursive tree and base workflow jobs read in initial increment
+  input: Exact base SHA; handoff; four original blob IDs
+  command_or_workflow: https://github.com/NIDHOGGR-shadow/hotel-os/actions/runs/47538987936
+  expected: Baseline regression and PostgreSQL jobs pass; source subset matches
+  observed: Earlier base jobs verified PASS; four local blobs rehashed and match prior pinned IDs.
+  status: PASS
+  artifact: evidence/pinned-source.txt
+  blocker_or_defect: Baseline only, not revised patch CI.
+- id: C1-PATCH
+  requirement: Cumulative apply-ready diff
+  layer: static
+  severity: high
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: Fresh local clone of exact recovered source subset; Node 22.16.0
+  preconditions: Pinned dispatcher, helpers and package manifest recovered; new paths absent at base
+  input: Cumulative patch revision 2
+  command_or_workflow: git apply --check; git apply; cmp each changed file; git diff --check; node --check;
+    bash -n; python -m py_compile
+  expected: No mismatch, whitespace or syntax error
+  observed: All 13 changed files matched after applying cumulative diff; JS/shell/Python checks passed.
+  status: PASS
+  artifact: evidence/patch-verify.txt; evidence/diff-stat.txt; evidence/patch-sha256.txt
+  blocker_or_defect: Local fixture commit is not upstream; full tree not retrieved.
+- id: C1-A01-A16
+  requirement: Verified access, export scope, denial, write retry, feature gate, public key and size guards
+  layer: API_component
+  severity: critical
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: Actual patched handler with injected synthetic Auth/RPC
+  preconditions: Synthetic users and properties; deliberately unsigned fixture JWT strings
+  input: C1-A01 through A16
+  command_or_workflow: node --test tests/guest-account.test.mjs tests/guest-account-client.test.mjs
+  expected: Exact bearer validated through injected Auth; invalid requests do not leak data; response
+    and key constraints enforced
+  observed: 16 API tests passed; final combined run 22/22.
+  status: PASS
+  artifact: evidence/applied-patch-tests.txt
+  blocker_or_defect: No real Auth or PostgreSQL calls.
+- id: C1-S01
+  requirement: 'Source guardrails: private schema, grants, ownership and dispatcher'
+  layer: static
+  severity: critical
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: Actual revised SQL and dispatcher source
+  preconditions: Patched source subset
+  input: C1-S01
+  command_or_workflow: node --test tests/guest-account.test.mjs
+  expected: Expected source structures and no writes to existing operational data
+  observed: Static assertions passed.
+  status: PASS
+  artifact: evidence/applied-patch-tests.txt
+  blocker_or_defect: SQL not parsed or executed by PostgreSQL.
+- id: C1-C01-C05
+  requirement: Client endpoints, signup opt-in, credential handling and provider failure
+  layer: unit_contract
+  severity: high
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: Node 22.16.0 with injected transport
+  preconditions: Synthetic publishable key and provider responses
+  input: C1-C01 through C05
+  command_or_workflow: node --test tests/guest-account-client.test.mjs
+  expected: Exact provider requests and failure handling; no stay-code or secret use
+  observed: 5 client checks passed.
+  status: PASS
+  artifact: evidence/applied-patch-tests.txt
+  blocker_or_defect: Not actual provider delivery.
+- id: C1-B01-B11
+  requirement: Account UI, profile, consent, retry, export, revocation, role denial, expiry and pagehide
+  layer: browser_component
+  severity: critical
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: Offline Chromium; actual HTML, account module and handler; injected fetch and synthetic
+    Auth/RPC; loopback Node fixture
+  preconditions: No external network; CSP meta removed for offline script injection; UUID fallback and
+    instrumented storage in blank document
+  input: C1-B01 through B11
+  command_or_workflow: python tests/guest-account.browser.py
+  expected: Expected UI, synthetic durable fixture effects, stable retry command, JSON download and no
+    stale private data
+  observed: 11/11 passed on authored and independently applied patch. Initial fixture URL-shadowing failure
+    fixed. Direct and intercepted page navigation were blocked by administrator policy; offline harness
+    succeeded.
+  status: PASS
+  artifact: evidence/applied-browser-tests.txt; evidence/browser-initial-failure.txt; evidence/browser-loopback-blocked.txt;
+    evidence/browser-navigation-blocked.txt
+  blocker_or_defect: Normal navigation, CSP, real browser storage, shared theme, provider and database
+    integration not proven.
+- id: C1-GUARD
+  requirement: Refuse remote database execution and direct unverified fixture invocation
+  layer: safety_static_component
+  severity: critical
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: Shell stub Docker only; no daemon; Node guard
+  preconditions: No container marker; synthetic remote Docker host
+  input: Remote Docker endpoint and direct DB test invocation
+  command_or_workflow: bash scripts/test-guest-account-disposable.sh; node --test tests/postgres-guest-account.pg.mjs
+  expected: Refuse before connection/SQL
+  observed: Remote host refused exit 64 before stub invocation; direct DB test rejected missing marker.
+  status: PASS
+  artifact: evidence/remote-guard.txt; evidence/direct-db-guard.txt
+  blocker_or_defect: Guard test is not a PostgreSQL pass.
+- id: C1-D01-D09
+  requirement: Complete migration chain and real PostgreSQL authorization, retries, concurrency and size
+    limits
+  layer: database_concurrency
+  severity: critical
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: 'Required: fresh local network-isolated PostgreSQL 16 container'
+  preconditions: Actual complete pinned checkout, pre-existing local image, Docker and test Auth shim
+  input: D01 through D09
+  command_or_workflow: bash scripts/test-guest-account-disposable.sh
+  expected: All nine suites run with durable postconditions; cleanup
+  observed: 'Runner stopped before container creation with exit 69: Docker missing. No SQL ran.'
+  status: BLOCKED
+  artifact: evidence/postgres-run.txt
+  blocker_or_defect: Docker/psql absent; complete pinned migration chain not materialized in container.
+- id: C1-REG
+  requirement: Full patched repo regression and backend typecheck
+  layer: regression
+  severity: high
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: Requires complete pinned checkout and installed pinned dependencies
+  preconditions: Full source and CI configuration; exclude production smoke
+  input: All existing isolated tests plus new tests
+  command_or_workflow: node --experimental-strip-types --test all nonproduction tests; npm run typecheck
+  expected: No regressions; no production calls
+  observed: Not executable on local partial fixture; base CI pass is not patched evidence.
+  status: BLOCKED
+  artifact: evidence/pinned-source.txt
+  blocker_or_defect: Complete pinned source archive missing; direct clone blocked by DNS.
+- id: C1-AUTH-REAL
+  requirement: Real isolated Auth signup/sign-in, code delivery, revocation, expiry and recovery
+  layer: integration
+  severity: critical
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: 'Required: fresh isolated Supabase instance and local synthetic mail catcher'
+  preconditions: Approved Auth configuration; provider confirmation and rate limits; real local verified
+    bearer
+  input: Two guest accounts, separate properties, staff identity, real logout
+  command_or_workflow: Follow local acceptance steps in handoff
+  expected: Actual Auth sessions and OTP delivery; denied revoked or cross-scope access
+  observed: No real Auth, delivery or session revocation executed.
+  status: BLOCKED
+  artifact: source/docs/GUEST_ACCOUNT_CURRENT1.md
+  blocker_or_defect: Docker/Supabase CLI absent; no approved isolated Auth environment or issuance policy.
+- id: C1-VISUAL
+  requirement: Integrated navigation, CSP, visual/accessibility and performance acceptance
+  layer: browser_integration
+  severity: high
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: Complete actual UI and shared CSS; isolated Auth instance
+  preconditions: Full assets and normal navigation allowed
+  input: Actual route and theme, real Auth, keyboard/screen reader, perf
+  command_or_workflow: Full isolated browser acceptance
+  expected: Offline component assertions passed; normal page navigation blocked, shared assets missing.
+  observed: BLOCKED
+  status: evidence/applied-browser-tests.txt
+  artifact: No CSP/network/full-theme/accessibility/performance acceptance.
+  blocker_or_defect: ''
+- id: C1-LINK
+  requirement: Current 2 identity contract and operational ownership linking
+  layer: integration
+  severity: critical
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: Current 2 integration source and approved identity policy
+  preconditions: Verified bearer, explicit property and ownership binding
+  input: Current 2 account identity and stay record link
+  command_or_workflow: Integrate without changing access-code logic; test both currents
+  expected: No inference of ownership from booking reference; authorized link only
+  observed: Interface documented; shared navigation and historical identity link not implemented.
+  status: BLOCKED
+  artifact: source/docs/GUEST_ACCOUNT_CURRENT1.md
+  blocker_or_defect: Current 2 finalized contract/source and owner-approved linkage required.
+- id: C1-POLICY
+  requirement: Approved consent, retention, full personal-data export and deletion
+  layer: policy_gate
+  severity: critical
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: Owner/legal approval
+  preconditions: Approved purpose/notice, retention periods, holds, deletion and backup policy
+  input: Consent catalog, operational export and deletion workflow
+  command_or_workflow: Owner review; separate implementation/acceptance
+  expected: No guessed policy or automatic deletion
+  observed: Deletion remains blocked; no policy seeded; account-only export implemented.
+  status: BLOCKED
+  artifact: source/docs/GUEST_ACCOUNT_CURRENT1.md
+  blocker_or_defect: Owner/legal decisions required; historical records not linked.
+- id: C1-RELEASE
+  requirement: Live deployment, payments and hotel UAT
+  layer: release_gate
+  severity: critical
+  commit: dda7013f68bac3b926989bf40306d467b5a2c408
+  environment: Not authorized in current scope
+  preconditions: Separate authorization and release gates
+  input: Production
+  command_or_workflow: None
+  expected: No production changes
+  observed: No deployment, remote repository write or payment action.
+  status: NOT_RUN
+  artifact: source/docs/GUEST_ACCOUNT_CURRENT1.md
+  blocker_or_defect: Out of scope.
