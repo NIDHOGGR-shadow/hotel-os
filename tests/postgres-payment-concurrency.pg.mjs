@@ -46,6 +46,28 @@ test('public SECURITY DEFINER functions pin search_path and are not executable b
  assert.equal(unpinned,'0','Every public SECURITY DEFINER function must pin its search_path');
  assert.equal(anonCallable,'0','Public SECURITY DEFINER functions must not be directly executable by anon');
 });
+test('property provisioning requires service role and owner invitation claim',async()=>{
+ assert.equal(await run("select (to_regprocedure('public.create_hotel_property(text,text)') is null)::text"),'true');
+ assert.equal(await run("select has_function_privilege('anon','public.hotel_provision_property(text,text,text,uuid)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('authenticated','public.hotel_provision_property(text,text,text,uuid)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('service_role','public.hotel_provision_property(text,text,text,uuid)','EXECUTE')"),'t');
+ const key=randomUUID(),email='owner-'+randomUUID()+'@example.invalid';
+ const sql="select public.hotel_provision_property('CI Provisioned Hotel','Africa/Lagos','"+email+"','"+key+"')";
+ const property=await asService(sql);
+ assert.match(property,/^[0-9a-f-]{36}$/i);
+ assert.equal(await run("select count(*) from hotel_private.owner_invites where property_id='"+property+"' and email='"+email+"'"),'1');
+ assert.equal(await run("select count(*) from public.staff_memberships where property_id='"+property+"'"),'0');
+ assert.equal(await run("select count(*) from public.property_features where property_id='"+property+"'"),'6');
+ assert.equal(await run("select count(*) from public.audit_events where property_id='"+property+"' and action='property.provisioned'"),'1');
+ assert.equal(await asService(sql),property,'same idempotency key and payload returns the existing property');
+ await assert.rejects(asService("select public.hotel_provision_property('CI Provisioned Hotel','Africa/Lagos','other@example.invalid','"+key+"')"),e=>/23505/.test(e.stderr||''));
+ const user=randomUUID();
+ await run("insert into auth.users(id,email) values ('"+user+"','"+email+"')");
+ assert.equal(await asStaff(user,"select public.hotel_claim_initial_owner('"+property+"')"),'f');
+ await run("update auth.users set email_confirmed_at=now() where id='"+user+"'");
+ assert.equal(await asStaff(user,"select public.hotel_claim_initial_owner('"+property+"')"),'t');
+ assert.equal(await run("select role from public.staff_memberships where property_id='"+property+"' and user_id='"+user+"'"),'owner');
+});
 test('B02 stale quote atomically rolls back allocation before creating a guest',async()=>{
  const x=await seed();
  await assert.rejects(allocate(x,ref(),74000),e=>/Room price changed/.test(e.stderr||''));

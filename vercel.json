@@ -53,6 +53,10 @@
     {
       "source": "/api/hold-expiration-worker",
       "destination": "/api/admin-reconciliation?service=hold-expiration-worker"
+    },
+    {
+      "source": "/api/property-provisioning",
+      "destination": "/api/admin-reconciliation?service=property-provisioning"
     }
   ],
   "redirects": [

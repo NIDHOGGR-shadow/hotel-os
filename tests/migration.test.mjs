@@ -13,7 +13,14 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,57);
+ assert.equal(Object.keys(actions).length,56);
+});
+test('property creation cannot grant an owner through public signup',()=>{
+ assert.match(allMigrations,/drop function public\.create_hotel_property\(text,text\)/);
+ assert.match(allMigrations,/create function public\.hotel_provision_property\(/);
+ assert.match(allMigrations,/grant execute on function public\.hotel_provision_property\(text,text,text,uuid\) to service_role/);
+ assert.match(allMigrations,/hotel_private\.owner_invites\(property_id,email\)/);
+ assert.match(allMigrations,/hotel_claim_initial_owner/);
 });
 test('Pending staff invitations can only be listed or withdrawn by their property owner',()=>{
  assert.match(allMigrations,/add column revoked_at timestamptz/);
