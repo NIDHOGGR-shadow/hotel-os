@@ -2,7 +2,7 @@
 // Optional visitor telemetry is consent-gated and disabled until identifiers are configured.
 const marketingTag=document.createElement('script');marketingTag.src='/marketing.js';marketingTag.async=true;document.head.appendChild(marketingTag);
 
-if(document.querySelector('[data-hotel-menu],#roomsGrid')){
+if(document.querySelector('[data-hotel-menu],#roomsGrid,#roomDetail')){
 const catalog=fetch('/api/public-catalog',{cache:'no-store',signal:AbortSignal.timeout(12000)}).then(async r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json()});
 window.HotelGuest={catalog,price:minor=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(minor/100)};
 }

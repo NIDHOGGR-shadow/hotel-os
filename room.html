@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#201b1a">
+  <meta name="description" content="Room details, guest capacity and current nightly rate. Check dates for live availability.">
+  <title>Room details | Hotel</title>
+  <link rel="stylesheet" href="/hotel.css">
+  <script src="/appearance-init.js"></script>
+  <link rel="stylesheet" href="/site-shell.css">
+  <link rel="stylesheet" href="/room-detail.css">
+  <script src="/site-shell.js" defer></script>
+  <script src="/hotel.js" defer></script>
+  <script src="/room-detail.js" defer></script>
+</head>
+<body>
+  <header class="masthead solid">
+    <div class="wrap nav">
+      <a href="/" class="brand" aria-label="Hotel home">Hotel<span>.</span></a>
+      <nav class="navlinks" aria-label="Main navigation">
+        <a href="/rooms.html" aria-current="page">Rooms & Suites</a><a href="/dining.html">Dining</a>
+        <a href="/experiences.html">Experiences</a><a href="/events.html">Events</a>
+        <a href="/services.html">Services</a><a href="/gallery.html">Gallery</a><a href="/contact.html">Contact</a>
+      </nav>
+      <a class="nav-cta" href="/book.html">Book a stay →</a>
+      <button class="menu-button" type="button" data-menu aria-expanded="false" aria-controls="siteMenu" aria-label="Open navigation">☰</button>
+    </div>
+    <nav class="subnav" id="siteMenu" hidden aria-label="Mobile navigation">
+      <a href="/rooms.html" aria-current="page">Rooms & Suites</a><a href="/dining.html">Dining</a>
+      <a href="/experiences.html">Experiences</a><a href="/events.html">Events</a>
+      <a href="/services.html">Services</a><a href="/gallery.html">Gallery</a><a href="/contact.html">Contact</a>
+      <a href="/book.html">Book a stay →</a>
+    </nav>
+  </header>
+  <main class="section room-detail-main">
+    <div class="wrap">
+      <div class="breadcrumbs"><a href="/">Home</a> / <a href="/rooms.html">Rooms & Suites</a> / <span id="roomBreadcrumb">Room details</span></div>
+      <p id="roomDetailStatus" class="room-detail-status" role="status" aria-live="polite">Loading room details…</p>
+      <section id="roomDetail" class="room-detail-layout" hidden aria-labelledby="roomName">
+        <div class="room-detail-gallery">
+          <figure class="room-detail-hero">
+            <img id="roomHeroImage" alt="">
+            <figcaption id="roomPhotoCaption"></figcaption>
+          </figure>
+          <div id="roomThumbnails" class="room-detail-thumbnails" role="group" aria-label="Room photos"></div>
+        </div>
+        <section class="room-detail-panel">
+          <p class="eyebrow">Room & suite</p>
+          <h1 id="roomName"></h1>
+          <p class="lead">Review the listed capacity and nightly rate, then choose your dates to check live availability.</p>
+          <dl class="room-detail-facts">
+            <div><dt>Guest capacity</dt><dd id="roomCapacity"></dd></div>
+            <div><dt>Listed rate</dt><dd id="roomRate"></dd></div>
+          </dl>
+          <p class="room-detail-note">The final room price and availability are confirmed for your selected dates in the booking step.</p>
+          <a id="roomBookLink" class="button" href="/book.html">Check availability →</a>
+          <a class="room-detail-back" href="/rooms.html">← Back to all rooms</a>
+        </section>
+      </section>
+    </div>
+  </main>
+  <footer class="foot room-detail-page-footer">
+    <div class="wrap foot-grid">
+      <div><a href="/" class="brand">Hotel<span>.</span></a><p>Considered stays, with room to unwind.</p></div>
+      <div><h4>Explore</h4><a href="/rooms.html">Rooms & Suites</a><a href="/dining.html">Dining</a><a href="/experiences.html">Experiences</a></div>
+      <div><h4>More</h4><a href="/services.html">Services</a><a href="/contact.html">Contact</a><a href="/book.html">Reservations</a></div>
+    </div>
+    <div class="wrap bottom"><span>© 2026 Hotel.</span><span>Room rates and availability are confirmed for your selected dates.</span></div>
+  </footer>
+</body>
+</html>
+
