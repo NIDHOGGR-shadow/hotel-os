@@ -13,7 +13,7 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,56);
+ assert.equal(Object.keys(actions).length,57);
 });
 test('Pending staff invitations can only be listed or withdrawn by their property owner',()=>{
  assert.match(allMigrations,/add column revoked_at timestamptz/);
@@ -44,6 +44,24 @@ test('Food delivery exceptions are separate from payment and only receipt redemp
  assert.match(migration,/create trigger record_food_handoff_redemption after insert on public\.hotel_receipt_redemptions/);
  assert.match(migration,/set handoff_status='delivered',handoff_version=handoff_version\+1/);
  assert.match(migration,/payment\.refund\.dispatch_claimed/);
+});
+test('Online food preparation posts recipe stock once and flags unverifiable legacy orders',()=>{
+ const migration=allMigrations;
+ assert.match(migration,/add column inventory_status text not null default 'pending'/);
+ assert.match(migration,/set inventory_tracked=m\.tracks_ingredients,[\s\S]*'legacy_review'/);
+ assert.match(migration,/create unique index online_food_purchase_stock_line_once/);
+ assert.match(migration,/create or replace function public\.hotel_update_food_preparation\(/);
+ assert.match(migration,/create function public\.hotel_review_food_inventory\(/);
+ assert.match(migration,/public\.has_staff_role\(p_property,array\['owner','manager'\]\)/);
+ assert.match(migration,/food order inventory requires manager review/);
+ assert.match(migration,/capture_food_inventory_snapshot before insert on public\.hotel_food_purchases/);
+ assert.match(migration,/lock_recipe_menu_item before insert or update or delete on public\.recipe_ingredients/);
+ assert.match(migration,/select \* into v_charge from public\.paystack_verified_charges/);
+ assert.match(migration,/v_charge\.amount_minor<>v_order\.amount_minor/);
+ assert.match(migration,/quantity_per_serving[^;]*v_order\.quantity/);
+ assert.match(migration,/source_type,source_id,request_key,created_by\)/);
+ assert.match(migration,/v_inventory_status:='deducted'/);
+ assert.match(migration,/grant execute on function public\.hotel_update_food_preparation\(uuid,text,text\) to authenticated/);
 });
 test('Concierge role invitation and service enquiry access are property scoped',()=>{
  const migration=allMigrations;

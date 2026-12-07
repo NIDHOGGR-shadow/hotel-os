@@ -10,11 +10,18 @@ The supplied four-upload archive was reviewed. The Dec 3 screen review identifie
 
 This increment does not complete all backend/infrastructure acceptance: isolated PostgreSQL migration-chain verification, active-project schema reconciliation, deployment/runtime acceptance, backups/restore, monitoring/alerting, and hotel operator acceptance remain open. Production, payment credentials, shared database state, CI resources, deployment settings, and automatic deployment of this proposal branch are untouched.
 
+## 2026-12-07 online dining inventory settlement
+
+The uploaded product review found that paid web dining orders reached a receipt queue, while recipe deductions were only posted by the separate staff-created restaurant order finalizer. Migration `20261207153000_online_food_inventory_settlement.sql` connects paid web orders to ingredient stock movements. At order creation, the database locks the menu item and snapshots active recipe quantities and units; tracked items without a valid recipe fail closed before payment initialization. At the authenticated restaurant/manager transition to `ready`, it rechecks the exact live verified charge and property/refund/redemption state, locks stock rows in stable order, rejects insufficient stock, and writes one idempotent `sale` movement per ingredient in the same transaction as the status change. A retry after a lost response returns the existing `ready` state without a second deduction.
+
+Existing paid orders already marked ready are classified from their current menu item: untracked items become `not_tracked`; tracked items become `legacy_review` because historical ingredient consumption cannot be inferred safely. A manager-only, version-checked `hotel_review_food_inventory` RPC lets an owner or manager confirm the current recipe snapshot for a paid, not-ready legacy order. That action is audited and requires explicit confirmation. No automatic historical stock adjustment is made. The staff interface still needs to display `legacy_review` and provide the manager review action; this branch is backend-only.
+
+**Verification:** Local `npm test` passed with 655 total, 653 passed, 0 failed and 2 production-smoke skips; `npm run typecheck` and `git diff --check` passed. PostgreSQL coverage was added for concurrent exactly-once stock deductions, role denial, insufficient-stock rollback, and manager review/version safeguards; it has not run yet and is gated to the disposable PostgreSQL GitHub Actions job. This migration has not been applied to Supabase. Apply it only after the exact isolated target and its existing migration head are verified; the active Hotel project has known migration-history drift.
+
 **Status:** active development; not a production release. Sales remain paused.
 **Repository:** https://github.com/NIDHOGGR-shadow/hotel-os
-**Branch:** `chatgpt/guest-experience-20261204`
-**Published branch state verified:** `20598060a63d019082c33b8cf7d04c7e724dbc0e` (includes Stripe international card checkout, owner staff access management, guest reservation approvals, revocable cross-device My Stay access, exact replacement-price consent and actionable decline/expiry recovery).
-**Design archive:** the 260-screen ZIP remains a separate local artifact and is not hosted in this public repository. The CSV route map and Brilliant board URLs below are online; the archive was not duplicated into source.
+**Branch:** `codex/backend-infrastructure`
+**Design archive:** the 260-screen ZIP remains a separate upload and is not hosted in this repository. The CSV route map and Brilliant board URLs below are online; the archive was not duplicated into source.
 
 ## Verification evidence at this handoff
 
@@ -140,10 +147,29 @@ Local tests cover synthetic Paystack behavior and Stripe Checkout: server-priced
 
 The source design set includes 390 px mobile, 834 px tablet and 1440 px desktop variants, with light/dark themes where represented. Current automated checks do not verify visual parity or every state. Remaining: browser/device matrix for all major routes and responsive widths; light/dark theme checks; keyboard-only and focus order; screen reader names/status/error announcements; contrast/reduced motion/zoom; form errors/loading/empty/error/permission/recovery states; role/property negative access tests for every mutation and read; session expiry and concurrent tabs. Record actual browser, viewport, role, state, and evidence per acceptance scenario.
 
+### Frontend handoff gaps (documented, not implemented here)
+
+The companion [frontend and visual assignment](HOTEL_OS_FRONTEND_VISUAL_ASSIGNMENT.md) remains a separate workstream. The Dec 3 PDF review and current route map leave these frontend acceptance items unverified or incomplete:
+
+- Capture actual rendered screens and interaction states against the 260-frame route map at phone, tablet and desktop sizes; verify text fit, touch targets, keyboard/focus behavior, screen-reader status announcements, contrast, zoom and reduced motion. Existing source-level UI assertions are not visual acceptance.
+- The PDF review found no dedicated staff/management design frames in its reviewed batch. Reception, housekeeping, maintenance, kitchen/stockroom, concierge/events, finance and owner workflows need operator-reviewed screen designs and role-specific browser acceptance.
+- Show the server-authoritative selected room rate and complete stay total before payment. The current booking contract covers one room type per request; the interface must not imply multi-room support until that contract changes.
+- Visually review payment-received/room-confirmation-pending, changed-price consent, declined/expired request recovery, status refresh and no-duplicate-payment states. Several request/recovery behaviors have source tests, but those tests do not prove the rendered hierarchy or comprehension.
+- The restaurant staff queue must surface `inventory_status` from this branch. In particular, show `legacy_review` as an inventory follow-up rather than implying a stock deduction occurred. Keep payment, preparation, delivery and receipt redemption visibly distinct.
+- Review property currency, dates and local times in guest and staff summaries, including a property outside Africa/Lagos. The backend currently has only partial property-local date/time support and does not yet provide end-to-end configurable currency acceptance.
+
+### Backend and infrastructure dependency register
+
+- **PARTIAL — migrations:** the added online-food stock settlement has local regression/typecheck coverage, but its PostgreSQL 16 concurrency test awaits the isolated GitHub Actions PR run. Active Hotel Supabase history differs from this repository; no active-project migration is safe until the drift is reconciled.
+- **BLOCKED — safe preview integration:** the connected Vercel preview was found to inherit production Supabase configuration. This proposal branch is deployment-disabled. A separately isolated preview configuration and verified database identity are needed before DB-backed HTTP acceptance.
+- **NOT RUN — service acceptance:** genuine Supabase Auth/Storage, approved email/SMS delivery, Turnstile and external identity were not verified. No provider credentials or verified sender configuration are available in source. Do not claim delivery from stored jobs or a payment provider from mocks.
+- **PARTIAL — operations:** backups/restore, migration forward-recovery rehearsal, scheduled hold/retry jobs, production monitoring/alerting, complete reconciliation/refund controls, and hotel owner/operator acceptance remain unverified or incomplete.
+- **BLOCKED — commercial and policy decisions:** live payment acceptance belongs to the owner; supported property currencies, time-zone/business-date rules, privacy retention/deletion policy, refunds and notification recipients need hotel approval. Payment flags remain off.
+
 ## Next safe engineering sequence
 
-1. Inspect and preserve all uncommitted changes; review the full production diff and all new migration SQL. Run tests and typecheck through GitHub Actions; do not start a local Supabase or PostgreSQL test database.
-2. Commit legitimate source, migrations, tests, README, handoff and 260-row mapping only; stage files explicitly. Verify staged diff and secret scan.
-3. Push to `chatgpt/guest-experience-20261204` without force. Wait for and inspect isolated-regression CI, especially complete migration and PostgreSQL concurrency jobs; fix failures and push a new commit.
-4. Continue the highest-risk gaps: guest account/privacy policy; integration of folio and departmental handoffs; provider configuration, refund/reconciliation and hotel acceptance without sandbox or live transactions; accessibility and responsive/theme/role acceptance.
-5. Keep sales paused and stop before production changes, public release, merge, or live financial activity; those require separate approval.
+1. Run the full isolated regression/typecheck and open a draft PR from `codex/backend-infrastructure` to `chatgpt/guest-experience-20261204`; inspect both workflow results, including the new disposable PostgreSQL case. This branch's Vercel deployment remains disabled.
+2. If CI passes, reconcile the migration history against a verified disposable Supabase target before requesting any hosted database write. Do not apply the source branch's migration chain to the active Hotel project.
+3. Continue the next backend slices: configurable property currency/business timezone, reliable notification worker/scheduling, kitchen inventory review visibility, and authorized backup/restore and monitoring acceptance.
+4. Keep the frontend gap list above with the visual workstream. Preserve the 260-row screen map and do not mark unverified browser/assistive-technology results as passed.
+5. Keep sales paused and stop before production changes, merge, public release, live financial activity, or paid resource changes; those require separate, target-specific authorization.

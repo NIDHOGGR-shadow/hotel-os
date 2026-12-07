@@ -76,6 +76,7 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   add_restaurant_item:{fn:'add_restaurant_item',fields:[['p_property','uuid'],['p_order','uuid'],['p_menu_item','uuid'],['p_quantity','quantity']]},
   create_restaurant_table:{fn:'create_hotel_restaurant_table',fields:[['p_property','uuid'],['p_label','text'],['p_seats','seats']]},
   update_food_preparation:{fn:'hotel_update_food_preparation',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_preparation']]},
+  review_food_inventory:{fn:'hotel_review_food_inventory',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_version','version'],['p_confirmed','boolean']]},
   update_food_handoff:{fn:'hotel_update_food_handoff',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_handoff_status'],['p_note','food_handoff_note'],['p_version','version']]},
   update_turnover:{fn:'hotel_update_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_status','turnover_status']]},
   assign_turnover:{fn:'hotel_assign_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_assignee','uuid',true]]},
@@ -215,6 +216,7 @@ export function validateAction(action:string,input:unknown):{fn:string;params:Re
     }else if(start!=null||end!=null)throw new ApiError(422,'Replacement dates are only allowed for rescheduling');
   }
   if(action==='update_food_handoff'&&params.p_status==='exception'&&String(params.p_note).trim().length<10)throw new ApiError(422,'Describe the delivery issue in at least 10 characters');
+  if(action==='review_food_inventory'&&params.p_confirmed!==true)throw new ApiError(422,'Manager confirmation is required to review inventory');
   if(action==='create_reservation'&&String(params.p_check_out)<=String(params.p_check_in))throw new ApiError(422,'Departure must follow arrival');
   return {fn:op.fn,params};
 }
