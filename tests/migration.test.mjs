@@ -8,6 +8,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const schema=readFileSync(resolve(root,'supabase/migrations/20261111010000_schema.sql'),'utf8');
 const procedures=readFileSync(resolve(root,'supabase/migrations/20261111011000_operations.sql'),'utf8');
 const allMigrations=readdirSync(resolve(root,'supabase/migrations')).filter(n=>n.endsWith('.sql')).map(n=>readFileSync(resolve(root,'supabase/migrations',n),'utf8')).join('\n').toLowerCase();
+const rateLimitMigration=readFileSync(resolve(root,'supabase/migrations/20261207183748_public_room_rate_limits.sql'),'utf8').toLowerCase();
 test('Every allowed mutation is implemented as an explicit role-protected RPC',()=>{
  for(const {fn} of Object.values(actions)){
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
@@ -21,6 +22,15 @@ test('property creation cannot grant an owner through public signup',()=>{
  assert.match(allMigrations,/grant execute on function public\.hotel_provision_property\(text,text,text,uuid\) to service_role/);
  assert.match(allMigrations,/hotel_private\.owner_invites\(property_id,email\)/);
  assert.match(allMigrations,/hotel_claim_initial_owner/);
+});
+test('anonymous room reads and checkout initialization use a private atomic rate-limit RPC',()=>{
+ assert.match(rateLimitMigration,/create table hotel_private\.public_room_rate_limits/);
+ assert.match(rateLimitMigration,/alter table hotel_private\.public_room_rate_limits enable row level security/);
+ assert.match(rateLimitMigration,/create function public\.hotel_consume_public_room_rate_limit\(/);
+ assert.match(rateLimitMigration,/p_property uuid,p_scope text,p_subject_key text/);
+ assert.match(rateLimitMigration,/values\(p_property,p_scope,p_subject_key,v_bucket,1\)/);
+ assert.match(rateLimitMigration,/where quota\.bucket_start<excluded\.bucket_start or quota\.hits<v_limit/);
+ assert.match(rateLimitMigration,/grant execute on function public\.hotel_consume_public_room_rate_limit\(uuid,text,text\) to service_role/);
 });
 test('Pending staff invitations can only be listed or withdrawn by their property owner',()=>{
  assert.match(allMigrations,/add column revoked_at timestamptz/);
