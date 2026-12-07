@@ -1238,7 +1238,7 @@ async function enterDashboard(){
   const role=await validateStaff();
   if(role==='owner'||role==='manager'){
     await loadData();
-    const staffTab=maybeEl('staffAccessTab');
+    const staffTab=document.querySelector('[data-tab="staff"]');
     if(staffTab)staffTab.hidden=role!=='owner';
     loggedIn('admin');
     el('financeTab').append(el('financePanel'));

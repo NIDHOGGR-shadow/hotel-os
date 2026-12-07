@@ -35,3 +35,8 @@ test('finance reconciliation table has an accessible keyboard-focusable scroll r
   const html=readFileSync(new URL('../manage.html',import.meta.url),'utf8');
   assert.match(html,/<div class="table-wrap" role="region" aria-label="Payment reconciliation records" tabindex="0">/);
 });
+
+test('owner staff-access tab visibility survives management-tab ID assignment',()=>{
+  const source=readFileSync(new URL('../manage.js',import.meta.url),'utf8');
+  assert.match(source,/const staffTab=document\.querySelector\('\[data-tab="staff"\]'\);\s*if\(staffTab\)staffTab\.hidden=role!=='owner';/);
+});
