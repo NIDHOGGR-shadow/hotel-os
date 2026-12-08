@@ -31,6 +31,7 @@
 - `my-stay-feedback-834.png`
 - `my-stay-feedback-1440.png`
 - `my-stay-profile-390.png`
+- `my-stay-profile-390-graphite.png`
 - `my-stay-transferred-readonly-390.png`
 
 ## Limits
@@ -40,5 +41,7 @@ The My Stay API and price quote were intercepted with fixtures. No verified gues
 ## Profile and privacy request retry acceptance
 
 An isolated 390 px Chromium fixture verified that a same-tab checkout can show the accountless guest profile, while a transferred read-only access code keeps the profile controls hidden. A contact-change request and a data-access request each received a simulated 503 followed by an accepted retry; both retries reused the original request ID, and the contact-change form retained its entered value after the failure. No real guest information or privacy request was used.
+
+The expanded profile view had no horizontal overflow at 10 widths from 320–1920 px. Axe reported zero WCAG 2.1 AA findings at 390 px in linen and graphite. A changed contact payload received a fresh request ID. Captures show the expanded same-tab profile and the transferred read-only view.
 
 The initial check found that the browser generated a new request ID on every retry even though the server deduplicates these actions by request ID. `guest-stay.js` now preserves a request ID for the same contact-change payload and for each pending data-access/deletion action, then clears it after a confirmed response. Focused UI and browser acceptance passed. The full `npm test` suite passed with 705 tests: 703 passed, 0 failed and 2 production-smoke tests skipped; `node --check guest-stay.js` and `git diff --check` passed.
