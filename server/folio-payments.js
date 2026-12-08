@@ -96,18 +96,140 @@ async function currentCapture(session,a,env,request){
  const evidence=stripeChargeEvidence(session,{reference:a.reference,amountMinor:a.amount_minor,currency:a.currency,environment:a.environment});
  if(!evidence||session.payment_intent?.metadata?.hotel_payment_kind!=='folio'||session.payment_intent?.metadata?.hotel_property_id!==dbProperty(a))return null;
  const charge=session.payment_intent.latest_charge,live=a.environment==='live';
- let adjustments=null,unadjusted=false;
+ let adjustments=null,unadjusted=false,refundRows=null,disputeRows=null;
  try{
   const [refunds,disputes]=await Promise.all([stripeAdjustmentList('refunds',evidence.stripe_payment_intent_id,env.STRIPE_SECRET_KEY,request),stripeAdjustmentList('disputes',evidence.stripe_payment_intent_id,env.STRIPE_SECRET_KEY,request)]);
   const summary=summarizeStripeAdjustments(refunds,disputes,{intent:evidence.stripe_payment_intent_id,charge:charge.id,currency:a.currency,amountMinor:a.amount_minor,live});
   if(!Number.isSafeInteger(charge.amount_refunded)||charge.amount_refunded!==summary.refunds.processedMinor||
     charge.refunded!==(charge.amount_refunded===a.amount_minor)||typeof charge.disputed!=='boolean'||(charge.disputed&&summary.disputes.count===0))throw Error('Adjustment history mismatch');
   adjustments=summary;
+  refundRows=refunds;disputeRows=disputes;
   unadjusted=stripeCaptureIsUnadjusted(session)&&summary.refunds.count===0&&summary.disputes.count===0;
  }catch{}
- return {evidence,chargeId:charge.id,adjustments,unadjusted};
+ return {evidence,chargeId:charge.id,adjustments,unadjusted,refundRows,disputeRows};
 }
 function dbProperty(a){return a.property_id}
+const PI=/^pi_[A-Za-z0-9]+$/,REFUND=/^re_[A-Za-z0-9]+$/;
+const OWNER=new Set(['owner']);
+const providerId=value=>typeof value==='string'?value:value?.id;
+const refundExecutionEnabled=env=>stripeLiveVerification(env)&&env.HOTEL_REFUND_EXECUTION_ENABLED==='true'&&
+ env.HOTEL_STRIPE_REFUND_EXECUTION_ENABLED==='true'&&env.HOTEL_FOLIO_REFUND_EXECUTION_ENABLED==='true';
+async function syncFolioAdjustments(db,a,capture,request){
+ if(a.environment!=='live'||!capture.adjustments||!Array.isArray(capture.refundRows)||!Array.isArray(capture.disputeRows))return null;
+ const projectRows=rows=>rows.map(row=>({id:row.id,status:row.status,amountMinor:row.amount})).sort((x,y)=>x.id<y.id?-1:x.id>y.id?1:0);
+ const result=await rpc(db,'hotel_sync_folio_adjustments',{p_property:db.property,p_reference:a.reference,
+  p_intent:capture.evidence.stripe_payment_intent_id,p_charge:capture.chargeId,p_refunds:projectRows(capture.refundRows),
+  p_disputes:projectRows(capture.disputeRows),p_refunded_minor:capture.adjustments.refunds.processedMinor},request);
+ if(!object(result)||!['review','unchanged'].includes(result.state)||result.refundedMinor!==capture.adjustments.refunds.processedMinor)
+  throw Error('Adjustment accounting not acknowledged');
+ return result;
+}
+async function refundClaim(db,a,request){
+ const list=await rows(db,'hotel_folio_refund_claims',{property_id:'eq.'+db.property,reference:'eq.'+a.reference,limit:'2'},request);
+ if(list.length>1)throw Error('Conflicting refund claims');
+ const claim=list[0]??null;
+ if(claim&&(!UUID.test(claim.id||'')||claim.reference!==a.reference||claim.property_id!==db.property||claim.folio_id!==a.folio_id||
+    !amount(claim.amount_minor)||claim.amount_minor>a.amount_minor||claim.currency!==a.currency||!UUID.test(claim.owner_id||'')||
+    typeof claim.reason!=='string'))throw Error('Invalid refund approval record');
+ return claim;
+}
+function claimOutcome(claim,capture){
+ const result={reference:claim.reference,refundRequestId:claim.id,amountMinor:claim.amount_minor,currency:claim.currency,paymentProvider:'stripe',state:'review'};
+ if(!capture?.adjustments||!Array.isArray(capture.refundRows))return result;
+ const matches=capture.refundRows.filter(r=>r?.metadata?.hotel_folio_refund_claim===claim.id);
+ const row=matches.length===1?matches[0]:null;
+ if(!row||!REFUND.test(row.id||'')||row.amount!==claim.amount_minor)return result;
+ return {...result,state:'provider_recorded',providerRefundId:row.id,providerStatus:row.status};
+}
+async function matchedFolioCapture(db,a,env,request){
+ if(!stripeLiveVerification(env)||a.environment!=='live'||!a.stripe_session_id)return null;
+ const records=await rows(db,'hotel_folio_stripe_captures',{reference:'eq.'+a.reference,limit:'2'},request);
+ const ledger=records.length===1?records[0]:null;
+ if(!ledger||ledger.reference!==a.reference||ledger.stripe_session_id!==a.stripe_session_id||
+    ledger.amount_minor!==a.amount_minor||ledger.currency!==a.currency||ledger.environment!=='live')return null;
+ const session=await retrieveStripeSession(a.stripe_session_id,env.STRIPE_SECRET_KEY,request);
+ const capture=await currentCapture(session,a,env,request);
+ if(!capture||ledger.stripe_intent_id!==capture.evidence.stripe_payment_intent_id||
+    ledger.stripe_charge_id!==capture.chargeId||Date.parse(ledger.captured_at)!==Date.parse(capture.evidence.paid_at))return null;
+ return capture;
+}
+async function handleFolioRefund(req,res,db,staff,b,env,request){
+ const keys=['action','reference','refundRequestId','amountMinor','reason','confirm'];
+ if(b.action==='refund-status'){
+  if(Object.keys(b).some(k=>!['action','reference'].includes(k))||typeof b.reference!=='string'||!FOLIO_REF.test(b.reference))
+   return reply(res,422,{error:'Invalid refund status request'});
+ }else if(Object.keys(b).some(k=>!keys.includes(k))||typeof b.reference!=='string'||!FOLIO_REF.test(b.reference)||
+   !UUID4.test(b.refundRequestId||'')||!amount(b.amountMinor)||typeof b.reason!=='string'||b.reason.trim().length<10||b.reason.trim().length>500||
+   b.confirm!=='REFUND '+b.reference+' '+b.amountMinor)return reply(res,422,{error:'Confirm the exact refund reference, reason and amount'});
+ if(b.action==='refund'&&staff.role!=='owner')return reply(res,403,{error:'Only the property owner can authorize a refund'});
+ const list=await rows(db,'hotel_folio_payment_attempts',{property_id:'eq.'+db.property,reference:'eq.'+b.reference,limit:'2'},request);
+ if(list.length!==1||!validAttempt(list[0],db.property,b.reference,'live'))return reply(res,list.length?503:404,{error:'Folio payment unavailable'});
+ const a=list[0],existing=await refundClaim(db,a,request);
+ if(existing){
+  if(b.action==='refund'&&(existing.id!==b.refundRequestId.toLowerCase()||existing.owner_id!==staff.userId||
+     existing.amount_minor!==b.amountMinor||existing.reason!==b.reason.trim()))return reply(res,409,{error:'A refund claim already exists; check its status'});
+  let capture=null,accounting=null;
+  try{capture=await matchedFolioCapture(db,a,env,request);
+   if(capture)accounting=await syncFolioAdjustments(db,a,capture,request);
+  }catch{}
+  return reply(res,200,{...claimOutcome(existing,capture),accounting});
+ }
+ if(b.action==='refund-status')return reply(res,404,{error:'No refund claim exists'});
+ if(!refundExecutionEnabled(env))return reply(res,503,{error:'Folio refund execution is not enabled'});
+ if(a.status!=='verified'||b.amountMinor>a.amount_minor)return reply(res,409,{error:'The original posted payment must be verified'});
+ const capture=await matchedFolioCapture(db,a,env,request);
+ if(!capture?.adjustments||!capture.unadjusted||capture.adjustments.refunds.count!==0||capture.adjustments.disputes.count!==0){
+  if(capture?.adjustments)await syncFolioAdjustments(db,a,capture,request);
+  return reply(res,409,{error:'Existing adjustments require review before any new refund'});
+ }
+ const confirmed=await resolveStaff(req,db,request,OWNER);
+ if(!confirmed||confirmed.userId!==staff.userId)return reply(res,403,{error:'Owner authorization changed'});
+ const claim=await rpc(db,'hotel_claim_folio_refund',{p_property:db.property,p_reference:a.reference,p_request:b.refundRequestId.toLowerCase(),
+  p_owner:staff.userId,p_amount:b.amountMinor,p_reason:b.reason.trim()},request);
+ if(!claim||claim.state!=='claimed'||claim.claimId!==b.refundRequestId.toLowerCase()){
+  if(claim?.state==='existing')return reply(res,202,{reference:a.reference,refundRequestId:claim.claimId,state:'review',instruction:'Check existing refund status; no repeat dispatch'});
+  return reply(res,409,{error:'Refund approval conflicts with the recorded ledger'});
+ }
+ // The immutable claim is acquired before contacting Stripe. No retries of an
+ // ambiguous POST, even after Stripe's idempotency retention window expires.
+ const result={reference:a.reference,refundRequestId:claim.claimId,amountMinor:b.amountMinor,currency:a.currency,paymentProvider:'stripe',state:'review'};
+ try{
+  const form=new URLSearchParams({payment_intent:capture.evidence.stripe_payment_intent_id,amount:String(b.amountMinor),
+   'metadata[hotel_folio_refund_claim]':claim.claimId});
+  const row=await stripeRequest('refunds',env.STRIPE_SECRET_KEY,request,{method:'POST',
+   headers:{'Content-Type':'application/x-www-form-urlencoded','Idempotency-Key':'hotel-folio-refund-'+claim.claimId},body:form});
+  if(row?.object!=='refund'||!REFUND.test(row.id||'')||providerId(row.payment_intent)!==capture.evidence.stripe_payment_intent_id||
+     providerId(row.charge)!==capture.chargeId||row.amount!==b.amountMinor||row.currency?.toUpperCase()!==a.currency||
+     row.metadata?.hotel_folio_refund_claim!==claim.claimId||!['succeeded','pending','requires_action','failed','canceled'].includes(row.status))
+   return reply(res,202,result);
+  // A create response alone is not authoritative journal evidence.
+  let accounting=null;
+  try{const fresh=await matchedFolioCapture(db,a,env,request);
+   if(fresh)accounting=await syncFolioAdjustments(db,a,fresh,request);
+  }catch{}
+  return reply(res,202,{...result,state:'provider_recorded',providerRefundId:row.id,providerStatus:row.status,accounting});
+ }catch{return reply(res,202,result)}
+}
+// Signed adjustment events are notifications only: independently retrieve the
+// complete provider capture and adjustment lists before writing financial data.
+export async function handleFolioStripeAdjustmentEvent({db,property,mode,candidate,eventType,env,request=fetch}){
+ if(mode!=='live')return {received:true,processed:false};
+ const expected=eventType.startsWith('refund.')?'refund':eventType.startsWith('charge.dispute.')?'dispute':eventType==='charge.refunded'?'charge':null;
+ const intent=providerId(candidate?.payment_intent);
+ if(!expected||candidate?.object!==expected||!PI.test(intent||''))return {received:true,processed:false};
+ const ledgers=await rows(db,'hotel_folio_stripe_captures',{stripe_intent_id:'eq.'+intent,limit:'2'},request);
+ if(ledgers.length===0)return {received:true,processed:false};
+ if(ledgers.length!==1||ledgers[0].stripe_intent_id!==intent||!FOLIO_REF.test(ledgers[0].reference||''))throw Error('Ambiguous folio adjustment identity');
+ const reference=ledgers[0].reference;
+ const list=await rows(db,'hotel_folio_payment_attempts',{property_id:'eq.'+property,reference:'eq.'+reference,limit:'2'},request);
+ if(list.length===0)return {received:true,processed:false};
+ if(list.length!==1||!validAttempt(list[0],property,reference,'live'))throw Error('Invalid adjustment property scope');
+ const a=list[0],capture=await matchedFolioCapture({...db,property},a,env,request);
+ if(!capture?.adjustments)throw Error('Complete Stripe adjustments unavailable');
+ const accounting=await syncFolioAdjustments({...db,property},a,capture,request);
+ if(!accounting)throw Error('Adjustment accounting unavailable');
+ return {received:true,processed:true,folioAdjustmentStatus:accounting.state};
+}
 async function settle(db,a,session,env,request){
  if(!sessionMatches(session,a))throw Error('Invalid provider response');
  if(session.payment_status!=='paid'){
@@ -125,7 +247,8 @@ async function settle(db,a,session,env,request){
   p_intent:evidence.stripe_payment_intent_id,p_charge:chargeId,p_amount:a.amount_minor,p_currency:a.currency,p_environment:a.environment,
   p_captured:evidence.paid_at,p_unadjusted:unadjusted},request);
  if(!['verified','manual_review'].includes(status))throw Error('Folio settlement not acknowledged');
- return project(a,status);
+ const accounting=await syncFolioAdjustments(db,a,capture,request);
+ return project(a,accounting?.state==='review'?'manual_review':status);
 }
 // POST only: original accountless checkout attempt is the existing guest
 // credential; a transfer code or payment reference alone is not sufficient.
@@ -213,6 +336,7 @@ export async function handleStaffFolioPayment(req,res,env=process.env,request=fe
   if(!staff)return reply(res,403,{error:'Finance access required'});
   if(req.method==='POST'){
    const b=readBody(req);
+   if(b?.action==='refund'||b?.action==='refund-status')return await handleFolioRefund(req,res,db,staff,b,env,request);
    // Recover a lost initialization using an independently retrieved provider
    // session ID from finance, not a guessed payment amount or client claim.
    if(b?.action==='recover'){

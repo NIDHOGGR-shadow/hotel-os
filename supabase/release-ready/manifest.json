@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "generatedBy": "Supabase CLI v2.81.3 migration new",
+  "generationRun": 48107168915,
+  "generationJob": 147621957049,
+  "generationSource": "2c161a2081e18cf040da396875efa7918365601e",
+  "canonicalBase": "063d9395f5326dfbf4dc3cc64c2f7bb49b998b68",
+  "canonicalActiveCount": 64,
+  "status": "SOURCE_RESERVED_NOT_APPLIED",
+  "path": "supabase/release-ready",
+  "entries": [
+    {
+      "filename": "20261208163252_guest_privacy_replay_integrity.sql",
+      "blob": "621027eb9bfe49c8711caf13fa850641e545d685",
+      "sourceRef": "063d9395f5326dfbf4dc3cc64c2f7bb49b998b68",
+      "scope": "canonical",
+      "prerequisites": "After guest privacy lifecycle; preserve all RPC signatures",
+      "pendingPath": "supabase/pending/guest_privacy_replay_integrity.sql"
+    },
+    {
+      "filename": "20261208163253_versioned_food_inventory_reconciliation.sql",
+      "blob": "4cc23c0d3ef87ff578f1b13dbebb78aaec5ec347",
+      "sourceRef": "063d9395f5326dfbf4dc3cc64c2f7bb49b998b68",
+      "scope": "canonical",
+      "prerequisites": "Requires original 20261207153000_online_food_inventory_settlement.sql and versioned food service workflow. Import together; never activate the legacy overload alone",
+      "pendingPath": "supabase/pending/versioned_food_inventory_reconciliation.sql"
+    },
+    {
+      "filename": "20261208163254_stripe_folio_service_payments.sql",
+      "blob": "048354dd2859baac6be079ae7b1f58002186af37",
+      "sourceRef": "063d9395f5326dfbf4dc3cc64c2f7bb49b998b68",
+      "scope": "canonical",
+      "prerequisites": "Agent 03 must reconcile latest service/folio contract and UI; admission disabled until approved",
+      "pendingPath": "supabase/pending/stripe_folio_service_payments.sql"
+    },
+    {
+      "filename": "20261208163255_stripe_capture_ledger_permissions.sql",
+      "blob": "924936a3a3b12ba5f60815cd67f3d4e459e6da7e",
+      "sourceRef": "063d9395f5326dfbf4dc3cc64c2f7bb49b998b68",
+      "scope": "canonical",
+      "prerequisites": "After existing Stripe provider tables; preserve append-only grants",
+      "pendingPath": "supabase/pending/stripe_capture_ledger_permissions.sql"
+    },
+    {
+      "filename": "20261208163256_stripe_folio_refund_accounting.sql",
+      "blob": "d2a1217532bade213a686e2efd79e9b40fe4e79a",
+      "sourceRef": "ef79e2721ae18b11e18ef9ac3b07688ca1baad8b",
+      "scope": "canonical",
+      "prerequisites": "Requires folio service payment migration; Agent 03 latest source and evidence must be integrated",
+      "pendingPath": "supabase/pending/stripe_folio_refund_accounting.sql"
+    },
+    {
+      "filename": "20261208163257_notification_final_lease_recovery.sql",
+      "blob": "08418bab343d3c92c481ba204bd3ff5144db4a48",
+      "sourceRef": "063d9395f5326dfbf4dc3cc64c2f7bb49b998b68",
+      "scope": "legacy-only",
+      "prerequisites": "Requires existing 20261207180000_reservation_email_outbox.sql; never add to fresh chain",
+      "pendingPath": "supabase/pending/notification_final_lease_recovery.sql"
+    },
+    {
+      "filename": "20261208163258_legacy_notification_outbox_cutover.sql",
+      "blob": "9f2e107d135c95b56c3142d1a13386596d1070f7",
+      "sourceRef": "063d9395f5326dfbf4dc3cc64c2f7bb49b998b68",
+      "scope": "canonical-guarded-cutover",
+      "prerequisites": "After canonical receipt outbox. Stop all legacy dispatchers, reconcile unknown/in-flight/overlapping deliveries. Fresh canonical schema no-op; actual fresh chain still untested",
+      "pendingPath": "supabase/pending/legacy_notification_outbox_cutover.sql"
+    }
+  ],
+  "missingPrerequisites": [
+    {
+      "path": "supabase/migrations/20261207153000_online_food_inventory_settlement.sql",
+      "blob": "7c6fd07cb60ab4da744342fac28a451c0f2ea9d0",
+      "note": "Integrate together with versioned food repair"
+    },
+    {
+      "path": "supabase/migrations/20261207183748_public_room_rate_limits.sql",
+      "blob": "2f0c65ce034aa9028fda8169899ce15ba45be33d",
+      "note": "Integrate only with matching HTTP admission hooks"
+    }
+  ]
+}

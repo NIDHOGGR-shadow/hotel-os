@@ -1,0 +1,53 @@
+-- Hosted SQL acceptance: privacy request retries, contact history and transfer grants.
+do $qa$
+declare p uuid:=gen_random_uuid(); p2 uuid:=gen_random_uuid(); g uuid:=gen_random_uuid(); t uuid:=gen_random_uuid(); rm uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); u uuid:=gen_random_uuid(); manager_id uuid:=gen_random_uuid(); desk uuid:=gen_random_uuid(); q1 uuid:=gen_random_uuid(); q2 uuid:=gen_random_uuid(); q3 uuid:=gen_random_uuid(); ref text:='hotel-'||gen_random_uuid()::text; hash1 text:=replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-',''); hash2 text:=replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-',''); decided timestamptz; n integer;
+begin
+ if has_function_privilege('anon','public.hotel_request_guest_privacy_action(uuid,text,uuid,text,text,text)','EXECUTE') or has_function_privilege('authenticated','public.hotel_request_guest_privacy_action(uuid,text,uuid,text,text,text)','EXECUTE') or has_function_privilege('service_role','public.hotel_decide_guest_privacy_request(uuid,uuid,text)','EXECUTE') then raise exception 'Unexpected privacy grants';end if;
+ begin
+ insert into public.properties(id,name) values(p,'QA privacy replay'),(p2,'QA foreign privacy');
+ insert into auth.users(id,email) select id,'qa-'||id||'@example.invalid' from unnest(array[u,manager_id,desk]) id;
+ insert into public.staff_memberships(property_id,user_id,role) values(p,u,'owner'),(p,manager_id,'manager'),(p,desk,'front_desk');
+ insert into public.guests(id,property_id,full_name,email) values(g,p,'Synthetic privacy guest','original@example.invalid');
+ insert into public.room_types(id,property_id,name,nightly_rate_minor) values(t,p,'QA room',100000);
+ insert into public.rooms(id,property_id,room_type_id,room_number) values(rm,p,t,'QA-1');
+ insert into public.reservations(id,property_id,guest_id,room_type_id,room_id,check_in,check_out,status,nightly_rate_minor,total_minor,request_key) values(b,p,g,t,rm,current_date+1,current_date+2,'confirmed',100000,100000,gen_random_uuid());
+ insert into public.hotel_checkout_sessions(reference,property_id,reservation_id,amount_minor,currency,status) values(ref,p,b,100000,'NGN','verified');
+ execute 'set local role service_role';
+ if public.hotel_request_guest_privacy_action(p,ref,q1,'contact_change','FIRST@example.invalid',null) is distinct from q1 then raise exception 'Initial request failed';end if;
+ if public.hotel_request_guest_privacy_action(p,ref,q1,'contact_change','FIRST@example.invalid',null) is distinct from q1 then raise exception 'Mixed case replay failed';end if;
+ if public.hotel_request_guest_privacy_action(p,ref,q1,'contact_change','first@example.invalid',null) is distinct from q1 then raise exception 'Canonical replay failed';end if;
+ begin perform public.hotel_request_guest_privacy_action(p,ref,q1,'contact_change','different@example.invalid',null);raise exception 'Conflict accepted';exception when unique_violation then null;end;
+ begin perform public.hotel_request_guest_privacy_action(p2,ref,q1,'contact_change','first@example.invalid',null);raise exception 'Foreign property accepted';exception when insufficient_privilege then null;end;
+ begin perform public.hotel_request_guest_privacy_action(p,ref,q3,null,null,null);raise exception 'Null kind accepted';exception when invalid_parameter_value then null;end;
+ if public.hotel_issue_guest_stay_transfer(p,ref,hash1,now()+interval '15 minutes') is distinct from true or public.hotel_validate_guest_stay_transfer(p,hash1) is distinct from ref then raise exception 'Transfer issue failed';end if;
+ if public.hotel_validate_guest_stay_transfer(p2,hash1) is not null then raise exception 'Foreign transfer accepted';end if;
+ if public.hotel_issue_guest_stay_transfer(p,ref,hash2,now()+interval '15 minutes') is distinct from true then raise exception 'Replacement issue failed';end if;
+ if public.hotel_validate_guest_stay_transfer(p,hash1) is not null or public.hotel_validate_guest_stay_transfer(p,hash2) is distinct from ref then raise exception 'Replacement not exclusive';end if;
+ if public.hotel_revoke_guest_stay_transfer(p,hash2) is distinct from true or public.hotel_validate_guest_stay_transfer(p,hash2) is not null then raise exception 'Revocation failed';end if;
+ execute 'reset role'; perform set_config('request.jwt.claim.sub',desk::text,true); execute 'set local role authenticated';
+ if not exists(select 1 from public.hotel_list_guest_privacy_requests(p) where id=q1 and requested_email is null and requested_phone is null) then raise exception 'Desk projection leaked or missing';end if;
+ begin perform public.hotel_decide_guest_privacy_request(p,q1,'completed');raise exception 'Desk decision accepted';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ if public.hotel_decide_guest_privacy_request(p,q1,'in_progress')<>'in_progress' or public.hotel_decide_guest_privacy_request(p,q1,'in_progress')<>'in_progress' then raise exception 'Progress replay failed';end if;
+ if public.hotel_decide_guest_privacy_request(p,q1,'completed')<>'completed' then raise exception 'Decision failed';end if;
+ execute 'reset role';
+ select decided_at into decided from hotel_private.guest_privacy_requests where id=q1;
+ execute 'set local role service_role';
+ perform public.hotel_request_guest_privacy_action(p,ref,q2,'contact_change','latest@example.invalid',null);
+ execute 'reset role';perform set_config('request.jwt.claim.sub',manager_id::text,true);execute 'set local role authenticated';
+ perform public.hotel_decide_guest_privacy_request(p,q2,'completed');
+ if public.hotel_decide_guest_privacy_request(p,q1,'completed')<>'completed' then raise exception 'Terminal replay failed';end if;
+ begin perform public.hotel_decide_guest_privacy_request(p,q1,'declined');raise exception 'Terminal reversal accepted';exception when unique_violation then null;end;
+ begin perform public.hotel_decide_guest_privacy_request(p,q1,null);raise exception 'Null decision accepted';exception when invalid_parameter_value then null;end;
+ execute 'reset role';
+ if (select email from public.guests where id=g)<>'latest@example.invalid' then raise exception 'Terminal decision replay reverted newer guest contact';end if;
+ if not exists(select 1 from hotel_private.guest_privacy_requests where id=q1 and decided_by=u and decided_at=decided and status='completed') then raise exception 'Historical decision overwritten';end if;
+ if (select count(*) from public.audit_events where property_id=p and action='guest.privacy_requested')<>2 or (select count(*) from public.audit_events where property_id=p and action='guest.privacy_decided')<>3 then raise exception 'Duplicate privacy audit';end if;
+ update public.staff_memberships set active=false where property_id=p and user_id=manager_id;
+ execute 'set local role authenticated';
+ begin perform public.hotel_decide_guest_privacy_request(p,q2,'completed');raise exception 'Revoked manager retained decision access';exception when insufficient_privilege then null;end;
+ execute 'reset role';
+ raise exception using errcode='ZX001',message='Intentional rollback';
+ exception when sqlstate 'ZX001' then null;end;
+ if exists(select 1 from public.properties where id in(p,p2)) or exists(select 1 from auth.users where id in(u,manager_id,desk)) or exists(select 1 from hotel_private.guest_privacy_requests where id in(q1,q2,q3)) or exists(select 1 from hotel_private.guest_stay_transfer_grants where property_id=p) then raise exception 'Privacy fixture cleanup failed';end if;
+end $qa$;
