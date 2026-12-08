@@ -43,5 +43,5 @@ test('Public pages no longer present stock imagery as hotel assets; reviews are 
  for(const route of ['index','about','rooms','dining','events','experiences','offers','services','contact','gallery']){
   const html=readFileSync(new URL(`../${route}.html`,import.meta.url),'utf8');assert.doesNotMatch(html,/images\.unsplash\.com|data:image\/(?:png|jpeg|webp);base64/);
  }
- const home=readFileSync(new URL('../index.html',import.meta.url),'utf8');assert.match(home,/id="guest-reviews"/);assert.match(home,/href="\/book\.html"[^>]*>Book Now/);assert.match(home,/Guest reviews are not available online yet/);
+ const home=readFileSync(new URL('../index.html',import.meta.url),'utf8');assert.match(home,/id="guest-reviews"/);assert.match(home,/href="\/book\.html"[^>]*>Book Now/);assert.match(home,/id="public-review-status"[^>]*role="status"[^>]*>Loading guest reviews/);assert.match(home,/id="public-review-list"[^>]*aria-busy="true"/);assert.match(home,/href="\/stay\.html">Review a completed stay/);assert.match(home,/src="\/public-reviews\.js"/);
 });
