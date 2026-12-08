@@ -67,7 +67,7 @@ async function operations(resourceOrAction,body,query={}){
     '/api/operations?'+new URLSearchParams({resource:resourceOrAction,property_id:scope.property,limit:'100',...(['reservation_change_requests','hotel_guest_reviews'].includes(resourceOrAction)&&query.state?{state:query.state}:{}),...(resourceOrAction==='guest_enquiries'&&query.reference?{reference:query.reference}:{}),...(resourceOrAction==='stock_counts'&&query.state?{state:query.state}:{}),...(query.offset!==undefined?{offset:String(query.offset)}:{}),...(query.item?{item:query.item}:{}),...(['guest_requests','housekeeping_tasks'].includes(resourceOrAction)&&query.lane?{lane:query.lane}:{})});
   try{
     // Only bounded reads and versioned writes with explicit recovery may time out here.
-    const recoverableWrite=['save_public_profile','moderate_guest_review','assign_food_order','update_food_preparation','update_food_handoff'].includes(resourceOrAction);
+    const recoverableWrite=['save_public_profile','moderate_guest_review','assign_food_order','update_food_preparation','update_food_handoff','review_food_inventory'].includes(resourceOrAction);
     const result=await jsonFetch(url,{method:post?'POST':'GET',...(!post||recoverableWrite?{signal:AbortSignal.timeout(post?20000:15000)}:{}),headers:{
       Authorization:'Bearer '+token,...(post?{'Content-Type':'application/json'}:{})
     },...(post?{body:JSON.stringify(body)}:{})});

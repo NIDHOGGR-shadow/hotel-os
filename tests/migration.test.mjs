@@ -13,7 +13,7 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,66);
+ assert.equal(Object.keys(actions).length,67);
  assert.equal(actions.save_public_profile.fn,'hotel_save_public_profile');
 });
 test('Public profile publication remains versioned, property scoped, audited and management only',()=>{
@@ -141,3 +141,5 @@ test('Legacy direct staff grants remain revoked and private invitation data is p
 });
 
 test('Property provisioning replaces self-service owner creation with verified-email claim',()=>{assert.match(allMigrations,/drop function public\.create_hotel_property\(text,text\)/);assert.match(allMigrations,/grant execute on function public\.hotel_provision_property\(text,text,text,uuid\) to service_role/);assert.match(allMigrations,/hotel_private\.owner_invites\(property_id,email\)/)});
+
+test('Inventory integration preserves versioned kitchen preparation and denies its legacy overload',()=>{const repair=readFileSync(resolve(root,'supabase/migrations/20261208163253_versioned_food_inventory_reconciliation.sql'),'utf8');assert.match(allMigrations,/create trigger capture_food_inventory_snapshot/);assert.match(repair,/revoke all on function public\.hotel_update_food_preparation\(uuid,text,text\) from public,anon,authenticated,service_role/);assert.match(repair,/grant execute on function public\.hotel_update_food_preparation\(uuid,text,text,text,integer\) to authenticated/);assert.match(repair,/Insufficient ingredient stock/)});

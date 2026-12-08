@@ -13,7 +13,8 @@ const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefi
 const say=text=>status.textContent=text;
 const validTime=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
 const stage=x=>x.redeemedAt?'delivered':x.handoff_status==='delivered'||(x.handoff_status!=='waiting'&&x.preparation_status!=='ready')?'review':x.preparation_status==='exception'?'preparation_issue':x.handoff_status==='exception'?'exception':x.handoff_status==='in_progress'?'in_progress':x.preparation_status;
-const valid=x=>x&&REF.test(x.reference||'')&&typeof x.item_name==='string'&&x.item_name.trim()&&Number.isSafeInteger(x.quantity)&&x.quantity>=1&&x.quantity<=20&&Number.isSafeInteger(x.amount_minor)&&x.amount_minor>0&&['room','table'].includes(x.delivery_kind)&&typeof x.delivery_label==='string'&&x.delivery_label.trim()&&validTime(x.paid_at)&&['received','preparing','exception','ready'].includes(x.preparation_status)&&['waiting','in_progress','exception','delivered'].includes(x.handoff_status)&&Number.isSafeInteger(x.handoff_version)&&x.handoff_version>=1&&x.handoff_version<2147483647&&(x.assigned_to===null||UUID.test(x.assigned_to||''))&&(x.redeemedAt===null||validTime(x.redeemedAt))&&['preparation_issue_note','handoff_issue_note'].every(k=>x[k]===undefined||(typeof x[k]==='string'&&x[k].length<=1000));
+const valid=x=>x&&REF.test(x.reference||'')&&typeof x.item_name==='string'&&x.item_name.trim()&&Number.isSafeInteger(x.quantity)&&x.quantity>=1&&x.quantity<=20&&Number.isSafeInteger(x.amount_minor)&&x.amount_minor>0&&['room','table'].includes(x.delivery_kind)&&typeof x.delivery_label==='string'&&x.delivery_label.trim()&&validTime(x.paid_at)&&['received','preparing','exception','ready'].includes(x.preparation_status)&&['pending','deducted','not_tracked','legacy_review'].includes(x.inventory_status)&&['waiting','in_progress','exception','delivered'].includes(x.handoff_status)&&Number.isSafeInteger(x.handoff_version)&&x.handoff_version>=1&&x.handoff_version<2147483647&&(x.assigned_to===null||UUID.test(x.assigned_to||''))&&(x.redeemedAt===null||validTime(x.redeemedAt))&&['preparation_issue_note','handoff_issue_note'].every(k=>x[k]===undefined||(typeof x[k]==='string'&&x[k].length<=1000));
+const needsInventoryReview=x=>x.inventory_status==='legacy_review'&&x.preparation_status!=='ready'&&x.handoff_status==='waiting'&&!x.redeemedAt;
 const current=c=>ctx===c&&c.current();
 const keyFor=c=>c.scope?[c.scope.epoch,c.scope.property,c.scope.user,c.scope.role].join(':'):null;
 const locked=x=>locks.has(x.reference);
@@ -29,6 +30,8 @@ function card(x,c){
  if(state==='review')art.append(node('p','The delivery record and receipt attendance do not agree. Verify the receipt or ask a manager.','food-queue-note'));
  if(state==='preparation_issue')art.append(node('p',x.preparation_issue_note||'Preparation issue recorded. Ask the team for details.','food-queue-note'));
  if(state==='exception')art.append(node('p',x.handoff_issue_note||'Delivery issue recorded. Ask the team for details.','food-queue-note'));
+ if(x.inventory_status==='legacy_review')art.append(node('p',needsInventoryReview(x)?'Inventory review required before preparation. A manager must confirm the current recipe; stock will not be deducted until readiness.':'Historical inventory needs manual reconciliation. No automatic historical stock deduction is authorized.','food-queue-note'));
+ if(x.inventory_status==='deducted')art.append(node('p','Ingredient stock recorded.','food-queue-note'));
  if(isLocked)art.append(node('p',locks.get(x.reference)==='pending'?'Saving this order…':'Previous action requires a fresh order read. Refresh before continuing.','food-queue-note'));
  const actions=node('div',undefined,'food-queue-actions');
  const add=(label,fn,enabled=true)=>{const b=node('button',label,'button outline');b.type='button';b.disabled=!enabled;b.onclick=fn;actions.append(b);return b};
@@ -39,7 +42,15 @@ function card(x,c){
  // A queue row never independently authorizes a new fulfillment. The receipt
  // verification request checks the provider, current role and exact reference.
  add('Verify receipt',()=>{if(current(c))c.verify(x.reference)},!isLocked);
- if(editable){
+ if(editable&&needsInventoryReview(x)){
+  if(['owner','manager'].includes(c.role)){
+   const form=node('form',undefined,'food-queue-issue'),label=node('label','I have checked the current recipe and authorize its use for this historical unprepared order.');
+   const check=node('input');check.type='checkbox';check.required=true;label.prepend(check);
+   const submit=node('button','Confirm inventory review','button outline');submit.type='submit';submit.disabled=true;
+   check.onchange=()=>{submit.disabled=!check.checked;};
+   form.append(label,submit);form.onsubmit=e=>{e.preventDefault();if(!check.checked||!current(c)||locked(x))return;void change('review_food_inventory',{p_confirmed:true},['pending','not_tracked']);};art.append(form);
+  }
+ }else if(editable){
   if(c.role==='restaurant'){
    add(x.assigned_to?'Release assignment':'Assign to me',()=>assign(x.assigned_to?null:c.scope.user));
   }else if(membersAvailable){
@@ -100,7 +111,7 @@ async function mutate(c,x,action,args,expected){
  let notice;
  try{
   const result=await c.mutate(action,{p_property:c.scope.property,p_reference:x.reference,p_version:x.handoff_version,...args});
-  if(result?.data!==expected)throw Error('Operation acknowledgement could not be verified');
+  if(Array.isArray(expected)?!expected.includes(result?.data):result?.data!==expected)throw Error('Operation acknowledgement could not be verified');
   notice='Order update acknowledged.';
  }catch(error){notice='Order update not confirmed. Refresh the same order before retrying. '+(error.message||'');}
  finally{

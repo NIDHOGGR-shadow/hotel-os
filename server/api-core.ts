@@ -86,6 +86,7 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   create_restaurant_table:{fn:'create_hotel_restaurant_table',fields:[['p_property','uuid'],['p_label','text'],['p_seats','seats']]},
   assign_food_order:{fn:'hotel_assign_food_order',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_assignee','uuid',true],['p_version','version']]},
   update_food_preparation:{fn:'hotel_update_food_preparation',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_preparation'],['p_note','food_handoff_note'],['p_version','version']]},
+  review_food_inventory:{fn:'hotel_review_food_inventory',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_version','version'],['p_confirmed','boolean']]},
   update_food_handoff:{fn:'hotel_update_food_handoff',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_handoff_status'],['p_note','food_handoff_note'],['p_version','version']]},
   update_turnover:{fn:'hotel_update_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_status','turnover_status']]},
   assign_turnover:{fn:'hotel_assign_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_assignee','uuid',true],['p_version','version']]},
@@ -252,6 +253,7 @@ export function validateAction(action:string,input:unknown):{fn:string;params:Re
       if(typeof start!=='string'||typeof end!=='string'||end<=start||(Date.parse(end)-Date.parse(start))/86400000>30)throw new ApiError(422,'Choose valid replacement dates (up to 30 nights)');
     }else if(start!=null||end!=null)throw new ApiError(422,'Replacement dates are only allowed for rescheduling');
   }
+  if(action==='review_food_inventory'&&params.p_confirmed!==true)throw new ApiError(422,'Explicit inventory review confirmation is required');
   if(['update_food_handoff','update_food_preparation'].includes(action)&&params.p_status==='exception'&&String(params.p_note).trim().length<10)throw new ApiError(422,'Describe the delivery issue in at least 10 characters');
   if(action==='create_reservation'&&String(params.p_check_out)<=String(params.p_check_in))throw new ApiError(422,'Departure must follow arrival');
   return {fn:op.fn,params};
