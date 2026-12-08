@@ -128,3 +128,7 @@ PASS: exact integrated room/outbox migrations plus Stripe service, ledger permis
 ### Full payment SQL fixture acceptance
 
 PASS: all five payment SQL fixtures and eight migration bodies in one guarded rollback batch, result FULL_PAYMENT_SQL_FIXTURE_BATCH_PASSED. See docs/qa/PAYMENTS-FULL-SQL-FIXTURE-ACCEPTANCE-20261208.md and docs/qa/payment-complete-sql-acceptance.json. Pending-schema fixtures relocated unchanged to docs/qa/sql/; archived historical refs are still valid. Runtime, credentials, migration registration and provider acceptance remain separate gates.
+
+### Integration checkpoint
+
+Exact payment server/migration blobs observed in integrated candidate 215f404bff43374a061fa86c85ef9a9fce088fb6. Thirteen isolated refund/adjustment handler checks passed with synthetic dependencies; full Node and actual provider acceptance remain NOT RUN. Added permanent lost-response-after-success and property-isolated adjustment regression cases. See docs/qa/PAYMENTS-INTEGRATION-LOGIC-20261208.md for exact evidence and missing UI consumption. No new runner or deployment initiated.
