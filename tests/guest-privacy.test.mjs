@@ -28,6 +28,16 @@ test('guest privacy UI keeps identity off transferred access and exposes accessi
  assert.match(ui,/accessTtl=30\*60\*1000/);
 });
 
+test('guest privacy retries reuse request IDs for unchanged actions',()=>{
+ const ui=readFileSync(resolve(root,'guest-stay.js'),'utf8');
+ assert.match(ui,/const pendingContactPrivacyRequests=new Map\(\)/);
+ assert.match(ui,/pendingContactPrivacyRequests\.get\(fingerprint\)/);
+ assert.match(ui,/pendingContactPrivacyRequests\.delete\(fingerprint\)/);
+ assert.match(ui,/const pendingDataPrivacyRequests=new Map\(\)/);
+ assert.match(ui,/pendingDataPrivacyRequests\.get\(kind\)/);
+ assert.match(ui,/pendingDataPrivacyRequests\.delete\(kind\)/);
+});
+
 test('staff UI separates front-desk triage from owner or manager decisions',()=>{
  const ui=readFileSync(resolve(root,'manage.js'),'utf8');
  assert.match(ui,/privacyReviewRoles=new Set\(\['owner','manager','front_desk'\]\)/);

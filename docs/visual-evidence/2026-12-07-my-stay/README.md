@@ -30,7 +30,15 @@
 - `my-stay-feedback-390-graphite.png`
 - `my-stay-feedback-834.png`
 - `my-stay-feedback-1440.png`
+- `my-stay-profile-390.png`
+- `my-stay-transferred-readonly-390.png`
 
 ## Limits
 
 The My Stay API and price quote were intercepted with fixtures. No verified guest data or live change request was used; the pending approval response is synthetic. Feedback links lead to the hotel's existing general enquiry form and are not bound to a verified stay. The current API does not support stay-linked ratings, reply preference, public-review consent or publication destination. This is not live hotel approval, a final quote, a screen-reader or physical-device check, or hotel operator acceptance. Existing backend/user-policy dependencies around approved date-change rules, refunds and personal-data retention remain open.
+
+## Profile and privacy request retry acceptance
+
+An isolated 390 px Chromium fixture verified that a same-tab checkout can show the accountless guest profile, while a transferred read-only access code keeps the profile controls hidden. A contact-change request and a data-access request each received a simulated 503 followed by an accepted retry; both retries reused the original request ID, and the contact-change form retained its entered value after the failure. No real guest information or privacy request was used.
+
+The initial check found that the browser generated a new request ID on every retry even though the server deduplicates these actions by request ID. `guest-stay.js` now preserves a request ID for the same contact-change payload and for each pending data-access/deletion action, then clears it after a confirmed response. Focused UI and browser acceptance passed. The full `npm test` suite passed with 705 tests: 703 passed, 0 failed and 2 production-smoke tests skipped; `node --check guest-stay.js` and `git diff --check` passed.

@@ -20,6 +20,8 @@
  const consentStatus=document.getElementById('stay-consent-status'),contactForm=document.getElementById('stay-contact-change');
  const contactStatus=document.getElementById('stay-contact-status'),dataActions=document.getElementById('stay-data-actions');
  const dataStatus=document.getElementById('stay-data-status'),endAccess=document.getElementById('stay-end-access');
+ const pendingContactPrivacyRequests=new Map();
+ const pendingDataPrivacyRequests=new Map();
  const folioLabels={room_charge:'Room charge',restaurant_charge:'Restaurant charge',adjustment:'Adjustment',
   payment:'Payment',refund:'Refund',reversal:'Reversal'};
  let folioRequest=0;
@@ -180,17 +182,23 @@
   event.preventDefault();const email=document.getElementById('stay-profile-new-email').value.trim();
   const phone=document.getElementById('stay-profile-new-phone').value.trim(),button=contactForm.querySelector('button');
   if(!email&&!phone){contactStatus.textContent='Enter a new email or phone number.';return;}
+  const fingerprint=JSON.stringify({email,phone});
+  let requestId=pendingContactPrivacyRequests.get(fingerprint);
+  if(!requestId){requestId=crypto.randomUUID();pendingContactPrivacyRequests.set(fingerprint,requestId);}
   button.disabled=true;contactStatus.textContent='Sending request for hotel review…';
-  try{const response=await send({privacyRequest:{requestId:crypto.randomUUID(),kind:'contact_change',email,phone}}),data=await response.json();
+  try{const response=await send({privacyRequest:{requestId,kind:'contact_change',email,phone}}),data=await response.json();
    if(!response.ok||data.recorded!==true)throw Error(data.error||'Could not record the request.');
-   contactForm.reset();contactStatus.textContent='Contact-change request recorded. Your current details remain active until hotel review.';
+   pendingContactPrivacyRequests.delete(fingerprint);contactForm.reset();contactStatus.textContent='Contact-change request recorded. Your current details remain active until hotel review.';
   }catch(error){contactStatus.textContent=error.message||'Could not record the request.';}finally{button.disabled=false;}
  });
  const requestData=async kind=>{
   const button=kind==='data_access'?document.getElementById('stay-data-access'):document.getElementById('stay-data-erasure');
   if(button.disabled)return;button.disabled=true;dataStatus.textContent='Recording your request…';
-  try{const response=await send({privacyRequest:{requestId:crypto.randomUUID(),kind,email:null,phone:null}}),data=await response.json();
+  let requestId=pendingDataPrivacyRequests.get(kind);
+  if(!requestId){requestId=crypto.randomUUID();pendingDataPrivacyRequests.set(kind,requestId);}
+  try{const response=await send({privacyRequest:{requestId,kind,email:null,phone:null}}),data=await response.json();
    if(!response.ok||data.recorded!==true)throw Error(data.error||'Could not record the request.');
+   pendingDataPrivacyRequests.delete(kind);
    dataStatus.textContent=kind==='data_access'?'Data-access request recorded for hotel review.':'Deletion request recorded. Required booking and financial retention still applies.';
   }catch(error){dataStatus.textContent=error.message||'Could not record the request.';}finally{button.disabled=false;}
  };
