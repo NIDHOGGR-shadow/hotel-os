@@ -37,3 +37,48 @@ export async function flagStripeCaptureForReview(ctx){
   body:JSON.stringify({status:'manual_review'}),signal:AbortSignal.timeout(10000),redirect:'error'});
  if(!result.ok)throw Error('Stripe payment review state unavailable');
 }
+
+
+const REVIEWABLE_STATES=new Set(['pending','initialized','failed','expired','manual_review']);
+const RECOVERY_SELECT='reference,property_id,payment_provider,status,amount_minor,currency,provider_session_id';
+function matchesRecovery(row,property,capture){
+ return !!row&&row.reference===capture.reference&&row.property_id===property&&row.payment_provider==='stripe'&&
+  row.amount_minor===capture.amount_minor&&row.currency===capture.currency;
+}
+export async function readStripeRoomRecovery({base,headers,property,reference,request=fetch}){
+ const query=new URLSearchParams({reference:'eq.'+reference,property_id:'eq.'+property,payment_provider:'eq.stripe',select:RECOVERY_SELECT,limit:'2'});
+ const response=await request(base+'/rest/v1/hotel_checkout_sessions?'+query,{method:'GET',headers,signal:AbortSignal.timeout(10000),redirect:'error'});
+ if(!response.ok)throw Error('Stripe checkout recovery unavailable');
+ const rows=await response.json();
+ if(!Array.isArray(rows)||rows.length>1||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw Error('Ambiguous recovery record');
+ return rows[0]??null;
+}
+
+// Used by the signed webhook and by authenticated finance recovery. A missing
+// binding never authorizes booking confirmation. If the compare-and-set loses
+// a race, accept only the exact session already bound in manual review.
+export async function recoverStripeRoomEvidence({base,headers,property,stored,evidence,request=fetch}){
+ if(!matchesRecovery(stored,property,evidence)||!REVIEWABLE_STATES.has(stored.status)||
+    !/^cs_(test|live)_[A-Za-z0-9]+$/.test(evidence.stripe_checkout_session_id||'')||
+    (stored.provider_session_id!==null&&stored.provider_session_id!==evidence.stripe_checkout_session_id))
+  throw Error('Invalid Stripe recovery scope');
+ let row=stored;
+ if(stored.provider_session_id===null){
+  const query=new URLSearchParams({reference:'eq.'+stored.reference,property_id:'eq.'+property,payment_provider:'eq.stripe',
+   provider_session_id:'is.null',status:'in.(pending,initialized,failed,expired,manual_review)',
+   amount_minor:'eq.'+evidence.amount_minor,currency:'eq.'+evidence.currency,select:RECOVERY_SELECT});
+  const binding=await request(base+'/rest/v1/hotel_checkout_sessions?'+query,{
+   method:'PATCH',headers:{...headers,Prefer:'return=representation'},
+   body:JSON.stringify({provider_session_id:evidence.stripe_checkout_session_id,status:'manual_review'}),
+   signal:AbortSignal.timeout(10000),redirect:'error'
+  });
+  if(!binding.ok)throw Error('Stripe recovery binding unavailable');
+  const rows=await binding.json();
+  if(!Array.isArray(rows)||rows.length>1)throw Error('Ambiguous recovery binding');
+  row=rows[0]??await readStripeRoomRecovery({base,headers,property,reference:stored.reference,request});
+ }
+ if(!matchesRecovery(row,property,evidence)||row.provider_session_id!==evidence.stripe_checkout_session_id||row.status!=='manual_review')
+  throw Error('Stripe recovery binding changed; retry verification');
+ const ledger=await preserveStripeReviewEvidence({base,headers,property,stored:row,evidence,request});
+ return {row,ledger};
+}
