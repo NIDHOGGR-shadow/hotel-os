@@ -1,0 +1,82 @@
+{
+  "date": "2026-12-08",
+  "runnerCommit": "411eccbc3b9e8554818c09ec70402788ae16b534",
+  "runnerBlob": "4f9ca3d8b671724287f97cee059e2e31a28c14d5",
+  "manifestBlob": "8e37cfc3bf8af4dd8cd5c5ba52a339776d736d0f",
+  "project": {
+    "id": "slexgiqzikirwkhnidoy",
+    "name": "hotel-os-clean-acceptance-20261207",
+    "baselineMigrations": 45
+  },
+  "execution": "Managed PostgreSQL rollback groups, compiled in connector JavaScript runtime from pinned source; CLI not exercised in Node",
+  "groups": [
+    {
+      "suite": "core-stability",
+      "result": "PASS",
+      "fixtures": 3
+    },
+    {
+      "suite": "public-booking",
+      "result": "PASS",
+      "fixtures": 4
+    },
+    {
+      "suite": "staff-catalog-reviews",
+      "result": "PASS",
+      "fixtures": 3
+    },
+    {
+      "suite": "department-dispatch",
+      "result": "PASS",
+      "fixtures": 1
+    },
+    {
+      "suite": "financial-operations",
+      "result": "PASS",
+      "fixtures": 1
+    },
+    {
+      "suite": "food-inventory",
+      "result": "PASS",
+      "fixtures": 3
+    },
+    {
+      "suite": "legacy-lease",
+      "result": "PASS",
+      "fixtures": 1
+    },
+    {
+      "suite": "canonical-receipts",
+      "result": "PASS",
+      "fixtures": 2
+    },
+    {
+      "suite": "legacy-cutover",
+      "result": "PASS",
+      "fixtures": 1
+    }
+  ],
+  "uniqueFixtures": 18,
+  "fixtureExecutions": 19,
+  "postRollback": {
+    "properties": 0,
+    "auth_users": 0,
+    "storage_objects": 0,
+    "reservations": 0,
+    "notifications": 0,
+    "privacy_requests": 0,
+    "transfer_grants": 0,
+    "migrations": 45
+  },
+  "releaseDecision": "NOT_FULL_RELEASE_ACCEPTANCE",
+  "remaining": [
+    "Register forward migrations with approved CLI and canonical integration",
+    "Fresh installation and real upgrade acceptance",
+    "Exact integrated Node test/build/typecheck",
+    "Independent connection concurrency",
+    "Actual Auth and Storage bytes",
+    "Worker activation and real notification sender",
+    "Backup restore/rollback",
+    "Hosted browser and API acceptance"
+  ]
+}
