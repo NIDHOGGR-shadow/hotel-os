@@ -47,6 +47,10 @@
     {
       "source": "/api/staff-invite",
       "destination": "/api/admin-reconciliation?service=staff-invite"
+    },
+    {
+      "source": "/api/property-provisioning",
+      "destination": "/api/admin-reconciliation?service=property-provisioning"
     }
   ],
   "redirects": [

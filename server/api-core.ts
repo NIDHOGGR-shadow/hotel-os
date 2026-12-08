@@ -25,7 +25,6 @@ export const resources = new Set([
   'housekeeping_tasks','housekeeping_task_inspections','room_maintenance_issues','guest_requests','guest_enquiries','hotel_service_resources','hotel_service_availability_slots','hotel_service_bookings','payment_transactions','notification_jobs','audit_events','reservation_change_policies','reservation_change_requests'
 ]);
 export const actions: Record<string,{fn:string;fields:Field[]}> = {
-  create_property:{fn:'create_hotel_property',fields:[['p_name','name'],['p_timezone','timezone',true]]},
   moderate_guest_review:{fn:'hotel_moderate_guest_review',fields:[['p_property','uuid'],['p_review','uuid'],['p_expected_version','version'],['p_decision','review_decision']]},
   save_public_profile:{fn:'hotel_save_public_profile',fields:[['p_property','uuid'],['p_expected_version','profile_version'],['p_content','public_profile'],['p_published','boolean']]},
   set_feature:{fn:'set_hotel_feature',fields:[['p_property','uuid'],['p_feature','feature'],['p_enabled','boolean']]},
