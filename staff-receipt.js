@@ -76,26 +76,24 @@ async function verify(redeem=false){
   }
  }finally{clearTimeout(deadline);if(run===serial&&epoch===lookupEpoch){controller=null;setBusy(false);}}
 }
-input.addEventListener('input',()=>{invalidate();scan.disabled=false;status('Verify the entered receipt before recording attendance.');});
+input.addEventListener('input',()=>{if(stream||starting)stop();invalidate();scan.disabled=false;status('Verify the entered receipt before recording attendance.');});
 $('verifyReceipt').onsubmit=e=>{e.preventDefault();void verify();};
 mark.onclick=()=>{if(!busy&&selected&&selected.reference===reference()&&confirm('Confirm that '+selected.detail+' has actually been attended to for receipt '+selected.reference+'? This cannot be recorded twice.'))void verify(true);};
 scan.onclick=async()=>{
- if(busy)return;if(stream||starting){stop();return;}
+ if(busy)return;if(stream||starting){stop();status('Camera stopped. Scan again or enter the receipt ID.');return;}
  invalidate();scan.disabled=false;const epoch=++scanEpoch,run=serial;
  const current=()=>epoch===scanEpoch&&run===serial&&!document.hidden;
  starting=true;scan.textContent='Cancel camera';scan.setAttribute('aria-pressed','true');
  status('Opening camera. Scanning only checks the receipt; it never records attendance.');
  try{
   if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw Error('Camera access requires a secure browser. Enter the receipt ID instead.');
-  if(!('BarcodeDetector'in window))throw Error('This browser does not support in-app QR scanning. Use the phone camera if supported, or enter the receipt ID shown on the receipt.');
-  const detector=new window.BarcodeDetector({formats:['qr_code']});
-  if(typeof window.BarcodeDetector.getSupportedFormats==='function'){
-   const formats=await window.BarcodeDetector.getSupportedFormats();if(!current())return;
-   if(!formats.includes('qr_code'))throw Error('QR scanning is unavailable in this browser. Enter the receipt ID instead.');
-  }
-  const next=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  if(!window.HotelReceiptDecoder)throw Error('QR decoder unavailable. Enter the receipt ID instead.');
+  const detector=await window.HotelReceiptDecoder.create();if(!current())return;
+  const next=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
   if(!current()){next.getTracks().forEach(t=>t.stop());return;}
-  stream=next;starting=false;camera.srcObject=stream;camera.hidden=false;await camera.play();if(!current())return;
+  stream=next;starting=false;camera.srcObject=stream;camera.hidden=false;
+  next.getVideoTracks?.().forEach(track=>track.addEventListener('ended',()=>{if(current()){stop();status('Camera disconnected. Scan again or enter the receipt ID.');}},{once:true}));
+  await camera.play();if(!current())return;
   scan.textContent='Stop camera';status('Point the camera at the receipt QR code.');
   const loop=async()=>{
    if(!current())return;
@@ -111,7 +109,7 @@ scan.onclick=async()=>{
  }catch(error){if(current()){stop();status(error.name==='NotAllowedError'?'Camera permission denied. Enter the receipt ID instead.':error.message||'Camera unavailable. Enter the receipt ID instead.');}}
 };
 $('signOut')?.addEventListener('click',clear);window.addEventListener('pagehide',clear);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(stream||starting)){stop();status('Camera stopped. Scan again or enter the receipt ID.');}});
 function verifyFromQueue(ref){if(busy)return;invalidate();scan.disabled=false;input.value=ref;$('verifyReceipt').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});void verify();}
 function orders(){return window.HotelFoodQueue?.refresh();}
 function openQueue(){
