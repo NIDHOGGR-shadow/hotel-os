@@ -21,7 +21,7 @@ jobs:
           - candidate: backend
             source: ${{ github.sha }}
           - candidate: integrated
-            source: '215f404bff43374a061fa86c85ef9a9fce088fb6'
+            source: '3f0ea5683d3ecc5c3d18c4b09ec932d027a09ee8'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
