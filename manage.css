@@ -56,12 +56,12 @@
 .admin-sidebar{position:sticky;top:18px;align-self:start;border:1px solid #e4dfdc;background:white;border-radius:15px;padding:16px 13px;min-width:0}
 .sidebar-heading{display:grid;gap:0;padding:12px 12px 19px;border-bottom:1px solid #ebe5e1}
 .sidebar-heading strong{font-weight:800;letter-spacing:.02em}
-.sidebar-heading small{font-size:9px;letter-spacing:.17em;color:#9b777d}
+.sidebar-heading small{font-size:9px;letter-spacing:.17em;color:#84636a}
 .admin-sidebar .admin-tabs{padding:12px 0;display:flex;flex-direction:column;gap:5px;position:static}
-.admin-sidebar .sidebar-group{display:block;padding:20px 12px 6px;font-size:10px;font-weight:750;letter-spacing:.11em;color:#8a8890}
+.admin-sidebar .sidebar-group{display:block;padding:20px 12px 6px;font-size:10px;font-weight:750;letter-spacing:.11em;color:#6d6b72}
 .admin-sidebar .admin-tabs button{width:100%;font-family:Inter,"Helvetica Neue",Arial,sans-serif;font-weight:600;color:#5d6069;border-radius:9px;white-space:normal;min-height:42px;line-height:1.4}
 .admin-sidebar .admin-tabs button[aria-selected="true"]{background:#f2e7e9;color:#7b2c41;box-shadow:inset 3px 0 #9d3a52}
-.sidebar-caption{padding:14px 12px 3px;margin:0;border-top:1px solid #ebe5e1;font-size:11px;color:#8a8890}
+.sidebar-caption{padding:14px 12px 3px;margin:0;border-top:1px solid #ebe5e1;font-size:11px;color:#6d6b72}
 #dashboardSection .admin-card{border:1px solid #e7e2dd;border-radius:14px;background:#fff;box-shadow:0 3px 15px #271c1005}
 #dashboardSection .admin-card h2{font:700 clamp(20px,2.2vw,27px)/1.3 Inter,"Helvetica Neue",Arial,sans-serif}
 #dashboardSection .admin-record{background:#fff;border:1px solid #e5e3e2;border-radius:11px}
