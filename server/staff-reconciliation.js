@@ -73,10 +73,13 @@ export async function handleStaffLogin(req,res,env=process.env,request=fetch){
    });
  }catch{return reply(res,503,{error:'Staff authentication is temporarily unavailable.'});}
 }
-export async function resolveStaff(req,db,request,allowedRoles=ALLOWED_ROLES){
+function staffBearer(req){
  const header=req.headers?.authorization||req.headers?.Authorization;
- if(typeof header!=='string'||!/^Bearer [A-Za-z0-9._-]{30,4096}$/.test(header))return null;
- const token=header.slice(7);
+ return typeof header==='string'&&/^Bearer [A-Za-z0-9._-]{30,4096}$/.test(header)?header.slice(7):null;
+}
+export async function resolveStaff(req,db,request,allowedRoles=ALLOWED_ROLES){
+ const token=staffBearer(req);
+ if(!token)return null;
  const user=await request(db.url+'/auth/v1/user',{
   method:'GET',headers:{...publicHeaders(db),Authorization:'Bearer '+token},
   signal:AbortSignal.timeout(10000)
@@ -104,6 +107,8 @@ function classify(s,charge){
  */
 export async function handleAdminReconciliation(req,res,env=process.env,request=fetch){
  if(req.method!=='GET'){res.setHeader('Allow','GET');return reply(res,405,{error:'Method not allowed'});}
+ // Reject missing or malformed credentials before consulting private deployment configuration.
+ if(!staffBearer(req))return reply(res,403,{error:'Staff finance access required.'});
  const db=config(env);
  if(!db)return reply(res,503,{error:'Finance reports are not configured.'});
  try{

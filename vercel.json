@@ -3,7 +3,8 @@
   "outputDirectory": "dist",
   "git": {
     "deploymentEnabled": {
-      "chatgpt/guest-experience-20261204": false
+      "chatgpt/guest-experience-20261204": false,
+      "release/integrated-candidate": false
     }
   },
   "rewrites": [

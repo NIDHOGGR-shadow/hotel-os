@@ -164,3 +164,19 @@ test('Receipt interface and staff portal are present and browser JS syntax is va
  assert.match(guestScript,/HotelReceipts\?\.saveVerified/);
  assert.match(guestScript,/Download recovered receipt/);
 });
+
+test('QA-FIN-01 unauthenticated finance report is denied even without deployment configuration',async()=>{
+ for(const headers of [{},{authorization:'Basic example'},{authorization:'Bearer short'},{authorization:['Bearer '+token]}]){
+  const response=res(),backend=mock();
+  await handleAdminReconciliation({method:'GET',headers},response,{},backend.request.bind(backend));
+  assert.equal(response.value().code,403);
+  assert.equal(response.value().body.error,'Staff finance access required.');
+  assert.equal(backend.calls.length,0);
+ }
+});
+test('QA-FIN-02 token-shaped credential still requires configured finance infrastructure',async()=>{
+ const response=res(),backend=mock();
+ await handleAdminReconciliation({method:'GET',headers:{authorization:'Bearer '+token}},response,{},backend.request.bind(backend));
+ assert.equal(response.value().code,503);
+ assert.equal(backend.calls.length,0);
+});
