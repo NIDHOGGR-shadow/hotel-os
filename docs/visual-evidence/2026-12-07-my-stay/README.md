@@ -12,6 +12,7 @@
 - The follow-up recovery check sent a reschedule request with replacement dates, reason, accepted estimate and a stable request ID. A simulated 503 preserved those inputs and consent. Retrying reused the same request ID; the API then returned a pending request. The page kept the original confirmed dates, explained that the hotel must approve the request, and hid the new-request form while approval is pending.
 - Cancellation requests hide and disable replacement-date and price-estimate controls, preserve the reason after a simulated 503, reuse the same request ID on retry, and remain pending while the original confirmed dates stay visible.
 - The arrival handoff check simulated a temporary front-desk API failure and retry with the same request ID. The page stayed at **Confirmed** and showed **Awaiting front desk confirmation** until the API later returned `checked_in` and a resolved arrival handoff; only then did the page show **Checked in** and offer the departure handoff.
+- The departure handoff followed the same rule: a failed request retried with the same ID, stayed pending while the reservation remained **Checked in**, and showed **Checked out** only after the API returned a resolved departure handoff.
 - My Stay now links directly to the existing private-feedback and complaint-follow-up contact topics. Both query selections were verified at the destination form. The feedback section was checked at 10 widths from 320–1920 px, with no overflow or page errors and zero axe findings at 390 px in linen and graphite.
 - Added a contrast-safe solid header and a distinct status panel so the recovery notice is visually separated from profile actions and the new request form.
 - Tested widths 320, 360, 390, 430, 768, 834, 1024, 1280, 1440 and 1920 px in declined linen and expired graphite states. No horizontal overflow or JavaScript page errors. Axe reported zero findings at 390 px in either theme.
@@ -26,6 +27,8 @@
 - `cancellation-retry-390.png`
 - `arrival-handoff-pending-390.png`
 - `arrival-confirmed-390.png`
+- `departure-handoff-pending-390.png`
+- `departure-confirmed-390.png`
 - `my-stay-feedback-390.png`
 - `my-stay-feedback-390-graphite.png`
 - `my-stay-feedback-834.png`
