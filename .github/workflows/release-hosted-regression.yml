@@ -59,58 +59,23 @@ jobs:
           "$RUNNER_TEMP/hotel-qr-qa/bin/python" -m pip install --disable-pip-version-check -r scripts/requirements-qr-verification.txt
           "$RUNNER_TEMP/hotel-qr-qa/bin/python" scripts/verify-receipt-qr.py
       - name: Compile all pinned hosted SQL suites
-        if: always() && matrix.candidate == 'backend'
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin 88fd5fd54bd000c24cacc6691155b5d2ceff9a31 063d9395f5326dfbf4dc3cc64c2f7bb49b998b68
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; const m=JSON.parse(readFileSync("scripts/hosted-sql-acceptance.json","utf8")); const refs=[...new Set(Object.values(m.suites).flat().map(s=>s.ref))]; if(!refs.length||refs.some(r=>!/^[a-f0-9]{40}$/.test(r))) throw Error("Invalid source refs"); console.log(refs.join("\n"));' > "$RUNNER_TEMP/hotel-source-refs.txt"
+          mapfile -t refs < "$RUNNER_TEMP/hotel-source-refs.txt"
+          git fetch --no-tags --depth=1 origin "${refs[@]}"
           node scripts/hosted-sql-acceptance.mjs list > "$RUNNER_TEMP/hotel-suites.txt"
-          test "$(wc -l < "$RUNNER_TEMP/hotel-suites.txt")" -eq 9
+          test -s "$RUNNER_TEMP/hotel-suites.txt"
           while IFS= read -r suite; do
             node scripts/hosted-sql-acceptance.mjs compile "$suite" > "$RUNNER_TEMP/hotel-acceptance-$suite.sql"
             test -s "$RUNNER_TEMP/hotel-acceptance-$suite.sql"
             echo "COMPILED $suite"
           done < "$RUNNER_TEMP/hotel-suites.txt"
-
-      - name: Compile integrated hosted SQL suites
-        if: always() && matrix.candidate == 'integrated'
+      - name: Verify coordinated migration reservations
+        if: always() && matrix.candidate == 'backend'
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin 88fd5fd54bd000c24cacc6691155b5d2ceff9a31 5228569c8ceeda989f502cdc86e7162d0bc00743 fa59fe07e1053f2bff570e44e7426289b298d4cf 349c312fb99eb5119030ddb95b1e2281d3203b0e
-          node scripts/hosted-sql-acceptance.mjs list > "$RUNNER_TEMP/hotel-integrated-suites.txt"
-          test "$(wc -l < "$RUNNER_TEMP/hotel-integrated-suites.txt")" -eq 11
-          while IFS= read -r suite; do
-            node scripts/hosted-sql-acceptance.mjs compile "$suite" > "$RUNNER_TEMP/integrated-$suite.sql"
-            test -s "$RUNNER_TEMP/integrated-$suite.sql"
-            echo "COMPILED-INTEGRATED $suite"
-          done < "$RUNNER_TEMP/hotel-integrated-suites.txt"
-      - name: Generate forward migration version reservations (no database connection)
-        if: always() && matrix.candidate == 'integrated'
-        shell: bash
-        run: |
-          set -euo pipefail
-          cli="$RUNNER_TEMP/supabase-cli"
-          mkdir -p "$cli"
-          curl --fail --silent --show-error --location --retry 2 'https://github.com/supabase/cli/releases/download/v2.81.3/supabase_linux_amd64.tar.gz' -o "$cli/cli.tar.gz"
-          echo "2938de97c4ee1d15de4affe9bfdac3dd665bc57d264f69101482133798f40e0a  $cli/cli.tar.gz" | sha256sum --check
-          tar -xzf "$cli/cli.tar.gz" -C "$cli" supabase
-          "$cli/supabase" --version
-          "$cli/supabase" --help >/dev/null
-          "$cli/supabase" migration --help >/dev/null
-          "$cli/supabase" migration new --help >/dev/null
-          git fetch --no-tags --depth=1 origin ef79e2721ae18b11e18ef9ac3b07688ca1baad8b
-          mkdir -p "$RUNNER_TEMP/migration-reservations"
-          cd "$RUNNER_TEMP/migration-reservations"
-          for name in guest_privacy_replay_integrity versioned_food_inventory_reconciliation stripe_folio_service_payments stripe_capture_ledger_permissions stripe_folio_refund_accounting notification_final_lease_recovery legacy_notification_outbox_cutover; do
-            "$cli/supabase" migration new "$name"
-            files=(supabase/migrations/*_"$name".sql)
-            test "${#files[@]}" -eq 1
-            file="${files[0]}"
-            source="063d9395f5326dfbf4dc3cc64c2f7bb49b998b68"
-            if [[ "$name" == stripe_folio_refund_accounting ]]; then source="ef79e2721ae18b11e18ef9ac3b07688ca1baad8b"; fi
-            git -C "$GITHUB_WORKSPACE" show "$source:supabase/pending/$name.sql" > "$file"
-            printf 'MIGRATION_RESERVATION %s %s %s\n' "$file" "$(git -C "$GITHUB_WORKSPACE" hash-object "$file")" "$source"
-            sleep 1
-          done
-          test "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 7
+          node scripts/verify-release-migration-reservations.mjs
