@@ -26,6 +26,8 @@
 - `arrival-confirmed-390.png`
 - `my-stay-feedback-390.png`
 - `my-stay-feedback-390-graphite.png`
+- `my-stay-feedback-834.png`
+- `my-stay-feedback-1440.png`
 
 ## Limits
 
