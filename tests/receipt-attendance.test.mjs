@@ -17,12 +17,13 @@ function signedIdentity(ref){
  const token='WK1.'+Buffer.concat([h,sign(null,Buffer.concat([Buffer.from('worthkind.service-identity.v1\0','ascii'),h]),privateKey)]).toString('base64url');
  return {token,identity:{version:1,environment:'live',product:'hotel-os',tenantId:property,type,recordId,keyId:1}};
 }
-function fixture({ref=food,role='manager',provider='paystack',rowPatch={},chargePatch={},txPatch={},historical=null,conflict=false,lost=false,identityError=null,identityPatch={}}={}){
+function fixture({ref=food,role='manager',provider='paystack',stripeAvailable=false,stripeAdjustments={},rowPatch={},chargePatch={},txPatch={},historical=null,conflict=false,lost=false,identityError=null,identityPatch={}}={}){
  const signed=signedIdentity(ref);
- const identityEnv={...env,HOTEL_WORTHKIND_IDENTITY_ENABLED:'true',WK_IDENTITY_API_KEY:'wk_'+Buffer.alloc(32,9).toString('base64url')};
+ const identityEnv={...env,HOTEL_WORTHKIND_IDENTITY_ENABLED:'true',WK_IDENTITY_API_KEY:'wk_'+Buffer.alloc(32,9).toString('base64url'),...(stripeAvailable?{STRIPE_SECRET_KEY:'sk_live_fixture',HOTEL_REAL_PROPERTY_VERIFIED:'true'}:{})};
  const calls=[],claims=new Map();let used=historical,insertions=0;
  const order={reference:ref,property_id:property,amount_minor:30000,item_name:'Fixture meal',quantity:1,delivery_kind:'table',delivery_label:'QA-1',paid_at:paidAt,preparation_status:'ready',handoff_status:'in_progress',handoff_version:5,assigned_to:null,...rowPatch};
- const session={reference:ref,property_id:property,reservation_id:stay,amount_minor:30000,currency:'NGN',status:'verified',payment_provider:provider,paid_at:paidAt,...rowPatch};
+ const session={reference:ref,property_id:property,reservation_id:stay,amount_minor:30000,currency:'NGN',status:'verified',payment_provider:provider,paid_at:paidAt,...(provider==='stripe'&&stripeAvailable?{provider_session_id:'cs_live_Example123'}:{}),...rowPatch};
+ const providerEnv=stripeAvailable?{...env,STRIPE_SECRET_KEY:'sk_live_fixture',HOTEL_REAL_PROPERTY_VERIFIED:'true'}:env;
  const charge={reference:ref,paystack_transaction_id:'123',amount_minor:30000,currency:'NGN',environment:'live',paid_at:paidAt,...chargePatch};
  const request=async(url,opts={})=>{
   const u=new URL(url);calls.push({url:u,method:opts.method||'GET'});
@@ -36,6 +37,13 @@ function fixture({ref=food,role='manager',provider='paystack',rowPatch={},charge
   if(u.pathname.endsWith('/staff_memberships')){assert.equal(u.searchParams.get('property_id'),'eq.'+property);return Response.json(role?[{role}]:[]);}
   if(u.pathname.endsWith('/hotel_food_purchases')||u.pathname.endsWith('/hotel_checkout_sessions')){assert.equal(u.searchParams.get('property_id'),'eq.'+property);return Response.json([ref===food?order:session]);}
   if(u.pathname.endsWith('/reservations'))return Response.json([{id:stay,property_id:property,status:'confirmed',currency:'NGN',total_minor:30000}]);
+  if(u.pathname.endsWith('/stripe_verified_charges'))return Response.json([{reference:ref,stripe_checkout_session_id:'cs_live_Example123',stripe_payment_intent_id:'pi_Example123',amount_minor:30000,currency:'NGN',environment:'live',paid_at:paidAt}]);
+  if(u.hostname==='api.stripe.com'){
+   const intent='pi_Example123',chargeId='ch_Example123';
+   if(u.pathname.startsWith('/v1/checkout/sessions/'))return Response.json({id:'cs_live_Example123',object:'checkout.session',mode:'payment',payment_status:'paid',status:'complete',client_reference_id:ref,metadata:{hotel_reference:ref},amount_total:30000,currency:'ngn',livemode:true,created:Date.parse(paidAt)/1000,payment_intent:{id:intent,object:'payment_intent',status:'succeeded',amount:30000,amount_received:30000,currency:'ngn',livemode:true,metadata:{hotel_reference:ref},capture_method:'automatic',latest_charge:{id:chargeId,object:'charge',payment_intent:intent,status:'succeeded',paid:true,captured:true,amount:30000,amount_captured:30000,currency:'ngn',livemode:true,created:Date.parse(paidAt)/1000,amount_refunded:0,refunded:false,disputed:false,...stripeAdjustments.charge}}});
+   if(u.pathname.endsWith('/refunds'))return Response.json({object:'list',has_more:false,data:[],...stripeAdjustments.refunds});
+   if(u.pathname.endsWith('/disputes'))return Response.json({object:'list',has_more:false,data:[],...stripeAdjustments.disputes});
+  }
   if(u.pathname.endsWith('/paystack_verified_charges'))return Response.json([charge]);
   if(u.pathname.endsWith('/rpc/hotel_redeem_food_attendance')){
    assert.equal(opts.method,'POST');assert.deepEqual(JSON.parse(opts.body),{p_property:property,p_reference:ref,p_actor:actor,p_version:order.handoff_version});
@@ -68,7 +76,7 @@ function fixture({ref=food,role='manager',provider='paystack',rowPatch={},charge
   }
   throw Error('Unexpected fixture request '+u.pathname);
  };
- async function run(method='GET',reference=ref,version=5){let status,body;const response={setHeader(){},status(n){status=n;return this},json(v){body=v}};await handleReceiptVerification({method,headers:{authorization:'Bearer fixture-token-abcdefghijklmnopqrstuvwxyz1234567890'},query:{reference},body:{reference,version}},response,env,request);return {status,body};}
+ async function run(method='GET',reference=ref,version=5){let status,body;const response={setHeader(){},status(n){status=n;return this},json(v){body=v}};await handleReceiptVerification({method,headers:{authorization:'Bearer fixture-token-abcdefghijklmnopqrstuvwxyz1234567890'},query:{reference},body:{reference,version}},response,providerEnv,request);return {status,body};}
  async function runSigned(action,version=5,patch={}){
   let status,body;const response={setHeader(){},status(n){status=n;return this},json(v){body=v}};
   await handleReceiptVerification({method:'POST',headers:{authorization:'Bearer fixture-token-abcdefghijklmnopqrstuvwxyz1234567890'},body:{identityToken:signed.token,action,version,...patch}},response,identityEnv,request);
@@ -137,4 +145,18 @@ test('signed identity never substitutes for successful payment or staff membersh
 test('signed request rejects legacy reference override and requires explicit action',async()=>{
  const f=fixture();assert.equal((await f.runSigned('verify',5,{reference:room})).status,422);
  assert.equal((await f.runSigned('unknown')).status,422);assert.equal(f.calls.length,0);
+});
+
+test('Stripe room attendance independently verifies capture and complete adjustments without Paystack',async()=>{
+ const f=fixture({ref:room,provider:'stripe',stripeAvailable:true,role:'front_desk'});
+ const checked=await f.run();assert.equal(checked.status,200);assert.equal(checked.body.verified,true);
+ const redeemed=await f.run('POST');assert.equal(redeemed.status,200);assert.equal(redeemed.body.attended,true);
+ assert.equal((await f.run('POST')).status,409);assert.equal(f.insertions(),1);
+ assert.ok(f.calls.every(c=>c.url.hostname!=='api.paystack.co'&&!c.url.pathname.endsWith('/paystack_verified_charges')));
+});
+test('Stripe adjustment uncertainty and disputes never permit attendance',async()=>{
+ for(const stripeAdjustments of [{refunds:{has_more:true}},{charge:{disputed:true}},{charge:{amount_refunded:1}},{disputes:{has_more:true}}]){
+  const f=fixture({ref:room,provider:'stripe',stripeAvailable:true,role:'front_desk',stripeAdjustments});
+  assert.equal((await f.run('POST')).status,409);assert.equal(f.insertions(),0);assert.equal(f.claims.size,0);
+ }
 });

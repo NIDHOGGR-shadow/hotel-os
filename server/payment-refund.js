@@ -1,6 +1,7 @@
 import {paymentMode,isNonProduction,transactionId} from './payment-integrity.js';
 import {auditPayment,validAuditReference} from './payment-audit.js';
 import {readTerminalAction,claimTerminalAction,recordRefundOutcome,wasRedeemed,validRefundReason} from './payment-terminal-action.js';
+import {readStripeRefundClaim} from './stripe-refund.js';
 
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const STATUSES=new Set(['pending','processing','processed','needs-attention','failed']);
@@ -52,6 +53,7 @@ export async function executeRefund(ctx,input,staff){
  const {reference,amountMinor,reason,approvalId}=input;
  const existing=await readTerminalAction(ctx,reference);
  if(existing){
+  if(existing.details?.provider==='stripe')return message(409,{error:'Use the original Stripe refund workflow'});
   if(existing.action!=='payment.refund.dispatch_claimed')return message(409,{error:'Fulfillment was claimed. Manual refund review required'});
   if(existing.details.amountMinor!==amountMinor||existing.details.reason!==reason||existing.details.approvalId!==approvalId)return message(409,{error:'An immutable refund request already exists for this payment'});
   return message(202,unknown(existing));
@@ -85,6 +87,7 @@ export async function readRefundStatus(ctx,reference,staff){
  const event=await readTerminalAction(ctx,reference);
  if(!event)return message(200,{reference,state:'not_requested',executionEnabled:refundExecutionEnabled(ctx.env)});
  if(event.action==='payment.fulfillment.claimed')return message(200,{reference,state:'manual_review_required',executionEnabled:false});
+ if(event.details?.provider==='stripe')return readStripeRefundClaim(ctx,event);
  if(isNonProduction(ctx.env)||paymentMode(ctx.env.PAYSTACK_SECRET_KEY)!=='live')return message(200,unknown(event));
  try{
   const query=new URLSearchParams({transaction:event.details.providerTransactionId,perPage:'100',page:'1'});

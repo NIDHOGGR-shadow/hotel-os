@@ -2,6 +2,7 @@ import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {auditPayment,validAuditReference} from './payment-audit.js';
 import {readCurrentStay} from './payment-observation.js';
 import {executeRefund,readRefundStatus,refundExecutionEnabled,validRefundRequest} from './payment-refund.js';
+import {executeStripeRefund,stripeRefundExecutionEnabled} from './stripe-refund.js';
 import {transactionId,validPaidAt} from './payment-integrity.js';
 
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -197,7 +198,7 @@ async function approvedCancellationRefund(req,db,staff,request){
     typeof input.approvalId!=='string'||!UUID.test(input.approvalId))return null;
  const approvalId=input.approvalId.toLowerCase();
  const scope='property_id=eq.'+encodeURIComponent(db.property);
- const sessions=await supabaseGet(db,'/rest/v1/hotel_checkout_sessions?'+scope+'&reference=eq.'+encodeURIComponent(input.reference)+'&select=reference,property_id,reservation_id,status,currency,amount_minor&limit=2',request);
+ const sessions=await supabaseGet(db,'/rest/v1/hotel_checkout_sessions?'+scope+'&reference=eq.'+encodeURIComponent(input.reference)+'&select=reference,property_id,reservation_id,status,currency,amount_minor,payment_provider&limit=2',request);
  if(sessions.length!==1)return null;
  const session=sessions[0];
  if(session.reference!==input.reference||session.property_id!==db.property||session.status!=='verified'||
@@ -222,7 +223,7 @@ async function approvedCancellationRefund(req,db,staff,request){
  // Re-read active membership after reviewing evidence. The terminal audit
  // claim itself records this owner and the approved cancellation ID.
  if(await roleFor(db,staff.userId,request,new Set(['owner']))!=='owner')return null;
- return approvalId;
+ return {approvalId,provider:session.payment_provider??'paystack'};
 }
 
 export async function handlePaymentRefund(req,res,env=process.env,request=fetch){
@@ -238,10 +239,12 @@ export async function handlePaymentRefund(req,res,env=process.env,request=fetch)
    const result=await readRefundStatus(ctx,req.query?.reference,staff);
    return reply(res,result.status,{...result.body,executionEnabled:false,requiresCancellationApproval:true});
   }
-  if(!refundExecutionEnabled(env))return reply(res,503,{error:'Refund execution is not enabled for this environment'});
-  const approvalId=await approvedCancellationRefund(req,db,staff,request);
-  if(!approvalId)return reply(res,409,{error:'An executed cancellation approval and exact policy refund amount are required. Other cases need manual financial review.'});
-  const result=await executeRefund(ctx,{...req.body,approvalId},staff);
+  if(!refundExecutionEnabled(env)&&!stripeRefundExecutionEnabled(env))return reply(res,503,{error:'Refund execution is not enabled for this environment'});
+  const approval=await approvedCancellationRefund(req,db,staff,request);
+  if(!approval)return reply(res,409,{error:'An executed cancellation approval and exact policy refund amount are required. Other cases need manual financial review.'});
+  if(!['paystack','stripe'].includes(approval.provider))return reply(res,409,{error:'Unsupported refund provider'});
+  const input={...req.body,approvalId:approval.approvalId};
+  const result=approval.provider==='stripe'?await executeStripeRefund(ctx,input,staff):await executeRefund(ctx,input,staff);
   return reply(res,result.status,result.body);
  }catch{return reply(res,503,{error:'Refund state is unavailable. Check the existing refund request before attempting any further action.'});}
 }

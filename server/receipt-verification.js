@@ -65,13 +65,11 @@ export async function handleReceiptVerification(req,res,env=process.env,request=
   canRedeem:canRedeem&&verified&&!redeemedAt&&(!food||foodReady),amountMinor:row.amount_minor,kind:food?'food':'room',
   ...(FINANCE_ROLES.has(staff.role)&&attendedBy?{attendedByStaffId:attendedBy}:{}),
   ...(food?{item:row.item_name,quantity:row.quantity,delivery:row.delivery_kind+' '+row.delivery_label,workflowVersion:foodVersion?row.handoff_version:null,serviceState:redeemedAt?'attended':assignedElsewhere?'assigned_elsewhere':!foodVersion?'review':row.preparation_status!=='ready'?'preparation_required':row.handoff_status==='exception'?'handoff_issue':foodReady?'ready_to_attend':'handoff_required'}:{reservationId:row.reservation_id}),...extra});
- // Do not treat a Stripe receipt as a Paystack payment or invent an adjustment history.
- // The existing provider-specific Stripe settlement is separate from staff authorization.
- if(!food&&row.payment_provider==='stripe'){
-  if(redeem)return reply(res,409,{error:'Stripe attendance verification is not available. Do not fulfill from this receipt.'});
-  return reply(res,200,projectReceipt(false,used?.redeemed_at||null,used?.staff_user_id,{verificationState:'provider_review_required'}));
- }
- const charge=await single('paystack_verified_charges?reference=eq.'+encodeURIComponent(ref)+'&limit=2');
+ const stripe=!food&&row.payment_provider==='stripe';
+ if(!food&&row.payment_provider!=null&&!['stripe','paystack'].includes(row.payment_provider))return reply(res,409,{error:'Unsupported payment provider'});
+ // Stripe attendance uses Stripe's own current capture and adjustment history.
+ // Legacy Paystack paths remain unchanged.
+ const charge=stripe?null:await single('paystack_verified_charges?reference=eq.'+encodeURIComponent(ref)+'&limit=2');
  const stay=!food&&row.status==='verified'?await readCurrentStay(db.url,supabaseAdminHeaders(db),property,row,request):null;
  let redeemedAt=used?.redeemed_at||null;
  let attendedBy=used?.staff_user_id||null;
@@ -85,10 +83,14 @@ export async function handleReceiptVerification(req,res,env=process.env,request=
   verified=result?.status===true&&fulfillmentVerified(row,charge,ref,property,result.data,env);
  }
  const terminalCtx={base:db.url,headers:supabaseAdminHeaders(db),property,env,request};
+ if(stripe&&stay&&['confirmed','checked_in'].includes(stay.status)){
+  const audit=await auditPayment({...terminalCtx,reference:ref});
+  verified=audit?.paymentProvider==='stripe'&&audit.state==='verified_current'&&audit.unadjustedPaymentMinor===row.amount_minor;
+ }
  if(verified){
   const terminal=await readTerminalAction(terminalCtx,ref);
   if(terminal?.action==='payment.refund.dispatch_claimed')verified=false;
-  else{
+  else if(!stripe){
    const audit=await auditPayment({...terminalCtx,reference:ref});
    verified=audit?.state==='verified_current'&&audit.unadjustedPaymentMinor===row.amount_minor;
   }
@@ -113,7 +115,7 @@ export async function handleReceiptVerification(req,res,env=process.env,request=
   }
   attendedBy=staff.userId;
  }
- return reply(res,200,projectReceipt(verified,redeemedAt,attendedBy));
+ return reply(res,200,projectReceipt(verified,redeemedAt,attendedBy,stripe&&!verified?{verificationState:'provider_review_required'}:{}));
  }catch{return reply(res,503,{error:'Unable to verify receipt. Do not fulfill until verified.'})}
 }
 
