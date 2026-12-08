@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-// Read-only, real HTTP smoke check performed by hosted CI.
+// Read-only HTTP smoke check of the existing production deployment.
+// Run from main-push CI or explicitly authorize the same read-only checks
+// in a hosted QA environment using HOTEL_OS_RUN_LIVE_SMOKE=1.
 // Does not start a room hold or payment.
+const runLiveSmoke = process.env.HOTEL_OS_RUN_LIVE_SMOKE==='1' ||
+ (process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_REF==='refs/heads/main');
 test('deployed production Hotel OS serves live availability for real future dates', {
- skip:process.env.GITHUB_ACTIONS!=='true'||process.env.GITHUB_EVENT_NAME!=='push'||process.env.GITHUB_REF!=='refs/heads/main',
+ skip:!runLiveSmoke,
  timeout:20000
 },async()=>{
  const dateAt=(offset)=>{
@@ -18,7 +22,7 @@ test('deployed production Hotel OS serves live availability for real future date
    method:'GET',cache:'no-store',headers:{Accept:'application/json'},signal:AbortSignal.timeout(14000)
  });
  const value=await response.json();
- assert.equal(response.status,200,'Production availability HTTP '+response.status+': '+(value?.error||'No public details'));
+ assert.equal(response.status,200,'Production availability HTTP '+response.status);
  assert.ok(Array.isArray(value?.rooms),'The public API should return room rows');
  assert.ok(value.rooms.length>=1,'There should be at least one configured room type');
  const seen=new Set();
@@ -37,7 +41,7 @@ test('deployed production Hotel OS serves live availability for real future date
 
 
 test('deployed production exposes safe checkout readiness but no payment credentials', {
- skip:process.env.GITHUB_ACTIONS!=='true'||process.env.GITHUB_EVENT_NAME!=='push'||process.env.GITHUB_REF!=='refs/heads/main',
+ skip:!runLiveSmoke,
  timeout:20000
 },async()=>{
  const base='https://hotel-os-livid.vercel.app';
@@ -61,6 +65,6 @@ test('deployed production exposes safe checkout readiness but no payment credent
  assert.ok(!('records' in financeResponse));
  assert.ok(!('accessToken' in financeResponse));
  const responses=JSON.stringify({real,testInfo,financeResponse});
- assert.doesNotMatch(responses,/(?:sk_test_|sk_live_|sb_secret_|SUPABASE_SECRET_KEY|PAYSTACK_SECRET_KEY)/);
+ assert.ok(!/(?:sk_test_|sk_live_|sb_secret_|SUPABASE_SECRET_KEY|PAYSTACK_SECRET_KEY)/.test(responses),'Checkout/readiness responses must not disclose credential material');
  console.log('Live readiness and unauthenticated finance access controls PASSED; no payments created.');
 });
