@@ -32,6 +32,7 @@ test('guest privacy retries reuse request IDs for unchanged actions',()=>{
  const ui=readFileSync(resolve(root,'guest-stay.js'),'utf8');
  assert.match(ui,/const pendingContactPrivacyRequests=new Map\(\)/);
  assert.match(ui,/pendingContactPrivacyRequests\.get\(fingerprint\)/);
+ assert.match(ui,/pendingContactPrivacyRequests\.set\(fingerprint,requestId\)/);
  assert.match(ui,/pendingContactPrivacyRequests\.delete\(fingerprint\)/);
  assert.match(ui,/const pendingDataPrivacyRequests=new Map\(\)/);
  assert.match(ui,/pendingDataPrivacyRequests\.get\(kind\)/);
