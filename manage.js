@@ -42,7 +42,7 @@ async function refreshSession(){
   const pending={epoch:scope.epoch};
   pending.promise=(async()=>{
     const next=await jsonFetch(config.supabaseUrl+'/auth/v1/token?grant_type=refresh_token',{
-      method:'POST',headers:{apikey:config.anonKey,'Content-Type':'application/json'},
+      method:'POST',headers:{apikey:config.anonKey,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),
       body:JSON.stringify({refresh_token:refreshToken})
     });
     requireSession(scope);
@@ -66,7 +66,9 @@ async function operations(resourceOrAction,body,query={}){
   const url=post?'/api/operations?action='+encodeURIComponent(resourceOrAction):
     '/api/operations?'+new URLSearchParams({resource:resourceOrAction,property_id:scope.property,limit:'100',...(['reservation_change_requests','hotel_guest_reviews'].includes(resourceOrAction)&&query.state?{state:query.state}:{}),...(resourceOrAction==='guest_enquiries'&&query.reference?{reference:query.reference}:{}),...(resourceOrAction==='stock_counts'&&query.state?{state:query.state}:{}),...(query.offset!==undefined?{offset:String(query.offset)}:{}),...(query.item?{item:query.item}:{}),...(['guest_requests','housekeeping_tasks'].includes(resourceOrAction)&&query.lane?{lane:query.lane}:{})});
   try{
-    const result=await jsonFetch(url,{method:post?'POST':'GET',headers:{
+    // Only bounded reads and versioned writes with explicit recovery may time out here.
+    const recoverableWrite=['save_public_profile','moderate_guest_review','assign_food_order','update_food_preparation','update_food_handoff'].includes(resourceOrAction);
+    const result=await jsonFetch(url,{method:post?'POST':'GET',...(!post||recoverableWrite?{signal:AbortSignal.timeout(post?20000:15000)}:{}),headers:{
       Authorization:'Bearer '+token,...(post?{'Content-Type':'application/json'}:{})
     },...(post?{body:JSON.stringify(body)}:{})});
     requireSession(scope);
@@ -1897,7 +1899,7 @@ maybeEl('refreshHousekeepingDispatch')?.addEventListener('click',loadHousekeepin
 maybeEl('refreshAuditReview')?.addEventListener('click',loadAuditReview);
 el('refreshButton').addEventListener('click',async()=>{
   el('refreshButton').disabled=true;msg('actionStatus','Refreshing records…');
-  try{await loadData();await loadEnquiries('enquiriesList');if(el('dailyTab').hidden===false)await window.HotelDailyRecords?.load(true);if(!el('housekeepingTab').hidden)await loadHousekeepingDispatch();if(!el('financeTab').hidden)window.HotelFinance?.open(currentRole);if(!el('menuTab').hidden||!el('stockTab').hidden)await window.HotelCatalogAdmin?.load();if(!maybeEl('profileTab')?.hidden){await window.HotelPublicProfileAdmin?.load();await window.HotelReviewAdmin?.load();}msg('actionStatus','Up to date.',true);}catch(e){msg('actionStatus',e.message);}
+  try{await loadData();await loadEnquiries('enquiriesList');if(el('dailyTab').hidden===false)await window.HotelDailyRecords?.load(true);if(!el('housekeepingTab').hidden)await loadHousekeepingDispatch();if(!el('financeTab').hidden)window.HotelFinance?.open(currentRole);if(!el('menuTab').hidden||!el('stockTab').hidden)await window.HotelCatalogAdmin?.load();if(!maybeEl('profileTab')?.hidden){await window.HotelPublicProfileAdmin?.load();await window.HotelReviewAdmin?.load();}msg('actionStatus','Refresh finished. Check each section for its current status.',true);}catch(e){msg('actionStatus',e.message);}
   finally{el('refreshButton').disabled=false;}
 });
 function revealManagementForm(target){const container=target?.closest('details.action-disclosure');if(container)container.open=true;}

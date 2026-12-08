@@ -7,7 +7,7 @@ const ROLES=['owner','manager','restaurant','accountant'],OPERATORS=['owner','ma
 const stages={received:'Awaiting preparation',preparing:'Preparing',preparation_issue:'Preparation issue',ready:'Ready for handoff',in_progress:'Service in progress',exception:'Delivery issue',delivered:'Attended',review:'Needs review'};
 const root=$('foodOrdersList'),status=$('foodOrdersStatus'),refresh=$('refreshFoodOrders'),lane=$('foodQueueLane'),search=$('foodQueueSearch'),filter=$('foodQueueStage'),previous=$('foodQueuePrevious'),next=$('foodQueueNext'),summary=$('foodQueueSummary');
 if(!root||!status||!refresh||!lane||!search||!filter||!previous||!next||!summary)return;
-let ctx=null,epoch=0,readId=0,controller=null,records=[],cursor=null,nextCursor=null,history=[],loading=false,unavailable=false,members=[],membersAvailable=false,lockScope=null;
+let ctx=null,epoch=0,readId=0,controller=null,readTimer=null,records=[],cursor=null,nextCursor=null,history=[],loading=false,unavailable=false,members=[],membersAvailable=false,lockScope=null;
 const locks=new Map();
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
 const say=text=>status.textContent=text;
@@ -71,23 +71,28 @@ function render(){
 }
 async function loadPage({reset=false,notice=''}={}){
  const c=ctx;if(!c||!current(c))return;
- if(reset){cursor=null;history=[];}const ticket=++readId,run=epoch;controller?.abort();const abort=new AbortController();controller=abort;
+ if(reset){cursor=null;history=[];}const ticket=++readId,run=epoch;controller?.abort();clearTimeout(readTimer);const abort=new AbortController();controller=abort;
  const live=()=>current(c)&&run===epoch&&ticket===readId&&!abort.signal.aborted;
  // Only an authoritative read initiated after a write completed may clear its lock.
  const recoverable=new Set([...locks].filter(([,phase])=>phase==='refresh').map(([ref])=>ref));
  loading=true;unavailable=false;records=[];nextCursor=null;root.setAttribute('aria-busy','true');root.replaceChildren();summary.textContent='';say(notice+(notice?' ':'')+'Loading '+(lane.value==='active'?'active':'completed')+' orders…');setPaging();
+ const deadline=setTimeout(()=>{
+  if(!live())return;
+  readId++;abort.abort();controller=null;readTimer=null;loading=false;unavailable=true;records=[];nextCursor=null;
+  root.setAttribute('aria-busy','false');say('Order check timed out. Refresh before taking any action.');render();
+ },15000);readTimer=deadline;
  try{
   const credential=await c.token();if(!live())return;if(!credential)throw Error('Sign in again.');
   const query=new URLSearchParams({service:'food-orders',lane:lane.value});if(cursor)query.set('cursor',cursor);
   const r=await fetch('/api/admin-reconciliation?'+query,{headers:{Authorization:'Bearer '+credential},cache:'no-store',signal:abort.signal});const d=await r.json();if(!live())return;
-  if(!r.ok)throw Error(d?.error||'Queue unavailable.');
+  if(!r.ok)throw Error(r.status===401?'Sign in again.':r.status===403?'Your role cannot view this queue.':'The hotel could not return the current orders.');
   if(!d||!UUID.test(d.propertyId||'')||!UUID.test(d.actorId||'')||!ROLES.includes(d.role)||d.lane!==lane.value||(c.scope&&(d.propertyId!==c.scope.property||d.actorId!==c.scope.user||d.role!==c.scope.role))||!Array.isArray(d.orders)||d.orders.length>50||(d.nextCursor!==null&&(typeof d.nextCursor!=='string'||! /^[A-Za-z0-9_-]{1,256}$/.test(d.nextCursor)||!d.orders.length)))throw Error('Queue response could not be verified.');
   const seen=new Set();for(const x of d.orders){if(!valid(x)||seen.has(x.reference)||(lane.value==='active'&&x.handoff_status==='delivered'&&!x.redeemedAt)||(lane.value==='history'&&x.handoff_status!=='delivered'))throw Error('Queue contains inconsistent records.');seen.add(x.reference);}
   for(const ref of recoverable)if(seen.has(ref)&&locks.get(ref)==='refresh')locks.delete(ref);
   records=d.orders;nextCursor=d.nextCursor;
   say((notice?notice+' ':'')+'Page '+(history.length+1)+'. '+(nextCursor?'More orders are available.':'End of this queue.')+' Search and stage filters apply to this page.');
  }catch(error){if(live()){unavailable=true;records=[];nextCursor=null;say('Orders unavailable. '+(error.message||'')+' Refresh to recover; no action can be taken from an unavailable queue.');}}
- finally{if(live()){loading=false;controller=null;root.setAttribute('aria-busy','false');render();}}
+ finally{clearTimeout(deadline);if(live()){loading=false;controller=null;readTimer=null;root.setAttribute('aria-busy','false');render();}}
 }
 async function mutate(c,x,action,args,expected){
  if(!current(c)||!canAct(x)||locked(x)||!records.includes(x))return;
@@ -108,7 +113,7 @@ async function loadMembers(c){
  try{const result=await c.members();if(!current(c))return;const seen=new Set();if(!Array.isArray(result.data))throw Error('Staff unavailable');members=result.data.filter(m=>m.property_id===c.scope.property&&m.role==='restaurant'&&m.active===true&&UUID.test(m.user_id||'')&&!seen.has(m.user_id)&&seen.add(m.user_id));membersAvailable=true;render();}
  catch{if(current(c)){members=[];membersAvailable=false;render();}}
 }
-function clear(){epoch++;readId++;controller?.abort();controller=null;ctx=null;records=[];members=[];membersAvailable=false;cursor=null;nextCursor=null;history=[];loading=false;unavailable=false;root.replaceChildren();summary.textContent='';say('');root.removeAttribute('aria-busy');setPaging();}
+function clear(){epoch++;readId++;controller?.abort();clearTimeout(readTimer);readTimer=null;controller=null;ctx=null;records=[];members=[];membersAvailable=false;cursor=null;nextCursor=null;history=[];loading=false;unavailable=false;root.replaceChildren();summary.textContent='';say('');root.removeAttribute('aria-busy');setPaging();}
 function open(c){clear();const nextScope=keyFor(c);if(lockScope!==nextScope){locks.clear();lockScope=nextScope;}ctx=c;lane.value='active';filter.value='all';search.value='';void loadPage({reset:true});void loadMembers(c);}
 refresh.onclick=()=>void loadPage({reset:true});lane.onchange=()=>{search.value='';filter.value='all';void loadPage({reset:true});};search.oninput=filter.onchange=render;
 next.onclick=()=>{if(loading||!nextCursor)return;history.push(cursor);cursor=nextCursor;void loadPage();};previous.onclick=()=>{if(loading||!history.length)return;cursor=history.pop();void loadPage();};

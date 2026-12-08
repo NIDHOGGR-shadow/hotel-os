@@ -11,6 +11,7 @@
 <script src="/staff-appearance.js"></script>
 </head>
 <body class="admin-body">
+<a class="staff-skip-link" href="#staff-main-content">Skip to workspace</a>
 <header class="admin-header">
   <div class="wrap admin-top">
     <a href="/" class="brand">HOTEL<span>.</span></a>
@@ -18,7 +19,7 @@
     <div class="admin-header-actions"><label class="staff-appearance-label" for="staffAppearance">Appearance</label><select id="staffAppearance" aria-label="Staff appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select><a class="admin-link" href="/" target="_blank" rel="noopener">Guest website ↗</a></div>
   </div>
 </header>
-<main class="wrap manage-main">
+<main class="wrap manage-main" id="staff-main-content" tabindex="-1">
 <section id="setupNotice" class="notice-card" hidden aria-live="polite"></section>
 <section id="loginSection" class="login-layout">
   <div>

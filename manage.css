@@ -382,3 +382,9 @@ html[data-staff-theme=dark] #financePanel .disclaimer{color:var(--muted,#c8c1ba)
 .admin-body .daily-date-controls input{width:100%;min-width:0}
 @media(max-width:1100px){.admin-sidebar #openFinance{width:auto}}
 @media(max-width:600px){.admin-body .room-rate-record{grid-template-columns:minmax(0,1fr)}.admin-body .room-rate-record .admin-controls{min-width:0}.admin-body .daily-date-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:end}.admin-body .daily-date-controls>.button{grid-column:1/-1}.admin-body .daily-date-controls>button:not(.button){min-width:0;width:44px}.admin-body .daily-date-controls input{padding-inline:6px;font-size:16px}.admin-body .daily-date-controls label{width:100%}}
+
+/* Staff keyboard navigation is available before the application header. */
+.staff-skip-link{position:fixed;z-index:1000;inset-block-start:12px;inset-inline-start:12px;max-width:calc(100% - 24px);min-height:44px;padding:10px 16px;background:#fff;color:#201b1a;border:2px solid #201b1a;border-radius:6px;font:700 1rem/1.4 system-ui,sans-serif;text-decoration:underline;clip-path:inset(50%);overflow:hidden;white-space:nowrap;width:1px;height:1px}
+.staff-skip-link:focus{clip-path:none;overflow:visible;white-space:normal;width:auto;height:auto;outline:3px solid #896638;outline-offset:3px}
+@media(forced-colors:active){.staff-skip-link:focus{outline:3px solid Highlight}}
+@media print{.staff-skip-link{display:none}}

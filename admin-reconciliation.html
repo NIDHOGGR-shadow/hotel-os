@@ -45,10 +45,17 @@ td strong{font-size:12px}
 [hidden]{display:none!important}
 @media(max-width:680px){.finance{padding:32px 0 70px}.summary-grid{grid-template-columns:1fr;gap:10px}.metric{padding:17px}.metric strong{margin-top:5px}.tools{width:100%}.tools button{flex:1}.app-header small{display:none}}
 @media print{body{background:#fff}.app-header,.toolbar,.tools,#staffLogin,.disclaimer{display:none!important}.finance{width:100%;padding:0}.table-wrap{overflow:visible}table{font-size:10px}td,th{white-space:normal}}
-</style><style>.receipt-verify-form [hidden]{display:none!important}.receipt-verify-actions{display:flex;gap:10px;flex-wrap:wrap}.receipt-verify-form video{display:block;width:100%;max-width:360px}.receipt-verification-state div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.receipt-verification-state dd{margin:0;overflow-wrap:anywhere}</style></head><body>
+</style><style>.receipt-verify-form [hidden]{display:none!important}.receipt-verify-actions{display:flex;gap:10px;flex-wrap:wrap}.receipt-verify-form video{display:block;width:100%;max-width:360px}.receipt-verification-state div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.receipt-verification-state dd{margin:0;overflow-wrap:anywhere}
+
+/* Staff keyboard navigation is available before the application header. */
+.staff-skip-link{position:fixed;z-index:1000;inset-block-start:12px;inset-inline-start:12px;max-width:calc(100% - 24px);min-height:44px;padding:10px 16px;background:#fff;color:#201b1a;border:2px solid #201b1a;border-radius:6px;font:700 1rem/1.4 system-ui,sans-serif;text-decoration:underline;clip-path:inset(50%);overflow:hidden;white-space:nowrap;width:1px;height:1px}
+.staff-skip-link:focus{clip-path:none;overflow:visible;white-space:normal;width:auto;height:auto;outline:3px solid #896638;outline-offset:3px}
+@media(forced-colors:active){.staff-skip-link:focus{outline:3px solid Highlight}}
+@media print{.staff-skip-link{display:none}}
+</style></head><body><a class="staff-skip-link" href="#staff-main-content">Skip to workspace</a>
 <header class="app-header"><div class="wrap"><a href="/" class="brand">Hotel<span style="color:#bf9d77">.</span></a>
 <div class="account-bar"><a href="/admin">Management dashboard</a><small>Staff · Finance workspace</small><button type="button" id="signOut" hidden>Sign out</button></div></div></header>
-<main class="finance">
+<main class="finance" id="staff-main-content" tabindex="-1">
   <div class="eyebrow">Hotel OS · restricted access</div>
   <h1>Payments &amp; reconciliation</h1>
 
