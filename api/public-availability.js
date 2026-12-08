@@ -1,4 +1,5 @@
 import {handleGuestStay} from '../server/guest-stay.js';
+import {handleFolioPayment} from '../server/folio-payments.js';
 import {handleFood,handleFoodReceipt,handleFoodProgress} from '../server/food-purchases.js';
 import {handlePublicAvailability} from '../server/public-booking.js';
 import {handlePublicCatalog} from '../server/public-catalog.js';
@@ -12,6 +13,7 @@ export default async function handler(req,res){
  if(service==='food-receipt')return handleFoodReceipt(req,res);
  if(service==='catalog')return handlePublicCatalog(req,res);
  if(service==='guest-stay')return handleGuestStay(req,res);
+ if(service==='folio-payment')return handleFolioPayment(req,res);
  if(service==='enquiries')return handleGuestEnquiries(req,res);
  if(service!==undefined)return res.status(400).json({error:'Unknown public service'});
  return handlePublicAvailability(req,res);

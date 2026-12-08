@@ -164,3 +164,63 @@ test('Late Stripe webhook preserves durable capture evidence and never confirms 
  assert.equal(stored.stripe_payment_intent_id,paymentIntent);assert.equal(stored.paid_at,'2030-11-12T11:05:00.000Z');
  assert.equal(calls.filter(x=>x.method==='POST').length,2);
 });
+
+test('Pausing new Stripe checkouts does not stop existing signed payment verification',async()=>{
+ const event={id:'evt_Paused123',type:'checkout.session.completed',data:{object:{id:sessionId,object:'checkout.session',client_reference_id:reference,metadata:{hotel_reference:reference},livemode:false,payment_status:'paid'}}};
+ const raw=Buffer.from(JSON.stringify(event)),paused={...env,HOTEL_PAYMENTS_ENABLED:'false',HOTEL_STRIPE_CHECKOUT_ENABLED:'false'};
+ const calls=[];const request=async(url,opts={})=>{
+  const u=new URL(url);calls.push(u.pathname);
+  if(u.pathname.endsWith('/hotel_checkout_sessions'))return Response.json([{reference,property_id:property,payment_provider:'stripe',status:'initialized',amount_minor:200000,currency:'NGN',provider_session_id:sessionId}]);
+  if(u.hostname==='api.stripe.com')return Response.json(stripeSession());
+  if(u.pathname.endsWith('/hotel_complete_stripe_checkout'))return Response.json('manual_review');
+  if(u.pathname.endsWith('/stripe_verified_charges')){
+   if(opts.method==='POST')return new Response(null,{status:201});
+   return Response.json([stripeChargeEvidence(stripeSession(),{reference,amountMinor:200000,currency:'NGN',environment:'test'})]);
+  }
+  throw Error('Unexpected request');
+ };
+ const out=response();await handleStripeWebhook({method:'POST',headers:{'stripe-signature':signed(raw)},body:raw},out,paused,request,now);
+ assert.equal(out.get().status,200);assert.equal(out.get().body.bookingStatus,'manual_review');
+ const status=response();await handleStripePaymentStatus({method:'GET',query:{reference}},status,paused,request);
+ assert.equal(status.get().status,200);assert.equal(status.get().body.paymentStatus,'review');
+ const checkout=response();await handleStripeCheckout({method:'POST',body:{}},checkout,paused,async()=>{throw Error('No new checkout allowed')},now);
+ assert.equal(checkout.get().status,503);
+ assert.ok(calls.some(p=>p.endsWith('/hotel_complete_stripe_checkout')));
+});
+test('Known paid but unbound Stripe room session retains evidence for manual review',async()=>{
+ const event={id:'evt_Unbound123',type:'checkout.session.completed',data:{object:{id:sessionId,object:'checkout.session',client_reference_id:reference,metadata:{hotel_reference:reference},livemode:false,payment_status:'paid'}}};
+ const raw=Buffer.from(JSON.stringify(event));
+ const initial={reference,property_id:property,payment_provider:'stripe',status:'pending',amount_minor:200000,currency:'NGN',provider_session_id:null};
+ for(const scenario of ['bound','binding_conflict','other_session','invalid_capture']){
+  let stored=null,patches=0,settlements=0;
+  const request=async(url,opts={})=>{
+   const u=new URL(url);
+   if(u.pathname.endsWith('/hotel_checkout_sessions')){
+    if(opts.method==='PATCH'){
+     patches++;assert.equal(u.searchParams.get('provider_session_id'),'is.null');
+     assert.deepEqual(JSON.parse(opts.body),{provider_session_id:sessionId,status:'manual_review'});
+     return Response.json(scenario==='binding_conflict'?[]:[{...initial,provider_session_id:sessionId,status:'manual_review'}]);
+    }
+    assert.equal(u.searchParams.get('property_id'),'eq.'+property);
+    assert.equal(u.searchParams.has('provider_session_id'),false);
+    return Response.json([scenario==='other_session'?{...initial,provider_session_id:'cs_test_Other'}:initial]);
+   }
+   if(u.hostname==='api.stripe.com')return Response.json(stripeSession(scenario==='invalid_capture'?{amount_total:1}:{}));
+   if(u.pathname.endsWith('/stripe_verified_charges')){
+    if(opts.method==='POST'){stored=JSON.parse(opts.body);return new Response(null,{status:201})}
+    return Response.json(stored?[stored]:[]);
+   }
+   if(u.pathname.endsWith('/hotel_complete_stripe_checkout')){settlements++;return Response.json('confirmed')}
+   throw Error('Unexpected URL');
+  };
+  const res=response();await handleStripeWebhook({method:'POST',headers:{'stripe-signature':signed(raw)},body:raw},res,env,request,now);
+  assert.equal(settlements,0);
+  if(scenario==='bound'){
+   assert.equal(res.get().status,200);assert.equal(res.get().body.bookingStatus,'manual_review');
+   assert.equal(stored.stripe_payment_intent_id,paymentIntent);assert.equal(patches,1);
+  }else{
+   assert.equal(res.get().status,503);assert.equal(stored,null);
+   assert.equal(patches,scenario==='binding_conflict'?1:0);
+  }
+ }
+});
