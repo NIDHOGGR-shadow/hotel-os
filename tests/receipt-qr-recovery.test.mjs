@@ -98,7 +98,7 @@ test('confirmed Stripe room receipt survives QR renderer failure after the exist
  const stripeEnv={...env,STRIPE_SECRET_KEY:'sk_live_fixture',HOTEL_STRIPE_CHECKOUT_ENABLED:'true',HOTEL_REAL_PROPERTY_VERIFIED:'true',VERCEL_ENV:'production'};
  const request=async(url,opts={})=>{
   const u=new URL(url);calls.push({url:u,method:opts.method??'GET',body:opts.body});
-  if(u.hostname==='api.stripe.com')return Response.json({id:sessionId,object:'checkout.session',mode:'payment',payment_status:'paid',status:'complete',client_reference_id:roomRef,metadata:{hotel_reference:roomRef},amount_total:100000,currency:'ngn',livemode:true,payment_intent:{id:intent},created:Date.parse(paidAt)/1000});
+  if(u.hostname==='api.stripe.com')return Response.json({id:sessionId,object:'checkout.session',mode:'payment',payment_status:'paid',status:'complete',client_reference_id:roomRef,metadata:{hotel_reference:roomRef},amount_total:100000,currency:'ngn',livemode:true,payment_intent:{id:intent,object:'payment_intent',status:'succeeded',amount:100000,amount_received:100000,currency:'ngn',livemode:true,metadata:{hotel_reference:roomRef}},created:Date.parse(paidAt)/1000});
   if(u.pathname.endsWith('/hotel_checkout_sessions'))return Response.json([{reference:roomRef,status:'initialized',amount_minor:100000,currency:'NGN',provider_session_id:sessionId}]);
   if(u.pathname.endsWith('/rpc/hotel_complete_stripe_checkout')){
    const b=JSON.parse(opts.body);assert.equal(b.p_reference,roomRef);assert.equal(b.p_payment_intent_id,intent);assert.equal(b.p_property,property);assert.equal(b.p_amount_minor,100000);

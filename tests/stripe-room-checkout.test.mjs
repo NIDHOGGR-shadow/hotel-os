@@ -21,7 +21,7 @@ const env={SUPABASE_URL:'https://demo.supabase.co',SUPABASE_SECRET_KEY:'sb_secre
 function response(){let status=200,body;return{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;},get(){return{status,body}}};}
 function stripeSession(overrides={}){return {id:sessionId,object:'checkout.session',mode:'payment',payment_status:'paid',status:'complete',
  client_reference_id:reference,metadata:{hotel_reference:reference},amount_total:200000,currency:'ngn',livemode:false,
- payment_intent:{id:paymentIntent,object:'payment_intent'},created:Date.parse('2030-11-12T11:00:00Z')/1000,...overrides};}
+ payment_intent:{id:paymentIntent,object:'payment_intent',status:'succeeded',amount:200000,amount_received:200000,currency:'ngn',livemode:false,metadata:{hotel_reference:reference}},created:Date.parse('2030-11-12T11:00:00Z')/1000,...overrides};}
 function signed(raw,secret=env.STRIPE_WEBHOOK_SECRET,at=now){const ts=Math.floor(at/1000);return't='+ts+',v1='+createHmac('sha256',secret).update(String(ts)+'.').update(raw).digest('hex');}
 
 test('Stripe signature checks exact raw payload and a bounded timestamp',()=>{
@@ -110,4 +110,27 @@ test('Stripe payment status does not settle from browser input or reveal another
 test('Stripe reference inputs remain opaque and cannot inject provider paths',()=>{
  assert.equal(/^hotel-[a-f0-9-]{36}$/i.test(reference),true);
  assert.throws(()=>stripeCheckoutForm({reference:'../../foreign',amountMinor:200000,email:'guest@example.invalid',callback:'https://staging.example/payment-callback.html',expiresAt:Math.floor(now/1000)+3000}));
+});
+
+// Contract-only fixtures, never a provider charge. B06/B07/P056.05-.06.
+test('Stripe rejects duplicate or malformed timestamps without rejecting valid rotation signatures',()=>{
+ const raw=Buffer.from('{"type":"checkout.session.completed"}'),header=signed(raw);
+ assert.equal(validateStripeSignature(raw,header+',t='+Math.floor(now/1000),env.STRIPE_WEBHOOK_SECRET,now),false);
+ assert.equal(validateStripeSignature(raw,'t=bad,'+header,env.STRIPE_WEBHOOK_SECRET,now),false);
+ assert.equal(validateStripeSignature(raw,header+',v1='+'0'.repeat(64),env.STRIPE_WEBHOOK_SECRET,now),true);
+ assert.equal(validateStripeSignature(raw,header+',ignored='+'a'.repeat(8192),env.STRIPE_WEBHOOK_SECRET,now),false);
+});
+test('Stripe requires independently retrieved, fully paid and correctly scoped PaymentIntent evidence',()=>{
+ const expected={reference,amountMinor:200000,currency:'NGN',environment:'test'};
+ const session=stripeSession(),intent=session.payment_intent;
+ assert.equal(validStripeSession(session,expected),true);
+ for(const payment_intent of [null,intent.id,{}, {...intent,status:'processing'},
+  {...intent,status:'requires_capture'}, {...intent,amount:1}, {...intent,amount_received:1},
+  {...intent,currency:'usd'}, {...intent,livemode:true}, {...intent,metadata:{hotel_reference:'wrong'}},
+  {...intent,object:'charge'}, {...intent,id:[]}]){
+  assert.equal(validStripeSession({...session,payment_intent},expected),false);
+ }
+ for(const created of [null,0,NaN,Infinity,1e15,'123']){
+  assert.equal(validStripeSession({...session,created},expected),false);
+ }
 });
