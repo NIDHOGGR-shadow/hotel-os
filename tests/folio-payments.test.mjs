@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {checkoutReference} from '../server/checkout-attempt.js';
+import {folioPaymentReference,folioStripeForm,handleFolioPayment,handleFolioStripeEvent,handleStaffFolioPayment} from '../server/folio-payments.js';
+
+const property='00000000-0000-4000-8000-000000000001',folio='00000000-0000-4000-8000-000000000002';
+const bookingId='00000000-0000-4000-8000-000000000003',attemptId='00000000-0000-4000-8000-000000000004';
+const booking=checkoutReference(property,bookingId),reference=folioPaymentReference(property,booking,attemptId);
+const now=Date.parse('2030-01-01T12:00:00Z'),expires=new Date(now+55*60000).toISOString(),sessionId='cs_live_Folio123';
+const env={VERCEL_ENV:'production',HOTEL_PROPERTY_ID:property,HOTEL_PUBLIC_BASE_URL:'https://hotel.example.invalid',HOTEL_REAL_PROPERTY_VERIFIED:'true',
+ HOTEL_STRIPE_CHECKOUT_ENABLED:'true',HOTEL_PAYMENTS_ENABLED:'true',HOTEL_STRIPE_FOLIO_ENABLED:'true',HOTEL_FOLIO_SERVICE_CHARGES_ENABLED:'true',
+ STRIPE_SECRET_KEY:'sk_live_fixture',STRIPE_WEBHOOK_SECRET:'whsec_fixture',SUPABASE_URL:'https://isolated.supabase.co',
+ SUPABASE_SECRET_KEY:'sb_secret_fixture-only-not-real',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture-only-not-real'};
+const pending={property_id:property,folio_id:folio,reference,amount_minor:15000,currency:'NGN',environment:'live',status:'pending',stripe_session_id:null,expires_at:expires};
+const initialized={...pending,status:'initialized',stripe_session_id:sessionId};
+const metadata={hotel_reference:reference,hotel_payment_kind:'folio',hotel_property_id:property};
+const opened={id:sessionId,object:'checkout.session',mode:'payment',status:'open',payment_status:'unpaid',client_reference_id:reference,metadata,
+ amount_total:15000,currency:'ngn',livemode:true,expires_at:Date.parse(expires)/1000,url:'https://checkout.stripe.com/c/pay/'+sessionId};
+const paid={...opened,status:'complete',payment_status:'paid',created:now/1000,payment_intent:{id:'pi_Folio123',object:'payment_intent',status:'succeeded',
+ amount:15000,amount_received:15000,currency:'ngn',livemode:true,metadata,capture_method:'automatic',latest_charge:{id:'ch_Folio123',object:'charge',
+ payment_intent:'pi_Folio123',status:'succeeded',paid:true,captured:true,amount:15000,amount_captured:15000,currency:'ngn',livemode:true,
+ created:now/1000+60,amount_refunded:0,refunded:false,disputed:false}}};
+function res(){let status,body;return {setHeader(){},status(v){status=v;return this},json(v){body=v;return this},result(){return {status,body}}}}
+function requestFor(opts={}){
+ const calls=[];let state=opts.state??pending,dispatches=0;
+ async function request(url,config={}){
+  const u=new URL(url);calls.push({u,config});const p=u.pathname.split('/').at(-1);
+  if(p==='hotel_quote_folio_payment')return Response.json({currency:'NGN',amountMinor:15000,reviewRequired:false,activeReference:null,activeStatus:null});
+  if(p==='hotel_open_folio_payment'){const body=JSON.parse(config.body);assert.equal(body.p_booking,booking);assert.equal(body.p_reference,reference);return Response.json(opts.openResult??state)}
+  if(p==='hotel_get_folio_payment'){assert.equal(JSON.parse(config.body).p_booking,booking);return Response.json(opts.notFound?null:state)}
+  if(p==='hotel_bind_folio_stripe_session'){assert.equal(JSON.parse(config.body).p_session,sessionId);state=initialized;return Response.json(state)}
+  if(p==='hotel_folio_payment_attempts'){assert.equal(u.searchParams.get('property_id'),'eq.'+property);return Response.json([state])}
+  if(p==='hotel_settle_folio_stripe'){const b=JSON.parse(config.body);assert.equal(b.p_intent,'pi_Folio123');assert.equal(b.p_charge,'ch_Folio123');assert.equal(b.p_amount,15000);return Response.json(b.p_unadjusted?'verified':'manual_review')}
+  if(u.hostname==='api.stripe.com'){
+   if(u.pathname==='/v1/checkout/sessions'&&config.method==='POST'){
+    dispatches++;assert.equal(config.headers['Idempotency-Key'],'hotel-folio-'+reference);
+    assert.equal(config.body.get('line_items[0][price_data][unit_amount]'),'15000');
+    assert.equal(config.body.get('metadata[hotel_property_id]'),property);return Response.json(opts.session??opened);
+   }
+   if(u.pathname.startsWith('/v1/checkout/sessions/'))return Response.json(opts.session??paid);
+   if(p==='refunds'||p==='disputes')return Response.json({object:'list',has_more:!!opts.incomplete,data:[]});
+  }
+  if(u.pathname==='/auth/v1/user')return Response.json({id:bookingId});
+  if(p==='staff_memberships')return Response.json([{role:opts.role??'owner'}]);
+  if(p==='hotel_post_approved_service_charge'){
+   assert.equal(config.headers.Authorization,'Bearer fixture-token-abcdefghijklmnopqrstuvwxyz1234567890');
+   assert.equal(config.headers.apikey,env.SUPABASE_PUBLISHABLE_KEY);
+   assert.equal(JSON.parse(config.body).p_amount,15000);return Response.json(attemptId);
+  }
+  throw Error('Unexpected URL '+url);
+ }
+ return {request,calls,dispatches:()=>dispatches};
+}
+const start={action:'start',checkoutAttemptId:bookingId,paymentAttemptId:attemptId,amountMinor:15000};
+const status={action:'status',checkoutAttemptId:bookingId,reference};
+async function guest(f,body,config=env,headers={}){const r=res();await handleFolioPayment({method:'POST',headers:{'content-type':'application/json',...headers},body},r,config,f.request,now);return r.result()}
+test('Folio quote/start is property and booking scoped, durable and amount-consented',async()=>{
+ const f=requestFor();const q=await guest(f,{action:'quote',checkoutAttemptId:bookingId});assert.equal(q.body.amountMinor,15000);
+ const out=await guest(f,start);assert.equal(out.status,200);assert.equal(out.body.authorizationUrl,opened.url);assert.equal(f.dispatches(),1);
+ assert.ok(f.calls.every(x=>x.u.hostname!=='api.paystack.co'));
+});
+test('Folio form keeps the original stay credential out of redirect and provider metadata',()=>{
+ const form=folioStripeForm(pending,env.HOTEL_PUBLIC_BASE_URL+'/payment-callback.html');
+ const url=new URL(form.get('success_url'));assert.equal(url.pathname,'/stay.html');assert.equal(url.searchParams.get('folio_payment'),reference);
+ assert.ok(!form.toString().includes(bookingId)&&!form.toString().includes(booking));
+});
+test('Folio start rejects changed quotes, disabled flags, injected fields and cross-site requests',async()=>{
+ const f=requestFor({openResult:{state:'quote_changed'}});assert.equal((await guest(f,start)).status,409);assert.equal(f.dispatches(),0);
+ const blocked=requestFor();assert.equal((await guest(blocked,start,{...env,HOTEL_STRIPE_FOLIO_ENABLED:'false'})).status,503);
+ assert.equal((await guest(blocked,{...start,currency:'USD'})).status,422);
+ assert.equal((await guest(blocked,start,env,{'sec-fetch-site':'cross-site'})).status,403);assert.equal(blocked.calls.length,0);
+});
+test('Folio status requires original stay credential and independently verified complete capture',async()=>{
+ const f=requestFor({state:initialized});const out=await guest(f,status);assert.equal(out.status,200);assert.equal(out.body.status,'verified');
+ const incomplete=requestFor({state:initialized,incomplete:true});assert.equal((await guest(incomplete,status)).body.status,'manual_review');
+ const foreign=requestFor({notFound:true});assert.equal((await guest(foreign,status)).status,404);assert.equal(foreign.calls.length,1);
+});
+test('Folio paid signed event recovers a lost provider session binding',async()=>{
+ const f=requestFor();
+ const result=await handleFolioStripeEvent({db:{url:env.SUPABASE_URL,key:env.SUPABASE_SECRET_KEY,modern:true},property,mode:'live',candidate:paid,eventType:'checkout.session.completed',env,request:f.request});
+ assert.equal(result.folioPaymentStatus,'verified');assert.ok(f.calls.some(c=>c.u.pathname.endsWith('/hotel_bind_folio_stripe_session')));
+});
+test('Staff service charging forwards the actual authenticated token; other roles cannot post',async()=>{
+ const body={reservationId:bookingId,serviceOrderId:attemptId,category:'spa',amountMinor:15000,approvalNote:'Guest approved actual order'};
+ for(const [role,expected] of [['owner',200],['restaurant',403]]){
+  const f=requestFor({role}),r=res();await handleStaffFolioPayment({method:'POST',headers:{authorization:'Bearer fixture-token-abcdefghijklmnopqrstuvwxyz1234567890'},body},r,env,f.request);
+  assert.equal(r.result().status,expected);
+  if(role==='restaurant')assert.ok(!f.calls.some(c=>c.u.pathname.endsWith('/hotel_post_approved_service_charge')));
+ }
+});

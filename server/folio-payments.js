@@ -212,8 +212,28 @@ export async function handleStaffFolioPayment(req,res,env=process.env,request=fe
   const staff=await resolveStaff(req,db,request,FINANCE);
   if(!staff)return reply(res,403,{error:'Finance access required'});
   if(req.method==='POST'){
-   if(env.HOTEL_FOLIO_SERVICE_CHARGES_ENABLED!=='true')return reply(res,503,{error:'Service charging is not enabled'});
    const b=readBody(req);
+   // Recover a lost initialization using an independently retrieved provider
+   // session ID from finance, not a guessed payment amount or client claim.
+   if(b?.action==='recover'){
+    if(Object.keys(b).some(k=>!['action','reference','stripeSessionId'].includes(k))||typeof b.reference!=='string'||!FOLIO_REF.test(b.reference)||
+       (b.stripeSessionId!==undefined&&(typeof b.stripeSessionId!=='string'||!/^cs_live_[A-Za-z0-9]+$/.test(b.stripeSessionId))))return reply(res,422,{error:'Invalid recovery request'});
+    if(!stripeLiveVerification(env))return reply(res,503,{error:'Stripe verification unavailable'});
+    const list=await rows(db,'hotel_folio_payment_attempts',{property_id:'eq.'+db.property,reference:'eq.'+b.reference,limit:'2'},request);
+    if(list.length!==1||!validAttempt(list[0],db.property,b.reference,'live'))return reply(res,list.length?503:404,{error:'Folio payment unavailable'});
+    let a=list[0];
+    if(a.stripe_session_id&&b.stripeSessionId&&a.stripe_session_id!==b.stripeSessionId)return reply(res,409,{error:'Existing payment session cannot be replaced'});
+    const id=a.stripe_session_id||b.stripeSessionId;
+    if(!id)return reply(res,409,{error:'Find the exact Stripe session before attempting recovery'});
+    const session=await retrieveStripeSession(id,env.STRIPE_SECRET_KEY,request);
+    if(!sessionMatches(session,a))return reply(res,409,{error:'Stripe session does not belong to this payment'});
+    // Recheck active staff membership after the network operation.
+    const confirmed=await resolveStaff(req,db,request,FINANCE);
+    if(!confirmed||confirmed.userId!==staff.userId)return reply(res,403,{error:'Finance access changed'});
+    if(!a.stripe_session_id)a=await bind(db,a,session,request);
+    return reply(res,200,await settle(db,a,session,env,request));
+   }
+   if(env.HOTEL_FOLIO_SERVICE_CHARGES_ENABLED!=='true')return reply(res,503,{error:'Service charging is not enabled'});
    if(!b||Object.keys(b).length!==5||!UUID.test(b.reservationId||'')||!UUID4.test(b.serviceOrderId||'')||
       !CATEGORIES.has(b.category)||!amount(b.amountMinor)||typeof b.approvalNote!=='string'||b.approvalNote.trim().length<10||b.approvalNote.trim().length>500)
     return reply(res,422,{error:'A real approved service order, stay and exact amount are required'});

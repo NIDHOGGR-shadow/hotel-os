@@ -19,9 +19,16 @@ begin
  insert into public.rooms(property_id,room_type_id,room_number) values(p,t,'QA-1');
  perform public.hotel_create_quoted_checkout(p,t,current_date+2,current_date+4,2,'Synthetic guest','folio-qa@example.invalid','',booking,75000);
  select reservation_id into strict reservation from public.hotel_checkout_sessions where reference=booking;
- update public.reservations set status='confirmed' where id=reservation;
- update public.hotel_checkout_sessions set status='verified',paid_at=paid where reference=booking;
- insert into public.folios(property_id,reservation_id) values(p,reservation) returning id into folio;
+ -- Seed a real database settlement with synthetic provider evidence, not a charge.
+ update public.hotel_checkout_sessions set payment_provider='stripe',status='initialized',
+  provider_session_id='cs_live_'||replace(gen_random_uuid()::text,'-','') where reference=booking;
+ execute 'set local role service_role';
+ if public.hotel_complete_stripe_checkout(p,booking,
+   (select provider_session_id from public.hotel_checkout_sessions where reference=booking),
+   'pi_'||replace(gen_random_uuid()::text,'-',''),150000,'NGN','live',paid,null,null)<>'confirmed'
+   then raise exception 'Initial synthetic room settlement failed';end if;
+ execute 'reset role';
+ select id into strict folio from public.folios where property_id=p and reservation_id=reservation;
  insert into public.folio_entries(property_id,folio_id,kind,amount_minor,description) values(p,folio,'restaurant_charge',10000,'Synthetic restaurant balance');
  insert into auth.users(id,email) values(u,u::text||'@example.invalid'),(v,v::text||'@example.invalid');
  insert into public.staff_memberships(property_id,user_id,role,active) values(p,u,'owner',true);

@@ -140,6 +140,22 @@ returns uuid language sql stable security invoker set search_path='' as $$
  join public.folios f on f.property_id=r.property_id and f.reservation_id=r.id
  where c.property_id=p_property and c.reference=p_booking and c.status='verified'
  and r.status in ('confirmed','checked_in','checked_out') and r.currency='NGN' and p.currency=r.currency
+ and c.amount_minor=r.total_minor and c.currency=r.currency
+ and exists(select 1 from public.folio_entries e where e.property_id=f.property_id and e.folio_id=f.id
+   and e.kind='room_charge' and e.source_id=r.id and e.amount_minor=c.amount_minor)
+ and exists(select 1 from public.payment_transactions t join public.folio_entries e
+   on e.property_id=t.property_id and e.folio_id=t.folio_id and e.kind='payment' and e.source_id=t.id and e.amount_minor=t.amount_minor
+   where t.property_id=c.property_id and t.folio_id=f.id and t.provider=coalesce(c.payment_provider,'paystack')
+    and t.provider_reference=c.reference and t.amount_minor=c.amount_minor and t.currency=c.currency and t.status='verified'
+    and t.verified_at is not null)
+ and (
+  (coalesce(c.payment_provider,'paystack')='paystack' and exists(
+    select 1 from public.paystack_verified_charges q where q.reference=c.reference and q.environment='live'
+      and q.amount_minor=c.amount_minor and q.currency=c.currency and q.paid_at is not null))
+  or (c.payment_provider='stripe' and exists(
+    select 1 from public.stripe_verified_charges q where q.reference=c.reference and q.environment='live'
+      and q.stripe_checkout_session_id=c.provider_session_id and q.amount_minor=c.amount_minor and q.currency=c.currency and q.paid_at is not null))
+ )
 $$;
 revoke all on function hotel_private.folio_for_booking(uuid,text) from public,anon,authenticated,service_role;
 grant execute on function hotel_private.folio_for_booking(uuid,text) to service_role;
