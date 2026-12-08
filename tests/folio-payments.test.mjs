@@ -89,3 +89,72 @@ test('Staff service charging forwards the actual authenticated token; other role
   if(role==='restaurant')assert.ok(!f.calls.some(c=>c.u.pathname.endsWith('/hotel_post_approved_service_charge')));
  }
 });
+
+const refundEnv={...env,HOTEL_REFUND_EXECUTION_ENABLED:'true',HOTEL_STRIPE_REFUND_EXECUTION_ENABLED:'true',HOTEL_FOLIO_REFUND_EXECUTION_ENABLED:'true'};
+const refundId='re_Folio123',refundAmount=5000;
+const refundInput={action:'refund',reference,refundRequestId:attemptId,amountMinor:refundAmount,reason:'Approved guest service refund',confirm:'REFUND '+reference+' '+refundAmount};
+const refundClaim={id:attemptId,reference,property_id:property,folio_id:folio,owner_id:bookingId,amount_minor:refundAmount,currency:'NGN',reason:refundInput.reason};
+const refundRow={id:refundId,object:'refund',payment_intent:'pi_Folio123',charge:'ch_Folio123',amount:refundAmount,currency:'ngn',status:'succeeded',metadata:{hotel_folio_refund_claim:attemptId}};
+function refundFixture(options={}){
+ let claim=options.existing?refundClaim:null,providerRefunds=options.existing?[refundRow]:[],posts=0,claims=0,authReads=0,syncs=0;
+ const capture={reference,stripe_session_id:sessionId,stripe_intent_id:'pi_Folio123',stripe_charge_id:'ch_Folio123',amount_minor:15000,currency:'NGN',environment:'live',captured_at:new Date((now/1000+60)*1000).toISOString()};
+ const request=async(url,config={})=>{
+  const u=new URL(url),p=u.pathname.split('/').at(-1);
+  if(u.pathname==='/auth/v1/user')return Response.json({id:bookingId});
+  if(p==='staff_memberships'){authReads++;return Response.json([{role:options.role??(options.revoke&&authReads>1?'manager':'owner')}]);}
+  if(p==='hotel_folio_payment_attempts')return Response.json([{...initialized,status:'verified'}]);
+  if(p==='hotel_folio_refund_claims')return Response.json(claim?[claim]:[]);
+  if(p==='hotel_folio_stripe_captures')return Response.json([capture]);
+  if(p==='hotel_claim_folio_refund'){
+   claims++;const b=JSON.parse(config.body);assert.equal(b.p_owner,bookingId);assert.equal(b.p_amount,refundAmount);
+   if(options.claimConflict)return Response.json({state:'conflict'});
+   claim=refundClaim;return Response.json({state:'claimed',claimId:attemptId});
+  }
+  if(p==='hotel_sync_folio_adjustments'){
+   syncs++;const b=JSON.parse(config.body);assert.equal(b.p_refunded_minor,providerRefunds.length?refundAmount:0);
+   assert.ok(b.p_refunds.every(x=>Object.keys(x).sort().join(',')==='amountMinor,id,status'));
+   return Response.json({state:providerRefunds.length?'review':'unchanged',refundedMinor:b.p_refunded_minor,newRecords:providerRefunds.length});
+  }
+  if(u.hostname==='api.stripe.com'){
+   if(u.pathname.startsWith('/v1/checkout/sessions/')){
+    const ch={...paid.payment_intent.latest_charge,amount_refunded:providerRefunds.length?refundAmount:0};
+    return Response.json({...paid,payment_intent:{...paid.payment_intent,latest_charge:ch}});
+   }
+   if(p==='refunds'&&config.method==='POST'){
+    posts++;assert.ok(claim);assert.equal(config.headers['Idempotency-Key'],'hotel-folio-refund-'+attemptId);
+    assert.equal(config.body.get('amount'),String(refundAmount));assert.equal(config.body.get('payment_intent'),'pi_Folio123');
+    if(options.loseResponse)throw Error('lost provider response');
+    providerRefunds=[refundRow];return Response.json(refundRow);
+   }
+   if(p==='refunds')return Response.json({object:'list',has_more:!!options.incomplete,data:providerRefunds});
+   if(p==='disputes')return Response.json({object:'list',has_more:false,data:[]});
+  }
+  throw Error('Unexpected URL '+url);
+ };
+ return {request,counts:()=>({posts,claims,syncs})};
+}
+async function staffRefund(f,body,configuration=refundEnv){
+ const r=res();await handleStaffFolioPayment({method:'POST',headers:{authorization:'Bearer fixture-token-abcdefghijklmnopqrstuvwxyz1234567890'},body},r,configuration,f.request);
+ return r.result();
+}
+test('Folio owner refund is claimed before a single provider dispatch and posts independently verified adjustments',async()=>{
+ const f=refundFixture();
+ const out=await staffRefund(f,refundInput);assert.equal(out.status,202);assert.equal(out.body.providerStatus,'succeeded');assert.equal(out.body.accounting.refundedMinor,5000);
+ const again=await staffRefund(f,refundInput);assert.equal(again.status,200);assert.equal(again.body.providerStatus,'succeeded');
+ assert.equal(f.counts().posts,1);assert.equal(f.counts().claims,1);
+});
+test('Folio refund authorization fails closed for disabled flags, revoked owner, incomplete evidence and conflicting claim',async()=>{
+ for(const [opts,configuration,expected] of [[{role:'manager'},refundEnv,403],[{revoke:true},refundEnv,403],[{incomplete:true},refundEnv,409],[{claimConflict:true},refundEnv,409],[{}, {...refundEnv,HOTEL_FOLIO_REFUND_EXECUTION_ENABLED:'false'},503]]){
+  const f=refundFixture(opts),out=await staffRefund(f,refundInput,configuration);assert.equal(out.status,expected);assert.equal(f.counts().posts,0);
+ }
+});
+test('Ambiguous folio refund response remains review and retries never send a second refund',async()=>{
+ const f=refundFixture({loseResponse:true});
+ const out=await staffRefund(f,refundInput);assert.equal(out.status,202);assert.equal(out.body.state,'review');
+ const again=await staffRefund(f,refundInput);assert.equal(again.status,200);assert.equal(again.body.state,'review');assert.equal(f.counts().posts,1);
+});
+test('Existing folio refund recovery works when new refund dispatch is disabled',async()=>{
+ const f=refundFixture({existing:true});
+ const out=await staffRefund(f,{action:'refund-status',reference},{...refundEnv,HOTEL_FOLIO_REFUND_EXECUTION_ENABLED:'false'});
+ assert.equal(out.status,200);assert.equal(out.body.providerStatus,'succeeded');assert.equal(f.counts().posts,0);assert.equal(f.counts().claims,0);
+});
