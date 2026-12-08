@@ -2,6 +2,7 @@ import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {stripeMode,stripeRequest,validStripeSession} from './stripe-payments.js';
 
 import {receiptQrFields} from './receipt-qr.js';
+import {receiptIdentityFields} from './worthkind-identity.js';
 const REF=/^hotel-[a-f0-9-]{36}$/i,UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function reply(res,status,body){res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');return res.status(status).json(body);}
 
@@ -52,7 +53,7 @@ export async function handleStripePaymentStatus(req,res,env=process.env,request=
   if(confirmed){
    body.receipt={reference,amountMinor:checkout.amount_total,currency:'NGN',paidAt};
    if(req.query?.qr==='1'){
-    Object.assign(body.receipt,await receiptQrFields(reference,renderQr));
+    Object.assign(body.receipt,await receiptQrFields(reference,renderQr),await receiptIdentityFields({env,tenantId:env.HOTEL_PROPERTY_ID?.toLowerCase(),type:'stay',recordId:session.reservation_id},request));
    }
   }
   return reply(res,200,body);

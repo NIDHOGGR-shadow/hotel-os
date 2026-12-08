@@ -6,6 +6,7 @@ import {readCurrentStay} from './payment-observation.js';
 import {auditPayment} from './payment-audit.js';
 import {readTerminalAction,claimTerminalAction} from './payment-terminal-action.js';
 import {receiptReference as REF} from './receipt-qr.js';
+import {resolveServiceIdentity,ServiceIdentityError} from './worthkind-identity.js';
 const FINANCE_ROLES=new Set(['owner','manager','accountant']);
 const FOOD_ROLES=new Set([...FINANCE_ROLES,'restaurant']);
 const ROOM_ROLES=new Set([...FINANCE_ROLES,'front_desk']);
@@ -17,18 +18,42 @@ const reply=(res,status,body)=>{res.setHeader('Cache-Control','no-store');return
 export async function handleReceiptVerification(req,res,env=process.env,request=fetch){
  if(!['GET','POST'].includes(req.method))return reply(res,405,{error:'Method not allowed'});
  const db=config(env);if(!db)return reply(res,503,{error:'Unavailable'});
- const ref=req.method==='POST'?req.body?.reference:req.query?.reference;if(typeof ref!=='string'||!REF.test(ref))return reply(res,422,{error:'Enter a valid receipt ID'});
- try{const allowed=ref.startsWith('food-')?FOOD_ROLES:ROOM_ROLES;const staff=await resolveStaff(req,db,request,allowed);if(!staff)return reply(res,403,{error:'Staff access required'});const canRedeem=REDEEM_ROLES.has(staff.role);if(req.method==='POST'&&!canRedeem)return reply(res,403,{error:'Your role can verify receipts but cannot redeem them'});
+ const signed=req.method==='POST'&&Object.hasOwn(req.body||{},'identityToken');
+ let ref=req.method==='POST'?req.body?.reference:req.query?.reference;
+ if(signed){
+  if(Object.hasOwn(req.body,'reference')||!['verify','redeem'].includes(req.body.action)||typeof req.body.identityToken!=='string')return reply(res,422,{error:'Invalid signed receipt request'});
+ }else if(typeof ref!=='string'||!REF.test(ref))return reply(res,422,{error:'Enter a valid receipt ID'});
+ const redeem=req.method==='POST'&&(!signed||req.body.action==='redeem');
+ try{
+ const allowed=signed?new Set([...FOOD_ROLES,...ROOM_ROLES]):ref.startsWith('food-')?FOOD_ROLES:ROOM_ROLES;
+ const staff=await resolveStaff(req,db,request,allowed);
+ if(!staff)return reply(res,403,{error:'Staff access required'});
+ const canRedeem=REDEEM_ROLES.has(staff.role);
+ if(redeem&&!canRedeem)return reply(res,403,{error:'Your role can verify receipts but cannot redeem them'});
  const rest=async(path,opts={})=>{const r=await request(db.url+'/rest/v1/'+path,{...opts,headers:{...supabaseAdminHeaders(db),...opts.headers},signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Storage unavailable');return r.status===204?null:r.json()};
- const f='property_id=eq.'+encodeURIComponent(db.property)+'&reference=eq.'+encodeURIComponent(ref);
- const food=ref.startsWith('food-');
  const single=async path=>{
   const rows=await rest(path);
   if(!Array.isArray(rows)||rows.length>1||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw Error('Ambiguous receipt record');
   return rows[0]??null;
  };
  const property=db.property.toLowerCase();
+ let identity=null;
+ if(signed){
+  try{identity=await resolveServiceIdentity({env,tenantId:property,token:req.body.identityToken},request)}
+  catch(error){const status=error instanceof ServiceIdentityError?error.status:503;return reply(res,status,{error:status===503?'Identity verification unavailable. Do not fulfill.':'Signed identity not authorized or invalid'})}
+  if(!(identity.type==='food'?FOOD_ROLES:ROOM_ROLES).has(staff.role))return reply(res,403,{error:'Staff access required'});
+  if(identity.type==='food')ref='food-'+identity.recordId;
+  else{
+   const linked=await single('hotel_checkout_sessions?property_id=eq.'+encodeURIComponent(property)+'&reservation_id=eq.'+encodeURIComponent(identity.recordId)+'&status=eq.verified&select=reference,property_id,reservation_id,status&limit=2');
+   if(!linked)return reply(res,404,{error:'Receipt not found'});
+   if(linked.property_id!==property||linked.reservation_id!==identity.recordId||linked.status!=='verified'||typeof linked.reference!=='string'||!REF.test(linked.reference)||!linked.reference.startsWith('hotel-'))throw Error('Invalid stay receipt link');
+   ref=linked.reference;
+  }
+ }
+ const f='property_id=eq.'+encodeURIComponent(property)+'&reference=eq.'+encodeURIComponent(ref);
+ const food=ref.startsWith('food-');
  const row=await single((food?'hotel_food_purchases':'hotel_checkout_sessions')+'?'+f+'&limit=2');
+ if(identity?.type==='stay'&&row&&(row.reservation_id!==identity.recordId||row.status!=='verified'))throw Error('Invalid stay receipt link');
  if(!row)return reply(res,404,{error:'Receipt not found'});
  if(row.reference!==ref||row.property_id!==property||!Number.isSafeInteger(row.amount_minor)||row.amount_minor<=0)throw Error('Invalid receipt record');
  const used=await single('hotel_receipt_redemptions?'+f+'&limit=2');
@@ -43,7 +68,7 @@ export async function handleReceiptVerification(req,res,env=process.env,request=
  // Do not treat a Stripe receipt as a Paystack payment or invent an adjustment history.
  // The existing provider-specific Stripe settlement is separate from staff authorization.
  if(!food&&row.payment_provider==='stripe'){
-  if(req.method==='POST')return reply(res,409,{error:'Stripe attendance verification is not available. Do not fulfill from this receipt.'});
+  if(redeem)return reply(res,409,{error:'Stripe attendance verification is not available. Do not fulfill from this receipt.'});
   return reply(res,200,projectReceipt(false,used?.redeemed_at||null,used?.staff_user_id,{verificationState:'provider_review_required'}));
  }
  const charge=await single('paystack_verified_charges?reference=eq.'+encodeURIComponent(ref)+'&limit=2');
@@ -68,7 +93,7 @@ export async function handleReceiptVerification(req,res,env=process.env,request=
    verified=audit?.state==='verified_current'&&audit.unadjustedPaymentMinor===row.amount_minor;
   }
  }
- if(req.method==='POST'){
+ if(redeem){
   if(!verified)return reply(res,409,{error:'Payment or adjustment history is not verified'});
   if(redeemedAt)return reply(res,409,{error:'Receipt was already redeemed',redeemedAt});
   if(food){
