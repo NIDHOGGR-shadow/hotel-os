@@ -4,3 +4,5 @@ Base 16bf8ee48618a8905502b0668c87a97897e278c7; exact backend source 91ab75494ada
 
 ## Follow-up
 Folio POST start now shares the same checkout quota before allocation, with quote/status and refund recovery unchanged. Added explicit denial/recovery regression and preserved newer refund/adjustment cases. Imported latest frontend contrast and controlled-browser camera evidence. Integrated stay identity route without overwriting marketing-config dispatch. Signed issuance remains off pending actual service credentials, provider evidence, UI and acceptance. No test or deployment claim for these latest source changes.
+
+Independent exact installed-function identity and full quota/provisioning fixture: QA-INTEGRATED-QUOTA PASS, zero rows/properties/users after rollback, 45 migration records unchanged.

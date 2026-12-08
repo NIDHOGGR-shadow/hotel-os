@@ -1,0 +1,457 @@
+{
+  "source": "6838ffa8f79a177366b01f2c016fe8e0c42cafb3",
+  "sourceTree": "1598375aa902b429d4ecccaa7abf23ccc88f6a2f",
+  "branches": [
+    {
+      "name": "release/backend-completion",
+      "sha": "91ab75494ada75ed031ed84bde730ae4d405bb03"
+    },
+    {
+      "name": "release/frontend-completion",
+      "sha": "f0f6b6d44fca2189c51a7f16866808ca45dc92ad"
+    },
+    {
+      "name": "release/integrated-candidate",
+      "sha": "6838ffa8f79a177366b01f2c016fe8e0c42cafb3"
+    },
+    {
+      "name": "release/payments-identity-completion",
+      "sha": "962b982656ae809cbcabc74af1d83bd7b2e82210"
+    }
+  ],
+  "canonicalMigrations": [
+    {
+      "path": "supabase/migrations/20261111010000_schema.sql",
+      "sha": "6fcb605961f873603adfc5f40c6b140a5294f7b5"
+    },
+    {
+      "path": "supabase/migrations/20261111011000_operations.sql",
+      "sha": "a12c9ea62f1fbc0367325ebbc40bd91b315a0a0c"
+    },
+    {
+      "path": "supabase/migrations/20261111012000_paystack_webhook.sql",
+      "sha": "50be5dc0e4cc3026d64180e6ff36e2b6f6948328"
+    },
+    {
+      "path": "supabase/migrations/20261111013000_public_booking.sql",
+      "sha": "58e7d4adafa943841078af5eb691b817267c442b"
+    },
+    {
+      "path": "supabase/migrations/20261111014000_booking_integrity.sql",
+      "sha": "537a67e4fe805a3cb0388dec48ec3790006b00f4"
+    },
+    {
+      "path": "supabase/migrations/20261111015000_initial_owner_claim.sql",
+      "sha": "3e510b8ce47245b453c11158616abec82f72b8ad"
+    },
+    {
+      "path": "supabase/migrations/20261111016000_staff_invites.sql",
+      "sha": "13ce491e03a30791e4cbdf0571c90b6462a02a7a"
+    },
+    {
+      "path": "supabase/migrations/20261111224426_guest_enquiries.sql",
+      "sha": "10065929a52ee09e214c7fecf19e1bd82fee20c4"
+    },
+    {
+      "path": "supabase/migrations/20261112044326_reservation_based_availability.sql",
+      "sha": "dff7e20a3009df051f18658dac5e769e1e88174f"
+    },
+    {
+      "path": "supabase/migrations/20261112061128_daily_reconciliation.sql",
+      "sha": "d324e39808ce919fa7ae181c2b2f4c686f04c304"
+    },
+    {
+      "path": "supabase/migrations/20261112062239_quoted_room_prices.sql",
+      "sha": "a846a5a7f4fd821815aa61409cbfae60a40934f3"
+    },
+    {
+      "path": "supabase/migrations/20261112065141_editable_menu_catalog.sql",
+      "sha": "43327e578a2b7b58934a90f76256bb9fbc2a68ad"
+    },
+    {
+      "path": "supabase/migrations/20261112214500_catalog_media_reservation_actions.sql",
+      "sha": "fc6e778dba56800dea8abb01de27d3a0ec6910c7"
+    },
+    {
+      "path": "supabase/migrations/20261116113455_hotel_os_booking_attribution.sql",
+      "sha": "ce27d1354604e0e6be050ec287f4c710b1a8d5c4"
+    },
+    {
+      "path": "supabase/migrations/20261116124000_hotel_os_b2b_sales.sql",
+      "sha": "9be088a2cddbdbcad2e59483ab463fb816e3de2a"
+    },
+    {
+      "path": "supabase/migrations/20261125154000_food_purchases_receipt_redemptions.sql",
+      "sha": "0d73a58b7a6b5904830693c2a72796d7d845d1e7"
+    },
+    {
+      "path": "supabase/migrations/20261205065352_reservation_change_approvals.sql",
+      "sha": "bccf7207218112b99733023a968b9124285dbfc0"
+    },
+    {
+      "path": "supabase/migrations/20261205121500_guest_enquiry_service_read_grants.sql",
+      "sha": "8dcc61189f243b502843648d12f5cf4fb57ff8e9"
+    },
+    {
+      "path": "supabase/migrations/20261205122500_guest_stay_service_read_grants.sql",
+      "sha": "172846fa788fe0dd73b1bccd87813d55b5ec4330"
+    },
+    {
+      "path": "supabase/migrations/20261205124500_verified_guest_reservation_change.sql",
+      "sha": "61aaa3f624d6fa8d33c8a106bfbafae4f2699460"
+    },
+    {
+      "path": "supabase/migrations/20261205125500_guest_folio_service_read_grants.sql",
+      "sha": "2d7047220af517154e0a42371e1d88e59962548d"
+    },
+    {
+      "path": "supabase/migrations/20261205131000_guest_stay_handoff.sql",
+      "sha": "8fbe833615cdded9b88fd6b88332983f47e782c6"
+    },
+    {
+      "path": "supabase/migrations/20261205132500_checkout_housekeeping_turnover.sql",
+      "sha": "98ac580e197dae294d62f4ce89267c5670e805ac"
+    },
+    {
+      "path": "supabase/migrations/20261205134000_food_preparation_progress.sql",
+      "sha": "7b1cdfd6f402b436c081a275492be4150f0ee558"
+    },
+    {
+      "path": "supabase/migrations/20261205135500_atomic_food_payment_settlement.sql",
+      "sha": "125f25e74b5684d41c2a2bf4401bf29adfb93bc9"
+    },
+    {
+      "path": "supabase/migrations/20261205143000_stock_adjustment_idempotency.sql",
+      "sha": "d576f95afd0aa41a88badca75e3c57bb0ffd03c3"
+    },
+    {
+      "path": "supabase/migrations/20261205150000_inventory_purchasing_workflow.sql",
+      "sha": "82bb55de36c6f1b534b47f85d80b7659556ab6f9"
+    },
+    {
+      "path": "supabase/migrations/20261205160000_housekeeping_dispatch.sql",
+      "sha": "e9f3d9fb859ad48a53968e13f8504ce67e053fd8"
+    },
+    {
+      "path": "supabase/migrations/20261205170000_event_enquiry_assignment.sql",
+      "sha": "966223725ce09dbe1a8d1403ab7a4c32d3c48897"
+    },
+    {
+      "path": "supabase/migrations/20261205180000_concierge_dispatch.sql",
+      "sha": "de21cebc21b09f312e80cb3abc33443a4e986911"
+    },
+    {
+      "path": "supabase/migrations/20261205190000_facility_appointment_dispatch.sql",
+      "sha": "b43633f68c9b8112bc1f29e5aff1273c865d5b7b"
+    },
+    {
+      "path": "supabase/migrations/20261205200000_housekeeping_inspection_maintenance.sql",
+      "sha": "f357d2707d788305f3f335ff0ac6d21008a34572"
+    },
+    {
+      "path": "supabase/migrations/20261205210000_food_handoff_exceptions.sql",
+      "sha": "f5711a95f4076c6987a271d4b4326aa5d22d529b"
+    },
+    {
+      "path": "supabase/migrations/20261205220000_inventory_cycle_count_review.sql",
+      "sha": "7187bda24d13b9ba0cf3b49af8e744ac238592c9"
+    },
+    {
+      "path": "supabase/migrations/20261205223000_stripe_room_checkout.sql",
+      "sha": "383a8ee6a912e240b589762cbecee8514e640316"
+    },
+    {
+      "path": "supabase/migrations/20261205230000_staff_access_management.sql",
+      "sha": "638196d8ebbb8a4608c8e9cd7fbb35b34019b078"
+    },
+    {
+      "path": "supabase/migrations/20261205235000_department_resource_calendar.sql",
+      "sha": "81615b02d619ea87d85dd0dca86acbe2357ebc71"
+    },
+    {
+      "path": "supabase/migrations/20261206090000_staff_invitation_withdrawal.sql",
+      "sha": "3edb7815a2ad83901faea821def25e70fbf7518d"
+    },
+    {
+      "path": "supabase/migrations/20261206100000_revocable_guest_stay_transfer.sql",
+      "sha": "42950c57a794ab2c29f862c16e6230e969e78dce"
+    },
+    {
+      "path": "supabase/migrations/20261206120000_guest_reschedule_price_consent.sql",
+      "sha": "b5ad1994a62332ad0f3904a18d61e560dcac1821"
+    },
+    {
+      "path": "supabase/migrations/20261206130000_guest_privacy_lifecycle.sql",
+      "sha": "d0a8d95e130459d67d5530244a190d3d5456d8cf"
+    },
+    {
+      "path": "supabase/migrations/20261206140000_daily_close.sql",
+      "sha": "52dc201ab7fcbcf00cf3270f4019d1741e3ae2cf"
+    },
+    {
+      "path": "supabase/migrations/20261206141000_concierge_transport_availability.sql",
+      "sha": "e09133e53cf2d811deb9bc21f838da7216eea798"
+    },
+    {
+      "path": "supabase/migrations/20261206142000_staff_shift_handoffs.sql",
+      "sha": "b25fe3a3243e952d7e5e9c757820606c5d9c05de"
+    },
+    {
+      "path": "supabase/migrations/20261206143000_notification_outbox.sql",
+      "sha": "822712b82074b4103e04ee731ae2ec9bb0482153"
+    },
+    {
+      "path": "supabase/migrations/20261206144000_stripe_folio_integrity.sql",
+      "sha": "8639a398c6365b51beb940f4be2f1b1379a1c738"
+    },
+    {
+      "path": "supabase/migrations/20261206145000_guest_folio_statements.sql",
+      "sha": "7364e8eef4b138492d22bee212a6d935abb83e55"
+    },
+    {
+      "path": "supabase/migrations/20261206150000_reconciliation_reviews.sql",
+      "sha": "dabe42962f979be9a247ce785b409f2284e5b2aa"
+    },
+    {
+      "path": "supabase/migrations/20261206151000_turnover_assignment_version.sql",
+      "sha": "016bfa59591d3d344938f0295d9baddf68b3e1db"
+    },
+    {
+      "path": "supabase/migrations/20261206152000_receipt_redemption_immutability.sql",
+      "sha": "af078a6c4625271c70ef6e1acdcf63f1edc49a13"
+    },
+    {
+      "path": "supabase/migrations/20261206153000_food_service_workflow.sql",
+      "sha": "23f6268bb632d0353dab8ae88c73cf9eb33eaa54"
+    },
+    {
+      "path": "supabase/migrations/20261206160000_inventory_controls.sql",
+      "sha": "2618ace20ee2fc529946559cf150b538c6a1d8da"
+    },
+    {
+      "path": "supabase/migrations/20261206170000_finance_reporting_controls.sql",
+      "sha": "2b62ca5c3f9d0420b773d5a83aefabfb366e0d3e"
+    },
+    {
+      "path": "supabase/migrations/20261207090000_legacy_receipt_guards.sql",
+      "sha": "3018f103c9e7aef732e420edb225c7a30b1d8da6"
+    },
+    {
+      "path": "supabase/migrations/20261207091000_public_property_profile.sql",
+      "sha": "f1f7cb6015483a13215cc7459a03fa4b2f1b2e7c"
+    },
+    {
+      "path": "supabase/migrations/20261207092000_property_booking_dates.sql",
+      "sha": "8c04bf2333258cb809257b452c38f0c4322fc7a5"
+    },
+    {
+      "path": "supabase/migrations/20261207093000_verified_guest_reviews.sql",
+      "sha": "002b7c6ff5c0753f7c12984e61d59d71fee94eff"
+    },
+    {
+      "path": "supabase/migrations/20261207100000_owner_lead_recovery.sql",
+      "sha": "7f59ab7a72a36edef09e9a3c57942ab899903930"
+    },
+    {
+      "path": "supabase/migrations/20261207101000_catalog_media_authorization.sql",
+      "sha": "8971be4db07cfe340b2083e3f0b0649999672436"
+    },
+    {
+      "path": "supabase/migrations/20261207102000_availability_currency_guard.sql",
+      "sha": "1f6f0ff94ca2581b94e3c4d781c50a2a42eda3ca"
+    },
+    {
+      "path": "supabase/migrations/20261207103000_room_payment_settlement_integrity.sql",
+      "sha": "229e8aceb9070822d01173e5c6554b5a81f329db"
+    },
+    {
+      "path": "supabase/migrations/20261207130619_staff_invitation_integrity_and_private_rls.sql",
+      "sha": "21345239a5278fdfcb0aa74dc7c954cac63e768c"
+    },
+    {
+      "path": "supabase/migrations/20261207142047_verified_room_receipt_outbox.sql",
+      "sha": "c6d3b4bfa7223fb8ff7b6451a8b2132c0cfb7665"
+    },
+    {
+      "path": "supabase/migrations/20261207153000_online_food_inventory_settlement.sql",
+      "sha": "7c6fd07cb60ab4da744342fac28a451c0f2ea9d0"
+    },
+    {
+      "path": "supabase/migrations/20261207175740_restrict_self_service_owner_creation.sql",
+      "sha": "1f98c6ec289db39d5f7ee6440614ef661a68d6e1"
+    },
+    {
+      "path": "supabase/migrations/20261207183748_public_room_rate_limits.sql",
+      "sha": "2f0c65ce034aa9028fda8169899ce15ba45be33d"
+    },
+    {
+      "path": "supabase/migrations/20261208163252_guest_privacy_replay_integrity.sql",
+      "sha": "621027eb9bfe49c8711caf13fa850641e545d685"
+    },
+    {
+      "path": "supabase/migrations/20261208163253_versioned_food_inventory_reconciliation.sql",
+      "sha": "4cc23c0d3ef87ff578f1b13dbebb78aaec5ec347"
+    },
+    {
+      "path": "supabase/migrations/20261208163254_stripe_folio_service_payments.sql",
+      "sha": "048354dd2859baac6be079ae7b1f58002186af37"
+    },
+    {
+      "path": "supabase/migrations/20261208163255_stripe_capture_ledger_permissions.sql",
+      "sha": "924936a3a3b12ba5f60815cd67f3d4e459e6da7e"
+    },
+    {
+      "path": "supabase/migrations/20261208163256_stripe_folio_refund_accounting.sql",
+      "sha": "d2a1217532bade213a686e2efd79e9b40fe4e79a"
+    },
+    {
+      "path": "supabase/migrations/20261208163258_legacy_notification_outbox_cutover.sql",
+      "sha": "9f2e107d135c95b56c3142d1a13386596d1070f7"
+    }
+  ],
+  "rootApiFunctions": [
+    {
+      "path": "api/admin-reconciliation.js",
+      "sha": "0822d932fc23386dfec7d0599e65ec679c6f2120"
+    },
+    {
+      "path": "api/health.ts",
+      "sha": "232aed62c4edcd1c22c031addd62c736c6d034c8"
+    },
+    {
+      "path": "api/hotel-os-leads.js",
+      "sha": "6cd98a3f1b66943dc7f693dcc3f549aa126e1ef5"
+    },
+    {
+      "path": "api/marketing-report.js",
+      "sha": "f08258f44530b3339a122168e8c897cf6017d454"
+    },
+    {
+      "path": "api/operations.ts",
+      "sha": "fa09566c3c52eb33dab69bffcf12fbc8ba495a30"
+    },
+    {
+      "path": "api/payment-status.js",
+      "sha": "ad6aac4a61af0cf37aac87d1b089808c62d7bc39"
+    },
+    {
+      "path": "api/paystack-checkout.js",
+      "sha": "8c19fa092842d28b7cd717e5aae805e6b74fb534"
+    },
+    {
+      "path": "api/paystack-webhook.js",
+      "sha": "10463f2bd6357f4b64bda38d18b6e05479593cef"
+    },
+    {
+      "path": "api/public-availability.js",
+      "sha": "38ed4f169c35b04c922e9259f5f45a4e55ce045d"
+    },
+    {
+      "path": "api/staff-login.js",
+      "sha": "53537e01f312f3a619244e579cf8cd7a85c24c1e"
+    },
+    {
+      "path": "api/stripe.js",
+      "sha": "64e9f45ce40b2b293ad66aa97d898490be6a0980"
+    },
+    {
+      "path": "api/test-purchase-checkout.js",
+      "sha": "7def78e30aa7e5682eaef9776c6a0680c2cd0839"
+    }
+  ],
+  "lockfile": {
+    "path": "package-lock.json",
+    "sha": "8acf6e7bad9d766da4aebda341cf5b7d1c62897b"
+  },
+  "registeredLegacyOnly": "20261208163257_notification_final_lease_recovery.sql",
+  "testSuites": [
+    "core-stability",
+    "public-booking",
+    "staff-catalog-reviews",
+    "department-dispatch",
+    "financial-operations",
+    "food-inventory",
+    "legacy-lease",
+    "canonical-receipts",
+    "legacy-cutover",
+    "payment-settlement",
+    "privacy-stripe-ledger",
+    "canonical-forward-upgrade",
+    "payment-complete-sql",
+    "core-stay-handoff",
+    "integrated-provisioning-quota"
+  ],
+  "gates": [
+    {
+      "id": "DB-QUOTA",
+      "status": "PASS",
+      "scope": "installed body matches exact canonical source; guarded managed PostgreSQL test",
+      "result": "QA-INTEGRATED-QUOTA PASS",
+      "propertiesAfter": 0,
+      "usersAfter": 0,
+      "quotaRowsAfter": 0,
+      "migrationsAfter": 45
+    },
+    {
+      "id": "DB-UPGRADE",
+      "status": "PASS",
+      "scope": "historical mixed 45-record baseline; 71-file canonical source plus installed quota",
+      "evidence": "docs/BACKEND_CANONICAL_UPGRADE_ACCEPTANCE_20261208.md"
+    },
+    {
+      "id": "DB-FRESH",
+      "status": "NOT RUN",
+      "reason": "no approved clean hosted database; existing active QA baseline shared, prior disposable project inactive"
+    },
+    {
+      "id": "SOURCE-REGRESSION",
+      "status": "NOT RUN",
+      "reason": "latest source not covered by previous successful free run; approved backend runner workflow must target exact candidate",
+      "lastSuccessfulSource": "3f0ea5683d3ecc5c3d18c4b09ec932d027a09ee8",
+      "lastSuccessfulRun": 48110630633
+    },
+    {
+      "id": "AUTH-HTTP",
+      "status": "NOT RUN"
+    },
+    {
+      "id": "CONCURRENCY",
+      "status": "NOT RUN"
+    },
+    {
+      "id": "QR-CAMERA-PHYSICAL",
+      "status": "BLOCKED",
+      "reason": "Samuel will test later"
+    },
+    {
+      "id": "PAYMENT-LIVE",
+      "status": "BLOCKED",
+      "reason": "Samuel handles live transaction; Paystack deferred, Stripe merchant credentials unavailable"
+    },
+    {
+      "id": "IDENTITY-LIVE",
+      "status": "BLOCKED",
+      "reason": "service credentials and actual active verified stay unavailable"
+    },
+    {
+      "id": "UI-FOLIO-IDENTITY",
+      "status": "IMPLEMENTED",
+      "scope": "API only; new guest/staff UI consumption outstanding"
+    },
+    {
+      "id": "NOTIFICATION-LIVE",
+      "status": "BLOCKED",
+      "reason": "verified sender and real delivery acceptance outstanding"
+    },
+    {
+      "id": "INTERNATIONAL",
+      "status": "NOT RUN",
+      "reason": "release/international-completion branch absent; non-NGN provider/currency acceptance not established"
+    },
+    {
+      "id": "BACKUP-RESTORE",
+      "status": "NOT RUN"
+    }
+  ],
+  "decision": "NO GO"
+}

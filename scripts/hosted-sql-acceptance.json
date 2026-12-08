@@ -710,6 +710,22 @@
         "sha": "71a7db2c91c85da4c9076c65e80a5493177223c1",
         "kind": "fixture"
       }
+    ],
+    "core-stay-handoff": [
+      {
+        "ref": "6838ffa8f79a177366b01f2c016fe8e0c42cafb3",
+        "path": "tests/sql/core-stay-handoff.sql",
+        "sha": "8f6c7a56969af33838d88b90df088a1305b44d12",
+        "kind": "fixture"
+      }
+    ],
+    "integrated-provisioning-quota": [
+      {
+        "ref": "6838ffa8f79a177366b01f2c016fe8e0c42cafb3",
+        "path": "docs/qa/sql/backend-provisioning-rate-limits.sql",
+        "sha": "8d7f52f01985cdcead4a44c56612bb72c479bffc",
+        "kind": "fixture"
+      }
     ]
   }
 }
