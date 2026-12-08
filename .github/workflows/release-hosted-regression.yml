@@ -1,0 +1,73 @@
+name: Release hosted regression (free Linux)
+on:
+  push:
+    branches: ['release/backend-completion']
+    paths: ['.github/workflows/release-hosted-regression.yml', 'scripts/hosted-sql-acceptance.mjs', 'scripts/lib/hosted-sql-acceptance.mjs', 'scripts/hosted-sql-acceptance.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-hosted-regression-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  source-regression:
+    if: github.ref == 'refs/heads/release/backend-completion' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - candidate: backend
+            source: ${{ github.sha }}
+          - candidate: integrated
+            source: '5228569c8ceeda989f502cdc86e7162d0bc00743'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Record exact source
+        run: git rev-parse HEAD
+      - name: Install declared dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Execute regression suite (no production smoke)
+        shell: bash
+        run: |
+          set -euo pipefail
+          tests=()
+          for file in tests/*.test.mjs; do
+            if [[ "$file" != "tests/live-production-smoke.test.mjs" ]]; then tests+=("$file"); fi
+          done
+          test "${#tests[@]}" -gt 0
+          node --experimental-strip-types --test "${tests[@]}"
+      - name: Typecheck
+        if: always()
+        run: npm run typecheck
+      - name: Build integrated source
+        if: always() && matrix.candidate == 'integrated'
+        run: npm run build
+      - name: Verify independent QR decode
+        if: always() && matrix.candidate == 'integrated'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/hotel-qr-qa"
+          "$RUNNER_TEMP/hotel-qr-qa/bin/python" -m pip install --disable-pip-version-check -r scripts/requirements-qr-verification.txt
+          "$RUNNER_TEMP/hotel-qr-qa/bin/python" scripts/verify-receipt-qr.py
+      - name: Compile all pinned hosted SQL suites
+        if: always() && matrix.candidate == 'backend'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 88fd5fd54bd000c24cacc6691155b5d2ceff9a31 5228569c8ceeda989f502cdc86e7162d0bc00743
+          node scripts/hosted-sql-acceptance.mjs list > "$RUNNER_TEMP/hotel-suites.txt"
+          test "$(wc -l < "$RUNNER_TEMP/hotel-suites.txt")" -eq 9
+          while IFS= read -r suite; do
+            node scripts/hosted-sql-acceptance.mjs compile "$suite" > "$RUNNER_TEMP/hotel-acceptance-$suite.sql"
+            test -s "$RUNNER_TEMP/hotel-acceptance-$suite.sql"
+            echo "COMPILED $suite"
+          done < "$RUNNER_TEMP/hotel-suites.txt"
