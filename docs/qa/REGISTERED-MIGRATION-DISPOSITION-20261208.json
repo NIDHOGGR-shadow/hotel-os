@@ -2,7 +2,7 @@
   "base": "ffff0fbdcc44b30ed876130f7174ea08329b1112",
   "registrationSource": "6469fbe7cd1d0b9d390a03138aa353b256254905",
   "paymentsSource": "80b38601c75b92366d2183cbc0f228fdbb14c861",
-  "activeMigrationCount": 69,
+  "activeMigrationCount": 71,
   "scope": "source-only; not applied",
   "registered": [
     {
@@ -13,7 +13,7 @@
     {
       "filename": "20261208163253_versioned_food_inventory_reconciliation.sql",
       "blob": "4cc23c0d3ef87ff578f1b13dbebb78aaec5ec347",
-      "state": "held_for_matched_food_inventory_prerequisite"
+      "state": "included_in_canonical_source"
     },
     {
       "filename": "20261208163254_stripe_folio_service_payments.sql",
@@ -43,14 +43,10 @@
   ],
   "remainingPrerequisites": [
     {
-      "path": "supabase/migrations/20261207153000_online_food_inventory_settlement.sql",
-      "blob": "7c6fd07cb60ab4da744342fac28a451c0f2ea9d0",
-      "note": "Integrate together with versioned food repair"
-    },
-    {
       "path": "supabase/migrations/20261207183748_public_room_rate_limits.sql",
       "blob": "2f0c65ce034aa9028fda8169899ce15ba45be33d",
       "note": "Integrate only with matching HTTP admission hooks"
     }
-  ]
+  ],
+  "latestIntegratedBase": "1499762d30bc964e19dab0f779bc1356b05277e6"
 }
