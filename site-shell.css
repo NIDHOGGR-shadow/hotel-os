@@ -434,3 +434,6 @@ body[data-guest-layout] .support-intro h1{font-family:var(--serif);font-weight:4
 .hotel-skip-link{position:fixed;z-index:1000;inset-block-start:12px;inset-inline-start:12px;max-width:calc(100% - 24px);min-height:44px;padding:10px 16px;background:#fff;color:#201b1a;border:2px solid #201b1a;border-radius:6px;font:700 1rem/1.4 system-ui,sans-serif;text-decoration:underline;clip-path:inset(50%);overflow:hidden;white-space:nowrap;width:1px;height:1px}
 .hotel-skip-link:focus{clip-path:none;overflow:visible;white-space:normal;width:auto;height:auto;outline:3px solid #896638;outline-offset:3px}
 @media(forced-colors:active){.hotel-skip-link:focus{outline:3px solid Highlight}}
+
+/* Linen accent text must remain legible on the darker editorial surfaces. */
+html[data-hotel-theme=linen] :is(body:has(.masthead),#publicView) :is(.section.soft,.cta-section,.intro-strip) .eyebrow{color:#6F512B}

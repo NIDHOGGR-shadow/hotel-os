@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {checkoutReference} from './checkout-attempt.js';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
+import {consumePublicRoomRateLimit} from './public-rate-limits.js';
 import {hotelPaymentCallback} from './public-booking.js';
 import {stripeMode,stripeRequest,retrieveStripeSession,stripeChargeEvidence} from './stripe-payments.js';
 import {stripeAdjustmentList,summarizeStripeAdjustments,stripeLiveVerification} from './stripe-audit.js';
@@ -286,6 +287,11 @@ export async function handleFolioPayment(req,res,env=process.env,request=fetch,n
   const reference=folioPaymentReference(db.property,booking,b.paymentAttemptId);
   if(!reference||!amount(b.amountMinor))return reply(res,422,{error:'Confirm the quoted balance'});
   if(!initiationEnabled(env))return reply(res,503,{error:'Online folio payment is not enabled'});
+  try{
+   const quota=await consumePublicRoomRateLimit(db,req,'checkout',env,request);
+   if(quota.limited){res.setHeader('Retry-After',String(quota.retryAfter));return reply(res,429,{error:'Too many checkout requests. Please try again later.'});}
+   if(!quota.allowed)return reply(res,503,{error:'Secure checkout is temporarily unavailable. No new payment was initiated.'});
+  }catch{return reply(res,503,{error:'Secure checkout is temporarily unavailable. No new payment was initiated.'});}
   let a=await rpc(db,'hotel_open_folio_payment',{p_property:db.property,p_booking:booking,p_reference:reference,p_amount:b.amountMinor,p_environment:mode},request);
   if(a===null)return reply(res,404,{error:'Folio unavailable'});
   if(['conflict','quote_changed','active_payment'].includes(a?.state))return reply(res,409,{error:'Balance or payment attempt changed. Check your folio before paying.',state:a.state});

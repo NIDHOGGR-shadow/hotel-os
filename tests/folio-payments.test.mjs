@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {checkoutReference} from '../server/checkout-attempt.js';
-import {folioPaymentReference,folioStripeForm,handleFolioPayment,handleFolioStripeEvent,handleStaffFolioPayment} from '../server/folio-payments.js';
+import {folioPaymentReference,folioStripeForm,handleFolioPayment,handleFolioStripeEvent,handleFolioStripeAdjustmentEvent,handleStaffFolioPayment} from '../server/folio-payments.js';
 
 const property='00000000-0000-4000-8000-000000000001',folio='00000000-0000-4000-8000-000000000002';
 const bookingId='00000000-0000-4000-8000-000000000003',attemptId='00000000-0000-4000-8000-000000000004';
@@ -25,6 +25,7 @@ function requestFor(opts={}){
  const calls=[];let state=opts.state??pending,dispatches=0;
  async function request(url,config={}){
   const u=new URL(url);calls.push({u,config});const p=u.pathname.split('/').at(-1);
+  if(p==='hotel_consume_public_room_rate_limit')return opts.quota??Response.json(true);
   if(p==='hotel_quote_folio_payment')return Response.json({currency:'NGN',amountMinor:15000,reviewRequired:false,activeReference:null,activeStatus:null});
   if(p==='hotel_open_folio_payment'){const body=JSON.parse(config.body);assert.equal(body.p_booking,booking);assert.equal(body.p_reference,reference);return Response.json(opts.openResult??state)}
   if(p==='hotel_get_folio_payment'){assert.equal(JSON.parse(config.body).p_booking,booking);return Response.json(opts.notFound?null:state)}
@@ -102,7 +103,7 @@ function refundFixture(options={}){
   const u=new URL(url),p=u.pathname.split('/').at(-1);
   if(u.pathname==='/auth/v1/user')return Response.json({id:bookingId});
   if(p==='staff_memberships'){authReads++;return Response.json([{role:options.role??(options.revoke&&authReads>1?'manager':'owner')}]);}
-  if(p==='hotel_folio_payment_attempts')return Response.json([{...initialized,status:'verified'}]);
+  if(p==='hotel_folio_payment_attempts')return Response.json(u.searchParams.get('property_id')==='eq.'+property?[{...initialized,status:'verified'}]:[]);
   if(p==='hotel_folio_refund_claims')return Response.json(claim?[claim]:[]);
   if(p==='hotel_folio_stripe_captures')return Response.json([capture]);
   if(p==='hotel_claim_folio_refund'){
@@ -123,7 +124,7 @@ function refundFixture(options={}){
    if(p==='refunds'&&config.method==='POST'){
     posts++;assert.ok(claim);assert.equal(config.headers['Idempotency-Key'],'hotel-folio-refund-'+attemptId);
     assert.equal(config.body.get('amount'),String(refundAmount));assert.equal(config.body.get('payment_intent'),'pi_Folio123');
-    if(options.loseResponse)throw Error('lost provider response');
+    if(options.loseResponse){if(options.succeededBeforeLoss)providerRefunds=[refundRow];throw Error('lost provider response');}
     providerRefunds=[refundRow];return Response.json(refundRow);
    }
    if(p==='refunds')return Response.json({object:'list',has_more:!!options.incomplete,data:providerRefunds});
@@ -158,3 +159,21 @@ test('Existing folio refund recovery works when new refund dispatch is disabled'
  const out=await staffRefund(f,{action:'refund-status',reference},{...refundEnv,HOTEL_FOLIO_REFUND_EXECUTION_ENABLED:'false'});
  assert.equal(out.status,200);assert.equal(out.body.providerStatus,'succeeded');assert.equal(f.counts().posts,0);assert.equal(f.counts().claims,0);
 });
+
+test('Lost response after completed provider refund is recovered by read-only status',async()=>{
+ const f=refundFixture({loseResponse:true,succeededBeforeLoss:true});
+ const first=await staffRefund(f,refundInput);assert.equal(first.status,202);assert.equal(first.body.state,'review');
+ const recovered=await staffRefund(f,{action:'refund-status',reference});
+ assert.equal(recovered.status,200);assert.equal(recovered.body.providerStatus,'succeeded');
+ assert.equal(recovered.body.accounting.refundedMinor,5000);assert.equal(f.counts().posts,1);
+});
+test('Folio adjustment event independently reconciles matching property and never dispatches a refund',async()=>{
+ const f=refundFixture({existing:true}),db={url:env.SUPABASE_URL,key:env.SUPABASE_SECRET_KEY,modern:true};
+ const args={db,property,mode:'live',candidate:{object:'refund',payment_intent:'pi_Folio123'},eventType:'refund.updated',env:refundEnv,request:f.request};
+ const foreign=await handleFolioStripeAdjustmentEvent({...args,property:'00000000-0000-4000-8000-000000000099'});
+ assert.equal(foreign.processed,false);assert.equal(f.counts().syncs,0);
+ const local=await handleFolioStripeAdjustmentEvent(args);
+ assert.equal(local.processed,true);assert.equal(local.folioAdjustmentStatus,'review');assert.equal(f.counts().posts,0);assert.equal(f.counts().syncs,1);
+});
+
+test('Folio checkout denies quota before allocation or provider traffic, preserving read-only recovery',async()=>{const f=requestFor({quota:Response.json({message:'Public request rate exceeded',code:'P0001',details:'45'},{status:400})});assert.equal((await guest(f,start)).status,429);assert.equal(f.calls.length,1);assert.equal(f.dispatches(),0);assert.equal((await guest(f,{action:'quote',checkoutAttemptId:bookingId})).status,200);const recovery=requestFor({state:initialized,quota:Response.json({}, {status:503})});assert.equal((await guest(recovery,status)).body.status,'verified');assert.ok(recovery.calls.every(x=>!x.u.pathname.endsWith('/hotel_consume_public_room_rate_limit')))});
