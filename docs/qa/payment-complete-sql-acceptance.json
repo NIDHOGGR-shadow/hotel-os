@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "description": "Agent 03 independently executed payment SQL acceptance; merge this suite into the existing hosted-sql-acceptance.json manifest, without replacing other suites.",
+  "project": {
+    "id": "slexgiqzikirwkhnidoy",
+    "name": "hotel-os-clean-acceptance-20261207",
+    "baselineMigrations": 45
+  },
+  "suites": {
+    "payment-complete-sql": [
+      {
+        "ref": "ffff0fbdcc44b30ed876130f7174ea08329b1112",
+        "path": "supabase/migrations/20261206143000_notification_outbox.sql",
+        "sha": "822712b82074b4103e04ee731ae2ec9bb0482153",
+        "kind": "migration"
+      },
+      {
+        "ref": "ffff0fbdcc44b30ed876130f7174ea08329b1112",
+        "path": "supabase/migrations/20261206144000_stripe_folio_integrity.sql",
+        "sha": "8639a398c6365b51beb940f4be2f1b1379a1c738",
+        "kind": "migration"
+      },
+      {
+        "ref": "ffff0fbdcc44b30ed876130f7174ea08329b1112",
+        "path": "supabase/migrations/20261207103000_room_payment_settlement_integrity.sql",
+        "sha": "229e8aceb9070822d01173e5c6554b5a81f329db",
+        "kind": "migration"
+      },
+      {
+        "ref": "ffff0fbdcc44b30ed876130f7174ea08329b1112",
+        "path": "supabase/migrations/20261207142047_verified_room_receipt_outbox.sql",
+        "sha": "c6d3b4bfa7223fb8ff7b6451a8b2132c0cfb7665",
+        "kind": "migration"
+      },
+      {
+        "ref": "ffff0fbdcc44b30ed876130f7174ea08329b1112",
+        "path": "supabase/pending/legacy_notification_outbox_cutover.sql",
+        "sha": "9f2e107d135c95b56c3142d1a13386596d1070f7",
+        "kind": "migration"
+      },
+      {
+        "ref": "80b38601c75b92366d2183cbc0f228fdbb14c861",
+        "path": "supabase/pending/stripe_folio_service_payments.sql",
+        "sha": "048354dd2859baac6be079ae7b1f58002186af37",
+        "kind": "migration"
+      },
+      {
+        "ref": "80b38601c75b92366d2183cbc0f228fdbb14c861",
+        "path": "supabase/pending/stripe_capture_ledger_permissions.sql",
+        "sha": "924936a3a3b12ba5f60815cd67f3d4e459e6da7e",
+        "kind": "migration"
+      },
+      {
+        "ref": "80b38601c75b92366d2183cbc0f228fdbb14c861",
+        "path": "supabase/pending/stripe_folio_refund_accounting.sql",
+        "sha": "d2a1217532bade213a686e2efd79e9b40fe4e79a",
+        "kind": "migration"
+      },
+      {
+        "ref": "ffff0fbdcc44b30ed876130f7174ea08329b1112",
+        "path": "tests/sql/room-payment-settlement-integrity.sql",
+        "sha": "c7d94e070546c1fce9c844158afaf0a1a82617bc",
+        "kind": "fixture"
+      },
+      {
+        "ref": "ffff0fbdcc44b30ed876130f7174ea08329b1112",
+        "path": "tests/sql/verified-room-receipt-outbox.sql",
+        "sha": "94c1760a5c4243f7cf72c463917e567d5ba82e33",
+        "kind": "fixture"
+      },
+      {
+        "ref": "80b38601c75b92366d2183cbc0f228fdbb14c861",
+        "path": "tests/sql/stripe-folio-service-payments.sql",
+        "sha": "8450f4e2d7fc957adbe3a34e823da38741158e82",
+        "kind": "fixture"
+      },
+      {
+        "ref": "80b38601c75b92366d2183cbc0f228fdbb14c861",
+        "path": "tests/sql/stripe_capture_ledger_permissions.sql",
+        "sha": "8c06927f64128389fe7479a9c435250817734a72",
+        "kind": "fixture"
+      },
+      {
+        "ref": "80b38601c75b92366d2183cbc0f228fdbb14c861",
+        "path": "tests/sql/stripe-folio-refund-accounting.sql",
+        "sha": "71a7db2c91c85da4c9076c65e80a5493177223c1",
+        "kind": "fixture"
+      }
+    ]
+  }
+}

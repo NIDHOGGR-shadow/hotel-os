@@ -124,3 +124,7 @@ Additional refund route fixtures cover owner claim before dispatch, replay, lost
 ### Combined payment dependency acceptance
 
 PASS: exact integrated room/outbox migrations plus Stripe service, ledger permissions and folio refund candidates executed with the refund fixture in a guarded rollback transaction. See docs/qa/PAYMENTS-COMBINED-REFUND-ACCEPTANCE-20261208.md for pinned refs, actual result and integration decisions. No permanent database changes. Runtime and provider acceptance still unverified.
+
+### Full payment SQL fixture acceptance
+
+PASS: all five payment SQL fixtures and eight migration bodies in one guarded rollback batch, result FULL_PAYMENT_SQL_FIXTURE_BATCH_PASSED. See docs/qa/PAYMENTS-FULL-SQL-FIXTURE-ACCEPTANCE-20261208.md and docs/qa/payment-complete-sql-acceptance.json. Pending-schema fixtures relocated unchanged to docs/qa/sql/; archived historical refs are still valid. Runtime, credentials, migration registration and provider acceptance remain separate gates.
