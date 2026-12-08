@@ -257,7 +257,7 @@ body[data-guest-layout] main :is(h1,h2,h3,h4){font-family:Inter,'Helvetica Neue'
 body[data-guest-layout] main h1{font-size:var(--guest-title)!important;line-height:1.13;margin:12px 0 16px}
 body[data-guest-layout] main h2{font-size:clamp(1.4rem,2.3vw,2rem);line-height:1.24}
 body[data-guest-layout] main h3{font-size:clamp(1.15rem,1.8vw,1.5rem);line-height:1.3}
-body[data-guest-layout] main.section,body[data-guest-layout] main>.section{padding-block:clamp(28px,4vw,60px)}
+body[data-guest-layout] main.section,body[data-guest-layout] main>.section,body[data-guest-layout] main>[data-property-required]>.section{padding-block:clamp(28px,4vw,60px)}
 body[data-guest-layout] main .wrap{width:min(1140px,calc(100% - 2 * var(--guest-gutter)))}
 body[data-guest-layout] .section .lead{font-size:16px;line-height:1.6;margin-bottom:20px}
 body[data-guest-layout] main :is(.panel,.booking-summary,.room-option){padding:clamp(16px,2.4vw,28px)}
@@ -429,3 +429,8 @@ body[data-guest-layout="booking"] .booking-layout .panel>h2{font-size:clamp(1.2r
 .catalog-photo-dialog img{display:block;width:100%;height:auto;max-height:calc(92dvh - 112px);object-fit:contain}
 
 body[data-guest-layout] .support-intro h1{font-family:var(--serif);font-weight:400}
+
+/* A real first-tab stop on each guest route, including unavailable services. */
+.hotel-skip-link{position:fixed;z-index:1000;inset-block-start:12px;inset-inline-start:12px;max-width:calc(100% - 24px);min-height:44px;padding:10px 16px;background:#fff;color:#201b1a;border:2px solid #201b1a;border-radius:6px;font:700 1rem/1.4 system-ui,sans-serif;text-decoration:underline;clip-path:inset(50%);overflow:hidden;white-space:nowrap;width:1px;height:1px}
+.hotel-skip-link:focus{clip-path:none;overflow:visible;white-space:normal;width:auto;height:auto;outline:3px solid #896638;outline-offset:3px}
+@media(forced-colors:active){.hotel-skip-link:focus{outline:3px solid Highlight}}

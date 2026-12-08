@@ -48,7 +48,15 @@ async function verify(redeem=false){
  if(redeem&&(!selected||selected.reference!==ref)){invalidate();scan.disabled=false;status('Verify this exact receipt before marking attendance.');return;}
  const version=selected?.version;const run=serial,epoch=++lookupEpoch;const abort=new AbortController();controller=abort;
  const current=()=>run===serial&&epoch===lookupEpoch&&reference()===ref&&!abort.signal.aborted;
- stop();clearSelection();setBusy(true);status(redeem?'Recording attendance…':'Checking payment and attendance…');
+ stop();clearSelection();setBusy(true);
+ payment.textContent='Checking…';attendance.textContent='Status not confirmed';
+ status(redeem?'Recording attendance…':'Checking payment and attendance…');
+ const deadline=setTimeout(()=>{
+  if(!current())return;
+  lookupEpoch++;abort.abort();controller=null;clearSelection();setBusy(false);
+  payment.textContent='Verification required';attendance.textContent='Status not confirmed';
+  status(redeem?'Attendance result uncertain. Check this same receipt again before doing anything else. Do not deliver twice.':'Receipt check timed out. Try again before fulfilling.');
+ },15000);
  try{
   const credential=await token();if(!current())return;
   if(!credential)throw Error('Sign in again to verify a receipt.');
@@ -57,7 +65,7 @@ async function verify(redeem=false){
   if(redeem){opts={...opts,method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({reference:ref,...(ref.startsWith('food-')?{version}:{})})};}
   else url+='&reference='+encodeURIComponent(ref);
   const response=await fetch(url,opts);const data=await response.json();if(!current())return;
-  if(!response.ok)throw Error(data?.error||'Verification unavailable');
+  if(!response.ok){const messages={401:'Sign in again to verify a receipt',403:'You do not have permission to verify this receipt',404:'Receipt not found',409:'Receipt status changed; check the same receipt again',422:'Enter a valid receipt ID'};throw Error(messages[response.status]||'Verification unavailable');}
   if(!validRecord(data,ref)||(redeem&&(!data.verified||!data.redeemedAt)))throw Error('Receipt response could not be confirmed');
   showRecord(data);
   if(redeem){status('Attendance recorded for '+ref+'. Do not fulfill again.');void orders();}
@@ -66,7 +74,7 @@ async function verify(redeem=false){
    clearSelection();payment.textContent='Verification required';attendance.textContent='Status not confirmed';
    status(redeem?'Attendance result uncertain. Check this same receipt again before doing anything else. Do not deliver twice.':(error.message||'Verification unavailable')+'. Do not fulfill until verified.');
   }
- }finally{if(run===serial&&epoch===lookupEpoch){controller=null;setBusy(false);}}
+ }finally{clearTimeout(deadline);if(run===serial&&epoch===lookupEpoch){controller=null;setBusy(false);}}
 }
 input.addEventListener('input',()=>{invalidate();scan.disabled=false;status('Verify the entered receipt before recording attendance.');});
 $('verifyReceipt').onsubmit=e=>{e.preventDefault();void verify();};

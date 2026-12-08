@@ -13,12 +13,15 @@ const approval={id:approvalId,property_id:property,reservation_id:reservation,ki
 const ledger={reference,paystack_transaction_id:'123',amount_minor:150000,currency:'NGN',environment:'live',paid_at:paidAt};
 const tx={id:123,reference,amount:150000,currency:'NGN',domain:'live',status:'success',paid_at:paidAt};
 function fixture(opts={}){
- const calls=[],events=new Map();let dispatches=0,memberships=0;
+ const calls=[],events=new Map();let dispatches=0,memberships=0,providerRefund=null;
+ const stripeSession={...session,payment_provider:'stripe',provider_session_id:'cs_live_Example123'};
+ const stripeEnv={PAYSTACK_SECRET_KEY:undefined,STRIPE_SECRET_KEY:'sk_live_fixture',HOTEL_REAL_PROPERTY_VERIFIED:'true',HOTEL_STRIPE_REFUND_EXECUTION_ENABLED:'true'};
+ const intent='pi_Example123',charge='ch_Example123';
  const request=async(url,config)=>{
   const u=new URL(url);calls.push({url,config});
   if(u.pathname==='/auth/v1/user')return Response.json({id:owner});
   if(u.pathname.endsWith('/staff_memberships'))return Response.json(++memberships>1&&opts.revoked?[]:[{role:opts.role??'owner'}]);
-  if(u.pathname.endsWith('/hotel_checkout_sessions'))return Response.json([opts.session??session]);
+  if(u.pathname.endsWith('/hotel_checkout_sessions'))return Response.json([opts.session??(opts.stripe?stripeSession:session)]);
   if(u.pathname.endsWith('/reservations'))return Response.json([opts.stay??stay]);
   if(u.pathname.endsWith('/reservation_change_requests')){
    assert.equal(config.headers.apikey,env.SUPABASE_PUBLISHABLE_KEY);assert.equal(config.headers.Authorization,'Bearer '+token);
@@ -26,6 +29,20 @@ function fixture(opts={}){
    return Response.json(opts.approvals??[approval]);
   }
   if(u.pathname.endsWith('/hotel_receipt_redemptions'))return Response.json([]);
+  if(u.pathname.endsWith('/stripe_verified_charges'))return Response.json([{reference,stripe_checkout_session_id:stripeSession.provider_session_id,stripe_payment_intent_id:intent,amount_minor:150000,currency:'NGN',environment:'live',paid_at:paidAt}]);
+  if(u.hostname==='api.stripe.com'){
+   if(u.pathname.startsWith('/v1/checkout/sessions/'))return Response.json({id:stripeSession.provider_session_id,object:'checkout.session',mode:'payment',payment_status:'paid',status:'complete',client_reference_id:reference,metadata:{hotel_reference:reference},amount_total:150000,currency:'ngn',livemode:true,created:Date.parse(paidAt)/1000,payment_intent:{id:intent,object:'payment_intent',status:'succeeded',amount:150000,amount_received:150000,currency:'ngn',livemode:true,metadata:{hotel_reference:reference},capture_method:'automatic',latest_charge:{id:charge,object:'charge',payment_intent:intent,status:'succeeded',paid:true,captured:true,amount:150000,amount_captured:150000,currency:'ngn',livemode:true,created:Date.parse(paidAt)/1000,amount_refunded:0,refunded:false,disputed:false}}});
+   if(u.pathname==='/v1/refunds'&&config.method==='POST'){
+    dispatches++;const form=new URLSearchParams(config.body),claim=form.get('metadata[hotel_refund_claim]');
+    assert.equal(config.headers['Idempotency-Key'],'hotel-refund-'+claim);
+    assert.equal(form.get('payment_intent'),intent);assert.equal(form.get('amount'),'50000');
+    providerRefund={id:'re_Example123',object:'refund',charge,payment_intent:intent,amount:50000,currency:'ngn',status:'pending',metadata:{hotel_refund_claim:claim},...opts.stripeRefundPatch};
+    if(opts.lostStripeRefund)throw Error('Synthetic lost provider response');
+    return Response.json(providerRefund);
+   }
+   if(u.pathname==='/v1/refunds')return Response.json({object:'list',has_more:false,data:providerRefund?[providerRefund]:[],...opts.stripeRefunds});
+   if(u.pathname==='/v1/disputes')return Response.json({object:'list',has_more:false,data:[],...opts.stripeDisputes});
+  }
   if(u.pathname.endsWith('/paystack_verified_charges'))return Response.json([ledger]);
   if(u.pathname.endsWith('/audit_events')){
    if(config.method==='POST'){const row=JSON.parse(config.body);if(events.has(row.id))return Response.json([]);events.set(row.id,row);return Response.json([row]);}
@@ -42,7 +59,7 @@ function fixture(opts={}){
  };
  const run=async(body=input,handler=handlePaymentRefund,method='POST')=>{
   let status,data;const res={setHeader(){},status(code){status=code;return this},json(value){data=value;}};
-  await handler({method,headers:{authorization:'Bearer '+token},query:{reference},body},res,{...env,...opts.env},request);return {status,body:data};
+  await handler({method,headers:{authorization:'Bearer '+token},query:{reference},body},res,{...env,...(opts.stripe?stripeEnv:{}),...opts.env},request);return {status,body:data};
  };
  return {run,calls,events,dispatches:()=>dispatches};
 }
@@ -70,4 +87,29 @@ test('R23 cancelled room receipt is historical and cannot be redeemed by staff',
  const f=fixture();const check=await f.run({reference},handleReceiptVerification,'GET');assert.equal(check.status,200);assert.equal(check.body.verified,false);
  const redeem=await f.run({reference},handleReceiptVerification);assert.equal(redeem.status,409);assert.equal(f.events.size,0);
  assert.ok(f.calls.every(x=>!x.url.includes('api.paystack.co')));
+});
+
+test('Stripe owner refund uses approved amount, immutable claim and stable provider idempotency without Paystack',async()=>{
+ const f=fixture({stripe:true});const result=await f.run();
+ assert.equal(result.status,202);assert.equal(result.body.state,'provider_recorded');assert.equal(result.body.providerStatus,'pending');
+ assert.equal(result.body.paymentProvider,'stripe');assert.equal(f.dispatches(),1);
+ const claim=[...f.events.values()].find(row=>row.action==='payment.refund.dispatch_claimed');
+ assert.equal(claim.details.provider,'stripe');assert.equal(claim.details.approvalId,approvalId);assert.equal(claim.details.amountMinor,50000);
+ await f.run();assert.equal(f.dispatches(),1);
+ const status=await f.run({},handlePaymentRefund,'GET');assert.equal(status.body.providerRefundId,'re_Example123');assert.equal(status.body.providerStatus,'pending');
+ assert.ok(f.calls.every(x=>!x.url.includes('api.paystack.co')&&!x.url.includes('paystack_verified_charges')));
+});
+test('Stripe lost dispatch response is recoverable from provider history without another refund',async()=>{
+ const f=fixture({stripe:true,lostStripeRefund:true});assert.equal((await f.run()).body.state,'review');
+ const status=await f.run({},handlePaymentRefund,'GET');assert.equal(status.body.state,'provider_recorded');
+ await f.run();assert.equal(f.dispatches(),1);
+});
+for(const [name,options,expected] of [
+ ['disabled',{env:{HOTEL_STRIPE_REFUND_EXECUTION_ENABLED:'false'}},503],
+ ['incomplete refund history',{stripeRefunds:{has_more:true}},409],
+ ['incomplete dispute history',{stripeDisputes:{has_more:true}},409],
+ ['owner revoked',{revoked:true},409],
+ ['cancel not approved',{approvals:[]},409]
+])test('Stripe refund rejects '+name,async()=>{
+ const f=fixture({stripe:true,...options});assert.equal((await f.run()).status,expected);assert.equal(f.dispatches(),0);
 });

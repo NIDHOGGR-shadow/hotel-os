@@ -7,6 +7,8 @@ const ACTIONS=new Set(['payment.refund.dispatch_claimed','payment.fulfillment.cl
 const FIELDS='id,property_id,actor_user_id,action,entity_type,details,created_at';
 const REASONS=new Set(['booking_cancelled','service_not_delivered','duplicate_charge','pricing_error','customer_request','other_reviewed']);
 const positive=n=>Number.isSafeInteger(n)&&n>0;
+const stripeIntent=x=>typeof x==='string'&&/^pi_[A-Za-z0-9]+$/.test(x);
+const providerIdentity=(value,provider)=>provider==='stripe'?stripeIntent(value):(provider===undefined||provider==='paystack')&&!!transactionId(value)&&transactionId(value)===value;
 function deterministicId(value){
  const h=createHash('sha256').update(value).digest('hex').slice(0,32);
  return h.slice(0,8)+'-'+h.slice(8,12)+'-8'+h.slice(13,16)+'-a'+h.slice(17,20)+'-'+h.slice(20);
@@ -24,7 +26,7 @@ function validEvent(event,id,property,reference){
     !ACTIONS.has(event.action)||event.entity_type!=='payment'||event.details?.reference!==reference)return false;
  if(event.action==='payment.fulfillment.claimed')return true;
  return positive(event.details.amountMinor)&&event.details.currency==='NGN'&&
-   !!transactionId(event.details.providerTransactionId)&&transactionId(event.details.providerTransactionId)===event.details.providerTransactionId&&validRefundReason(event.details.reason)&&
+   providerIdentity(event.details.providerTransactionId,event.details.provider)&&validRefundReason(event.details.reason)&&
    (event.details.approvalId===undefined||UUID.test(event.details.approvalId));
 }
 async function readRows(ctx,path,options={}){
@@ -45,19 +47,19 @@ export async function readTerminalAction(ctx,reference){
 }
 // Both refund dispatch and fulfillment use the SAME immutable claim ID.
 // An uncertain insert is never authority to send a refund or release goods.
-export async function claimTerminalAction(ctx,{reference,actor,kind,amountMinor,reason,providerTransactionId,approvalId}){
+export async function claimTerminalAction(ctx,{reference,actor,kind,amountMinor,reason,providerTransactionId,approvalId,provider}){
  if(!validScope(ctx.property,reference)||typeof actor!=='string'||!UUID.test(actor)||!['refund','fulfillment'].includes(kind))throw Error('Invalid terminal action');
- if(kind==='refund'&&(!positive(amountMinor)||!validRefundReason(reason)||!transactionId(providerTransactionId)||transactionId(providerTransactionId)!==providerTransactionId||(approvalId!==undefined&&!UUID.test(approvalId))))throw Error('Invalid refund claim');
+ if(kind==='refund'&&(!positive(amountMinor)||!validRefundReason(reason)||!providerIdentity(providerTransactionId,provider)||(approvalId!==undefined&&!UUID.test(approvalId))))throw Error('Invalid refund claim');
  const id=terminalActionId(ctx.property,reference),action=kind==='refund'?'payment.refund.dispatch_claimed':'payment.fulfillment.claimed';
  const body={id,property_id:ctx.property,actor_user_id:actor,action,entity_type:'payment',
-  details:kind==='refund'?{reference,amountMinor,currency:'NGN',reason,providerTransactionId,...(approvalId?{approvalId}:{})}:{reference}};
+  details:kind==='refund'?{reference,amountMinor,currency:'NGN',reason,providerTransactionId,...(provider==='stripe'?{provider}:{}),...(approvalId?{approvalId}:{})}:{reference}};
  const rows=await readRows(ctx,'audit_events?on_conflict=id&select='+FIELDS,{
   method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},body:JSON.stringify(body)
  });
  if(rows.length){
   const event=rows[0];
   if(!validEvent(event,id,ctx.property,reference)||event.action!==action||event.actor_user_id!==actor||
-     (kind==='refund'&&(event.details.amountMinor!==amountMinor||event.details.reason!==reason||event.details.providerTransactionId!==providerTransactionId||event.details.approvalId!==approvalId)))throw Error('Terminal action claim not acknowledged');
+     (kind==='refund'&&(event.details.amountMinor!==amountMinor||event.details.reason!==reason||event.details.providerTransactionId!==providerTransactionId||(event.details.provider??'paystack')!==(provider??'paystack')||event.details.approvalId!==approvalId)))throw Error('Terminal action claim not acknowledged');
   return {claimed:true,event};
  }
  const event=await readTerminalAction(ctx,reference);
@@ -67,14 +69,14 @@ export async function claimTerminalAction(ctx,{reference,actor,kind,amountMinor,
 export async function recordRefundOutcome(ctx,event,outcome){
  const id=deterministicId('hotel-os:paystack:refund-observation:v1:'+event.id);
  const body={id,property_id:ctx.property,actor_user_id:event.actor_user_id,action:'payment.refund.provider_observed',entity_type:'payment',
-  details:{reference:event.details.reference,claimId:event.id,providerRefundId:outcome.providerRefundId,providerStatus:outcome.providerStatus,amountMinor:event.details.amountMinor,currency:'NGN'}};
+  details:{reference:event.details.reference,claimId:event.id,providerRefundId:outcome.providerRefundId,providerStatus:outcome.providerStatus,amountMinor:event.details.amountMinor,currency:'NGN',...(event.details.provider==='stripe'?{provider:'stripe'}:{})}};
  const rows=await readRows(ctx,'audit_events?on_conflict=id&select='+FIELDS,{
   method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},body:JSON.stringify(body)
  });
  const observed=rows[0];
  if(!observed||observed.id!==id||observed.property_id!==ctx.property||observed.action!==body.action||observed.details?.claimId!==event.id||
     observed.details.providerRefundId!==outcome.providerRefundId||observed.details.providerStatus!==outcome.providerStatus||
-    observed.details.amountMinor!==event.details.amountMinor||observed.details.currency!=='NGN')throw Error('Refund outcome not durably acknowledged');
+    observed.details.amountMinor!==event.details.amountMinor||observed.details.currency!=='NGN'||(observed.details.provider??'paystack')!==(event.details.provider??'paystack'))throw Error('Refund outcome not durably acknowledged');
 }
 export async function wasRedeemed(ctx,reference){
  const rows=await readRows(ctx,'hotel_receipt_redemptions?property_id=eq.'+encodeURIComponent(ctx.property)+'&reference=eq.'+encodeURIComponent(reference)+'&select=reference,property_id&limit=2');

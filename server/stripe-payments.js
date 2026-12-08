@@ -5,16 +5,20 @@ const SIGNING=/^whsec_[A-Za-z0-9]+$/;
 const SESSION=/^cs_(test|live)_[A-Za-z0-9]+$/;
 const REFERENCE=/^hotel-[a-f0-9-]{36}$/i;
 const INTENT=/^pi_[A-Za-z0-9]+$/;
+const CHARGE=/^ch_[A-Za-z0-9]+$/;
 
 export function stripeMode(secret){return typeof secret==='string'?SECRET.exec(secret)?.[1]||null:null;}
 
 export function validateStripeSignature(rawBody,signature,secret,now=Date.now(),toleranceSeconds=300){
- if(!Buffer.isBuffer(rawBody)||rawBody.length>1024*1024||typeof signature!=='string'||!SIGNING.test(secret||''))return false;
+ if(!Buffer.isBuffer(rawBody)||rawBody.length>1024*1024||typeof signature!=='string'||signature.length>8192||!SIGNING.test(secret||''))return false;
  let timestamp=null;const signatures=[];
  for(const part of signature.split(',')){
   const index=part.indexOf('=');if(index<1)continue;
   const key=part.slice(0,index).trim(),value=part.slice(index+1).trim();
-  if(key==='t'&&/^\d{1,12}$/.test(value))timestamp=Number(value);
+  if(key==='t'){
+   if(timestamp!==null||!/^(0|[1-9]\d{0,11})$/.test(value))return false;
+   timestamp=Number(value);
+  }
   if(key==='v1'&&/^[a-f0-9]{64}$/i.test(value))signatures.push(value.toLowerCase());
  }
  if(timestamp===null||!signatures.length||!Number.isFinite(now)||!Number.isFinite(toleranceSeconds)||toleranceSeconds<1)return false;
@@ -29,21 +33,45 @@ export function validateStripeSignature(rawBody,signature,secret,now=Date.now(),
 
 export function validStripeSession(session,{reference,amountMinor,currency='NGN',environment}={}){
  const id=session?.id,mode=typeof id==='string'?SESSION.exec(id)?.[1]:null;
- const paymentIntent=typeof session?.payment_intent==='string'?session.payment_intent:session?.payment_intent?.id;
- return !!(mode&&session.object==='checkout.session'&&session.mode==='payment'&&
+ // Both settlement entrypoints request an expanded PaymentIntent. An ID alone
+ // cannot establish successful capture, the expected amount, currency or scope.
+ const intent=session?.payment_intent;
+ return !!(mode&&['test','live'].includes(environment)&&Number.isSafeInteger(amountMinor)&&amountMinor>0&&
+  session.object==='checkout.session'&&session.mode==='payment'&&
   session.payment_status==='paid'&&session.status==='complete'&&
   session.client_reference_id===reference&&session.metadata?.hotel_reference===reference&&
   REFERENCE.test(reference||'')&&Number.isSafeInteger(session.amount_total)&&session.amount_total===amountMinor&&
   typeof session.currency==='string'&&session.currency.toUpperCase()===currency&&
-  session.livemode===(environment==='live')&&mode===environment&&INTENT.test(paymentIntent||''));
+  session.livemode===(environment==='live')&&mode===environment&&
+  Number.isSafeInteger(session.created)&&session.created>0&&session.created<=8640000000000&&
+  intent&&typeof intent==='object'&&!Array.isArray(intent)&&intent.object==='payment_intent'&&
+  typeof intent.id==='string'&&INTENT.test(intent.id)&&intent.status==='succeeded'&&
+  intent.amount===amountMinor&&intent.amount_received===amountMinor&&
+  typeof intent.currency==='string'&&intent.currency.toUpperCase()===currency&&
+  intent.livemode===(environment==='live')&&intent.metadata?.hotel_reference===reference);
 }
 
+// Charge creation time is stable provider evidence for the automatic card
+// capture path, not the Checkout Session creation time or bank payout time.
+export function stripeChargeEvidence(session,expected){
+ if(!validStripeSession(session,expected))return null;
+ const intent=session.payment_intent,charge=intent.latest_charge;
+ if(!['automatic','automatic_async'].includes(intent.capture_method)||
+    !charge||charge.object!=='charge'||typeof charge.id!=='string'||!CHARGE.test(charge.id)||
+    charge.payment_intent!==intent.id||charge.status!=='succeeded'||charge.paid!==true||charge.captured!==true||
+    charge.amount!==expected.amountMinor||charge.amount_captured!==expected.amountMinor||
+    charge.currency?.toUpperCase()!==expected.currency||charge.livemode!==(expected.environment==='live')||
+    !Number.isSafeInteger(charge.created)||charge.created<session.created||charge.created>8640000000000)return null;
+ return {reference:expected.reference,stripe_checkout_session_id:session.id,stripe_payment_intent_id:intent.id,
+  amount_minor:expected.amountMinor,currency:expected.currency,environment:expected.environment,
+  paid_at:new Date(charge.created*1000).toISOString()};
+}
 export async function stripeRequest(path,secret,request=fetch,options={}){
  const mode=stripeMode(secret);
  if(!mode)throw Error('Stripe configuration unavailable');
  const response=await request('https://api.stripe.com/v1/'+path,{
   ...options,headers:{Authorization:'Bearer '+secret,Accept:'application/json',...options.headers},
-  signal:AbortSignal.timeout(12000)
+  redirect:'error',signal:AbortSignal.timeout(12000)
  });
  const body=await response.json().catch(()=>null);
  if(!response.ok||!body||typeof body!=='object'||Array.isArray(body))throw Error('Stripe request unavailable');
@@ -52,7 +80,7 @@ export async function stripeRequest(path,secret,request=fetch,options={}){
 
 export async function retrieveStripeSession(id,secret,request=fetch){
  if(typeof id!=='string'||!SESSION.test(id))throw Error('Invalid Stripe session');
- const query=new URLSearchParams({'expand[]':'payment_intent'});
+ const query=new URLSearchParams({'expand[]':'payment_intent.latest_charge'});
  const session=await stripeRequest('checkout/sessions/'+encodeURIComponent(id)+'?'+query,secret,request);
  if(session.id!==id||session.object!=='checkout.session')throw Error('Invalid Stripe session response');
  return session;

@@ -3,6 +3,7 @@ import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {paymentMode,isNonProduction} from './payment-integrity.js';
 import {observePayment,roomPaymentEvidence,readLedgerMatch} from './payment-observation.js';
 import {receiptQrFields} from './receipt-qr.js';
+import {receiptIdentityFields} from './worthkind-identity.js';
 const REF=/^[A-Za-z0-9.=-]{1,120}$/;
 const ROOM=/^hotel-[a-f0-9-]{36}$/;
 const DEMO=/^hoteldemo-[a-f0-9-]{36}$/;
@@ -53,7 +54,7 @@ export async function handlePaystackStatus(req,res,env=process.env,request=fetch
    }
   }
   if(req.query?.qr==='1'&&result.receipt&&result.bookingConfirmed&&mode==='live'){
-   Object.assign(result.receipt,await receiptQrFields(ref,renderQr));
+   Object.assign(result.receipt,await receiptQrFields(ref,renderQr),await receiptIdentityFields({env,tenantId:env.HOTEL_PROPERTY_ID?.toLowerCase(),type:'stay',recordId:result.receipt.reservationId},request));
   }
   return reply(res,200,result);
  }catch{return reply(res,503,{error:'Unable to verify payment right now'});}

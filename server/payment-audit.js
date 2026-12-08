@@ -1,4 +1,5 @@
 import {paymentMode,isNonProduction,transactionId,verifiedCharge,sameCharge} from './payment-integrity.js';
+import {auditStripePayment} from './stripe-audit.js';
 
 const REF=/^(hotel|food)-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -72,12 +73,14 @@ export function summarizeAdjustments(refunds,disputes,charge){
 export async function auditPayment({base,headers,property,reference,env,request=fetch}){
  if(!validAuditReference(reference)||typeof property!=='string'||!UUID.test(property))throw Error('Invalid audit scope');
  const kind=reference.startsWith('food-')?'food':'room';
- const fields=kind==='room'?'reference,property_id,amount_minor,currency,status,paid_at':'reference,property_id,amount_minor,paid_at';
+ const fields=kind==='room'?'reference,property_id,amount_minor,currency,status,paid_at,payment_provider,provider_session_id':'reference,property_id,amount_minor,paid_at';
  const scope='property_id=eq.'+encodeURIComponent(property)+'&reference=eq.'+encodeURIComponent(reference);
  const local=await readOne(base,headers,(kind==='room'?'hotel_checkout_sessions':'hotel_food_purchases')+'?'+scope+'&select='+fields+'&limit=2',request);
  if(!local)return null;
  if(local.reference!==reference||local.property_id!==property||!positive(local.amount_minor)||
     (kind==='room'&&(local.currency!=='NGN'||!ROOM_STATES.has(local.status))))throw Error('Invalid scoped payment record');
+ if(kind==='room'&&local.payment_provider==='stripe')return auditStripePayment({base,headers,property,reference,local,env,request});
+ if(kind==='room'&&local.payment_provider!=null&&local.payment_provider!=='paystack')throw Error('Unsupported payment provider');
  const localPaid=kind==='room'?local.status==='verified':typeof local.paid_at==='string'&&Number.isFinite(Date.parse(local.paid_at));
  const result={reference,kind,currency:'NGN',amountMinor:local.amount_minor,localState:kind==='room'?local.status:localPaid?'paid':'unpaid',
   ledgerState:'missing',providerState:'unavailable',adjustmentsComplete:false,refunds:null,disputes:null,unadjustedPaymentMinor:null,remainingAfterRefundsMinor:null,issues:[]};

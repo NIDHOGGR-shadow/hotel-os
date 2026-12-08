@@ -6,6 +6,7 @@ import {observePayment} from './payment-observation.js';
 import {readTerminalAction,wasRedeemed} from './payment-terminal-action.js';
 import {readFoodOrder,settleFoodCharge} from './food-settlement.js';
 import {receiptQrFields} from './receipt-qr.js';
+import {receiptIdentityFields} from './worthkind-identity.js';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const REF=/^food-[a-f0-9-]{36}$/;
 const ATTEMPT=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -91,6 +92,7 @@ export async function handleFoodReceipt(req,res,env=process.env,request=fetch,re
   if(settlement.state!=='settled')return reply(res,200,{paymentStatus:'review'});
   const row=settlement.order;
   const qrFields=await receiptQrFields(ref,renderQr);
+  Object.assign(qrFields,await receiptIdentityFields({env,tenantId:db.property?.toLowerCase(),type:'food',recordId:row.reference?.slice(5)},request));
   return reply(res,200,{paymentStatus:'verified',receipt:{reference:ref,itemLabel:row.item_name,quantity:row.quantity,amountMinor:row.amount_minor,currency:'NGN',paidAt:row.paid_at,...qrFields}});
  }catch(error){console.error('food_verify_failed',JSON.stringify({timeout:error?.name==='TimeoutError',network:error instanceof TypeError}));return reply(res,503,{error:'Receipt verification unavailable'})}
 }
