@@ -342,6 +342,212 @@
         "sha": "de953d1549959f359053018d1b6064f50a5e5222",
         "kind": "fixture"
       }
+    ],
+    "canonical-forward-upgrade": [
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206140000_daily_close.sql",
+        "sha": "52dc201ab7fcbcf00cf3270f4019d1741e3ae2cf",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206141000_concierge_transport_availability.sql",
+        "sha": "e09133e53cf2d811deb9bc21f838da7216eea798",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206142000_staff_shift_handoffs.sql",
+        "sha": "b25fe3a3243e952d7e5e9c757820606c5d9c05de",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206143000_notification_outbox.sql",
+        "sha": "822712b82074b4103e04ee731ae2ec9bb0482153",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206144000_stripe_folio_integrity.sql",
+        "sha": "8639a398c6365b51beb940f4be2f1b1379a1c738",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206145000_guest_folio_statements.sql",
+        "sha": "7364e8eef4b138492d22bee212a6d935abb83e55",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206150000_reconciliation_reviews.sql",
+        "sha": "dabe42962f979be9a247ce785b409f2284e5b2aa",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206151000_turnover_assignment_version.sql",
+        "sha": "016bfa59591d3d344938f0295d9baddf68b3e1db",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206152000_receipt_redemption_immutability.sql",
+        "sha": "af078a6c4625271c70ef6e1acdcf63f1edc49a13",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206153000_food_service_workflow.sql",
+        "sha": "23f6268bb632d0353dab8ae88c73cf9eb33eaa54",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206160000_inventory_controls.sql",
+        "sha": "2618ace20ee2fc529946559cf150b538c6a1d8da",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261206170000_finance_reporting_controls.sql",
+        "sha": "2b62ca5c3f9d0420b773d5a83aefabfb366e0d3e",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261207090000_legacy_receipt_guards.sql",
+        "sha": "3018f103c9e7aef732e420edb225c7a30b1d8da6",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261207091000_public_property_profile.sql",
+        "sha": "f1f7cb6015483a13215cc7459a03fa4b2f1b2e7c",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261207092000_property_booking_dates.sql",
+        "sha": "8c04bf2333258cb809257b452c38f0c4322fc7a5",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261207093000_verified_guest_reviews.sql",
+        "sha": "002b7c6ff5c0753f7c12984e61d59d71fee94eff",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261207100000_owner_lead_recovery.sql",
+        "sha": "7f59ab7a72a36edef09e9a3c57942ab899903930",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261207101000_catalog_media_authorization.sql",
+        "sha": "8971be4db07cfe340b2083e3f0b0649999672436",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261207102000_availability_currency_guard.sql",
+        "sha": "1f6f0ff94ca2581b94e3c4d781c50a2a42eda3ca",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261207103000_room_payment_settlement_integrity.sql",
+        "sha": "229e8aceb9070822d01173e5c6554b5a81f329db",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261207130619_staff_invitation_integrity_and_private_rls.sql",
+        "sha": "21345239a5278fdfcb0aa74dc7c954cac63e768c",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261207142047_verified_room_receipt_outbox.sql",
+        "sha": "c6d3b4bfa7223fb8ff7b6451a8b2132c0cfb7665",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261208163252_guest_privacy_replay_integrity.sql",
+        "sha": "621027eb9bfe49c8711caf13fa850641e545d685",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261208163253_versioned_food_inventory_reconciliation.sql",
+        "sha": "4cc23c0d3ef87ff578f1b13dbebb78aaec5ec347",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261208163254_stripe_folio_service_payments.sql",
+        "sha": "048354dd2859baac6be079ae7b1f58002186af37",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261208163255_stripe_capture_ledger_permissions.sql",
+        "sha": "924936a3a3b12ba5f60815cd67f3d4e459e6da7e",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261208163256_stripe_folio_refund_accounting.sql",
+        "sha": "d2a1217532bade213a686e2efd79e9b40fe4e79a",
+        "kind": "migration"
+      },
+      {
+        "ref": "6469fbe7cd1d0b9d390a03138aa353b256254905",
+        "path": "supabase/pending/notification_final_lease_recovery.sql",
+        "sha": "08418bab343d3c92c481ba204bd3ff5144db4a48",
+        "kind": "migration"
+      },
+      {
+        "ref": "215f404bff43374a061fa86c85ef9a9fce088fb6",
+        "path": "supabase/migrations/20261208163258_legacy_notification_outbox_cutover.sql",
+        "sha": "9f2e107d135c95b56c3142d1a13386596d1070f7",
+        "kind": "migration"
+      },
+      {
+        "ref": "6469fbe7cd1d0b9d390a03138aa353b256254905",
+        "path": "tests/sql/backend-guest-privacy-replay.sql",
+        "sha": "ac879f0cdab5e88be8b9091a1978a8e9c1b448f8",
+        "kind": "fixture"
+      },
+      {
+        "ref": "6469fbe7cd1d0b9d390a03138aa353b256254905",
+        "path": "tests/sql/versioned-food-inventory-reconciliation.sql",
+        "sha": "872ed1dec95852420929083464c2abd697eef552",
+        "kind": "fixture"
+      },
+      {
+        "ref": "80b38601c75b92366d2183cbc0f228fdbb14c861",
+        "path": "tests/sql/stripe-folio-refund-accounting.sql",
+        "sha": "71a7db2c91c85da4c9076c65e80a5493177223c1",
+        "kind": "fixture"
+      },
+      {
+        "ref": "ffff0fbdcc44b30ed876130f7174ea08329b1112",
+        "path": "tests/sql/verified-room-receipt-outbox.sql",
+        "sha": "94c1760a5c4243f7cf72c463917e567d5ba82e33",
+        "kind": "fixture"
+      },
+      {
+        "ref": "6469fbe7cd1d0b9d390a03138aa353b256254905",
+        "path": "tests/sql/backend-unpaid-hold-lifecycle.sql",
+        "sha": "03d4f1937a672b389c65df36d4b0eb2dc1e890ea",
+        "kind": "fixture"
+      }
     ]
   }
 }
