@@ -23,7 +23,6 @@ export async function handleStripeWebhook(req,res,env=process.env,request=fetch,
  const mode=stripeMode(env.STRIPE_SECRET_KEY),signing=env.STRIPE_WEBHOOK_SECRET;
  const db=supabaseAdminConfig(env),property=typeof env.HOTEL_PROPERTY_ID==='string'?env.HOTEL_PROPERTY_ID.toLowerCase():null;
  if(!mode||!/^whsec_[A-Za-z0-9]+$/.test(signing||'')||!db||!UUID.test(property||'')||
-   env.HOTEL_STRIPE_CHECKOUT_ENABLED!=='true'||env.HOTEL_PAYMENTS_ENABLED!=='true'||
    (env.VERCEL_ENV!=='production'&&mode==='live')||(env.VERCEL_ENV==='production'&&(mode!=='live'||env.HOTEL_REAL_PROPERTY_VERIFIED!=='true')))
   return reply(res,503,{error:'Stripe webhook is not configured.'});
  const raw=await rawBody(req);
@@ -46,21 +45,45 @@ export async function handleStripeWebhook(req,res,env=process.env,request=fetch,
  try{
   const headers=supabaseAdminHeaders(db);
   const query=new URLSearchParams({reference:'eq.'+reference,property_id:'eq.'+property,payment_provider:'eq.stripe',
-   provider_session_id:'eq.'+candidate.id,select:'reference,property_id,payment_provider,status,amount_minor,currency,provider_session_id',limit:'2'});
+   select:'reference,property_id,payment_provider,status,amount_minor,currency,provider_session_id',limit:'2'});
   const lookup=await request(db.url+'/rest/v1/hotel_checkout_sessions?'+query,{headers,signal:AbortSignal.timeout(10000)});
   if(!lookup.ok)throw Error('Checkout lookup unavailable');
   const rows=await lookup.json();
   if(!Array.isArray(rows)||rows.length>1)throw Error('Ambiguous checkout record');
   if(!rows.length)return reply(res,200,{received:true,processed:false,bookingStatus:'unknown'});
-  const stored=rows[0];
-  if(stored.reference!==reference||stored.property_id!==property||stored.payment_provider!=='stripe'||stored.provider_session_id!==candidate.id||
-     candidate.livemode!==(mode==='live'))throw Error('Invalid Stripe checkout scope');
+  let stored=rows[0];
+  if(stored.reference!==reference||stored.property_id!==property||stored.payment_provider!=='stripe'||
+     (stored.provider_session_id!==null&&stored.provider_session_id!==candidate.id)||
+     candidate.livemode!==(mode==='live')||!candidate.id.startsWith('cs_'+mode+'_'))throw Error('Invalid Stripe checkout scope');
   const session=await retrieveStripeSession(candidate.id,env.STRIPE_SECRET_KEY,request);
   // An unpaid completion can legitimately precede an asynchronous success.
   if(session.payment_status!=='paid')return reply(res,200,{received:true,processed:false,bookingStatus:'pending'});
   const evidence=stripeChargeEvidence(session,{reference,amountMinor:stored.amount_minor,currency:stored.currency,environment:mode});
   // Never acknowledge a paid event whose capture cannot be independently matched.
   if(!evidence)throw Error('Paid event requires reconciliation');
+  // A signed, independently verified paid event can arrive after the provider
+  // created a session but before its identity was durably attached. Never
+  // acknowledge a known scoped paid checkout as unknown. Attach only once;
+  // uncertain initialization must remain manual review, never auto-confirm.
+  if(stored.provider_session_id===null){
+   if(!['pending','initialized','failed','expired','manual_review'].includes(stored.status))
+    throw Error('Unbound Stripe checkout requires staff review');
+   const bindQuery=new URLSearchParams({reference:'eq.'+reference,property_id:'eq.'+property,
+    payment_provider:'eq.stripe',provider_session_id:'is.null',status:'in.(pending,initialized,failed,expired,manual_review)',
+    select:'reference,property_id,payment_provider,status,amount_minor,currency,provider_session_id'});
+   const binding=await request(db.url+'/rest/v1/hotel_checkout_sessions?'+bindQuery,{
+    method:'PATCH',headers:{...headers,Prefer:'return=representation'},
+    body:JSON.stringify({provider_session_id:session.id,status:'manual_review'}),signal:AbortSignal.timeout(10000),redirect:'error'});
+   if(!binding.ok)throw Error('Stripe recovery binding unavailable');
+   const bound=await binding.json(),row=Array.isArray(bound)&&bound.length===1?bound[0]:null;
+   if(!row||row.reference!==reference||row.property_id!==property||row.payment_provider!=='stripe'||
+      row.provider_session_id!==session.id||row.status!=='manual_review'||row.amount_minor!==stored.amount_minor||row.currency!==stored.currency)
+    throw Error('Stripe recovery binding changed; retry event');
+   stored=row;
+   // Persist exact independently verified evidence before returning a response.
+   await preserveStripeReviewEvidence({base:db.url,headers,property,stored,evidence,request});
+   return reply(res,200,{received:true,processed:false,bookingStatus:'manual_review'});
+  }
   if(!stripeCaptureIsUnadjusted(session)){
    await flagStripeCaptureForReview({base:db.url,headers,property,stored,evidence,request});
    return reply(res,200,{received:true,processed:false,bookingStatus:'manual_review'});

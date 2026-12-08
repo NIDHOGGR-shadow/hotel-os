@@ -13,7 +13,7 @@ export async function handleStripePaymentStatus(req,res,env=process.env,request=
  const reference=req.query?.reference;
  if(typeof reference!=='string'||!REF.test(reference))return reply(res,422,{error:'Invalid payment reference'});
  const db=supabaseAdminConfig(env),mode=stripeMode(env.STRIPE_SECRET_KEY),property=typeof env.HOTEL_PROPERTY_ID==='string'?env.HOTEL_PROPERTY_ID.toLowerCase():null;
- if(!db||!mode||!UUID.test(property||'')||env.HOTEL_STRIPE_CHECKOUT_ENABLED!=='true'||env.HOTEL_PAYMENTS_ENABLED!=='true'||
+ if(!db||!mode||!UUID.test(property||'')||
    (env.VERCEL_ENV!=='production'&&mode==='live')||(env.VERCEL_ENV==='production'&&(mode!=='live'||env.HOTEL_REAL_PROPERTY_VERIFIED!=='true')))
   return reply(res,503,{error:'Stripe payment verification is not configured.'});
  const headers=supabaseAdminHeaders(db);
