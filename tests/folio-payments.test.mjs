@@ -30,6 +30,7 @@ function requestFor(opts={}){
   if(p==='hotel_get_folio_payment'){assert.equal(JSON.parse(config.body).p_booking,booking);return Response.json(opts.notFound?null:state)}
   if(p==='hotel_bind_folio_stripe_session'){assert.equal(JSON.parse(config.body).p_session,sessionId);state=initialized;return Response.json(state)}
   if(p==='hotel_folio_payment_attempts'){assert.equal(u.searchParams.get('property_id'),'eq.'+property);return Response.json([state])}
+  if(p==='hotel_sync_folio_adjustments'){const b=JSON.parse(config.body);return Response.json({state:b.p_refunds.length||b.p_disputes.length?'review':'unchanged',refundedMinor:b.p_refunded_minor,newRecords:0})}
   if(p==='hotel_settle_folio_stripe'){const b=JSON.parse(config.body);assert.equal(b.p_intent,'pi_Folio123');assert.equal(b.p_charge,'ch_Folio123');assert.equal(b.p_amount,15000);return Response.json(b.p_unadjusted?'verified':'manual_review')}
   if(u.hostname==='api.stripe.com'){
    if(u.pathname==='/v1/checkout/sessions'&&config.method==='POST'){

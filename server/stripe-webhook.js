@@ -2,7 +2,7 @@ import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {stripeMode,validateStripeSignature,retrieveStripeSession,stripeChargeEvidence} from './stripe-payments.js';
 import {preserveStripeReviewEvidence,stripeCaptureIsUnadjusted,flagStripeCaptureForReview} from './stripe-settlement-evidence.js';
 import {queueBookingReceipt} from './notification-outbox.js';
-import {handleFolioStripeEvent,FOLIO_REF} from './folio-payments.js';
+import {handleFolioStripeEvent,handleFolioStripeAdjustmentEvent,FOLIO_REF} from './folio-payments.js';
 
 const REF=/^hotel-[a-f0-9-]{36}$/i;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -33,6 +33,11 @@ export async function handleStripeWebhook(req,res,env=process.env,request=fetch,
  if(!event||typeof event!=='object'||Array.isArray(event)||!/^evt_[A-Za-z0-9]+$/.test(event.id||'')||typeof event.type!=='string')
   return reply(res,400,{error:'Invalid webhook event.'});
  const candidate=event.data?.object,reference=candidate?.client_reference_id;
+ if(['refund.created','refund.updated','refund.failed','charge.refunded','charge.dispute.created','charge.dispute.updated','charge.dispute.closed','charge.dispute.funds_withdrawn','charge.dispute.funds_reinstated'].includes(event.type)){
+  if(event.livemode!==(mode==='live'))return reply(res,422,{error:'Invalid Stripe event environment'});
+  try{return reply(res,200,await handleFolioStripeAdjustmentEvent({db,property,mode,candidate,eventType:event.type,env,request}))}
+  catch{return reply(res,503,{error:'Unable to reconcile Stripe folio adjustment.'})}
+ }
  if(FOLIO_REF.test(reference||'')&&['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.expired'].includes(event.type)){
   try{return reply(res,200,await handleFolioStripeEvent({db,property,mode,candidate,eventType:event.type,env,request}))}
   catch{return reply(res,503,{error:'Unable to reconcile Stripe folio payment.'})}
