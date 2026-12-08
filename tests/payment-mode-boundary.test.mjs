@@ -37,6 +37,7 @@ test('Preview checkout still permits test-mode development with isolated data',a
  await handlePaystackCheckout({method:'POST',body:input},res,{...base,VERCEL_ENV:'preview',HOTEL_PUBLIC_BASE_URL:'https://staging.example'},
   async(url,options)=>{
    calls.push(String(url));
+   if(String(url).endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
    if(String(url).endsWith('/hotel_create_checkout'))
     return Response.json([{reference:JSON.parse(options.body).p_reference,amount_minor:150000,currency:'NGN'}]);
    if(String(url).includes('/transaction/initialize')){
@@ -47,7 +48,7 @@ test('Preview checkout still permits test-mode development with isolated data',a
    throw Error('Unexpected URL');
  },now);
  assert.equal(res.get().code,200);
- assert.equal(calls.length,3);
+ assert.equal(calls.length,4);
 });
 test('Production webhook may record test charge for audit but cannot confirm real booking',async()=>{
  const event={event:'charge.success',data:{reference,amount:150000,currency:'NGN'}};

@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
+import {consumePublicRoomRateLimit} from './public-rate-limits.js';
 import {checkoutAttempt,allocateCheckoutAttempt,findCheckoutAttempt,recoveryResponse} from './checkout-attempt.js';
 import {isNonProduction} from './payment-integrity.js';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -98,6 +99,9 @@ export async function handlePublicAvailability(req,res,env=process.env,request=f
  const span=stay(req.query,now);
  if(!span)return reply(res,422,{error:'Choose valid dates and guest count.'});
  try{
+  const quota=await consumePublicRoomRateLimit(db,req,'availability',env,request);
+  if(quota.limited){res.setHeader('Retry-After',String(quota.retryAfter));return reply(res,429,{error:'Too many availability requests. Please try again later.'});}
+  if(!quota.allowed)return reply(res,503,{error:'Unable to check live room availability at the moment.'});
   const rows=await rpc(db,'hotel_public_availability',{p_property:db.property,p_check_in:span.checkIn,p_check_out:span.checkOut,p_guests:span.guests},request);
   const rooms=validatedPublicRooms(rows);
   if(!rooms)return reply(res,503,{error:'Hotel inventory unavailable.'});
@@ -173,6 +177,11 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
  // Real money must always use the durable, quoted attempt contract. Legacy
  // callers may not create a fresh financial reference on a blind retry.
  if(attempt.legacy&&key.startsWith('sk_live_'))return reply(res,422,{error:'Refresh the booking page and check availability again before paying.'});
+ try{
+  const quota=await consumePublicRoomRateLimit(db,req,'checkout',env,request);
+  if(quota.limited){res.setHeader('Retry-After',String(quota.retryAfter));return reply(res,429,{error:'Too many checkout requests. Please try again later.'});}
+  if(!quota.allowed)return reply(res,503,{error:'Secure checkout is temporarily unavailable. No charge has been made by this request.'});
+ }catch{return reply(res,503,{error:'Secure checkout is temporarily unavailable. No charge has been made by this request.'});}
  const ref=attempt.legacy?'hotel-'+randomUUID():attempt.reference;
  let allocated;
  try{

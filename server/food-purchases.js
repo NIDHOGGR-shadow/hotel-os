@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
+import {consumePublicRoomRateLimit} from './public-rate-limits.js';
 import {hotelPaymentCallback} from './public-booking.js';
 import {isNonProduction,paymentMode} from './payment-integrity.js';
 import {observePayment} from './payment-observation.js';
@@ -42,6 +43,11 @@ export async function handleFood(req,res,env=process.env,request=fetch){
  if(!enabled)return reply(res,503,{error:'Online ordering is temporarily unavailable.'});
  const b=req.body;if(!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>4096||!UUID.test(b.itemId||'')||!Number.isInteger(b.quantity)||b.quantity<1||b.quantity>20||!['room','table'].includes(b.deliveryKind)||typeof b.deliveryLabel!=='string'||! /^[A-Za-z0-9 .-]{1,40}$/.test(b.deliveryLabel.trim())||typeof b.email!=='string'||b.email.length>254||!EMAIL.test(b.email))return reply(res,422,{error:'Check item, quantity, email and delivery location.'});
  if(typeof b.checkoutAttemptId!=='string'||!ATTEMPT.test(b.checkoutAttemptId))return reply(res,422,{error:'Refresh the menu to start a secure checkout.'});
+ try{
+  const quota=await consumePublicRoomRateLimit(db,req,'checkout',env,request);
+  if(quota.limited){res.setHeader('Retry-After',String(quota.retryAfter));return reply(res,429,{error:'Too many checkout requests. Please try again later.'});}
+  if(!quota.allowed)return reply(res,503,{error:'Secure checkout is temporarily unavailable. No charge has been made by this request.'});
+ }catch{return reply(res,503,{error:'Secure checkout is temporarily unavailable. No charge has been made by this request.'});}
  const reference=foodReference(db.property,b.checkoutAttemptId);
  let stage='menu_lookup',providerStatus=null,providerResult=null;
  try{

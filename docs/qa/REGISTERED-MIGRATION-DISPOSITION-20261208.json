@@ -2,7 +2,7 @@
   "base": "ffff0fbdcc44b30ed876130f7174ea08329b1112",
   "registrationSource": "6469fbe7cd1d0b9d390a03138aa353b256254905",
   "paymentsSource": "80b38601c75b92366d2183cbc0f228fdbb14c861",
-  "activeMigrationCount": 71,
+  "activeMigrationCount": 72,
   "scope": "source-only; not applied",
   "registered": [
     {
@@ -41,12 +41,6 @@
       "state": "included_in_canonical_source"
     }
   ],
-  "remainingPrerequisites": [
-    {
-      "path": "supabase/migrations/20261207183748_public_room_rate_limits.sql",
-      "blob": "2f0c65ce034aa9028fda8169899ce15ba45be33d",
-      "note": "Integrate only with matching HTTP admission hooks"
-    }
-  ],
-  "latestIntegratedBase": "1499762d30bc964e19dab0f779bc1356b05277e6"
+  "remainingPrerequisites": [],
+  "latestIntegratedBase": "16bf8ee48618a8905502b0668c87a97897e278c7"
 }

@@ -59,6 +59,7 @@ test('Stripe room checkout creates one idempotent hosted session and persists it
  const body={checkIn:'2030-11-13',checkOut:'2030-11-15',guests:2,roomTypeId:room,guestName:'Synthetic Guest',guestEmail:'guest@example.invalid',guestPhone:'',checkoutAttemptId:attemptId,quotedRateMinor:100000};
  const request=async(url,options={})=>{
   const u=new URL(url);calls.push({url:String(url),options});
+  if(u.pathname.endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
   if(u.pathname.endsWith('/hotel_checkout_sessions')&&options.method==='GET')return Response.json([]);
   if(u.pathname.endsWith('/hotel_create_quoted_checkout'))return Response.json([{reference,amount_minor:200000,currency:'NGN'}]);
   if(u.pathname.endsWith('/hotel_checkout_sessions')&&options.method==='PATCH'&&JSON.parse(options.body).payment_provider==='stripe')return Response.json([{reference,payment_provider:'stripe'}]);

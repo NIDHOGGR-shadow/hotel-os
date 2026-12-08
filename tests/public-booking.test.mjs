@@ -4,7 +4,18 @@ import {handlePublicAvailability,handlePaystackCheckout,hotelPaymentCallback} fr
 const env={SUPABASE_URL:'https://demo.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'test-only-service-key-xxxxxxxx',HOTEL_PROPERTY_ID:'00000000-0000-4000-8000-000000000001',PAYSTACK_SECRET_KEY:'sk_test_abcdef',HOTEL_PAYMENTS_ENABLED:'true'};
 const roomId='00000000-0000-4000-8000-000000000002';
 const data={checkIn:'2030-11-13',checkOut:'2030-11-15',guests:2,roomTypeId:roomId,guestName:'Guest Example',guestEmail:'guest@example.com',guestPhone:''};
-function response(){let code=200,body;return {setHeader(){},status(n){code=n;return this},json(v){body=v;return this},get(){return {code,body}}};}
+function response(){let code=200,body;const headers={};return {setHeader(k,v){headers[k]=v},status(n){code=n;return this},json(v){body=v;return this},get(){return {code,body,headers}}};}
+test('public availability and payment checkout fail closed at their per-IP request limits',async()=>{
+ const limit=async()=>Response.json({message:'Public request rate exceeded',code:'P0001',details:'55'},{status:400});
+ const available=response(),availabilityCalls=[];
+ await handlePublicAvailability({method:'GET',headers:{},query:{checkIn:data.checkIn,checkOut:data.checkOut,guests:'2'}},
+  available,env,async(url,options)=>{availabilityCalls.push(String(url));return limit();},Date.parse('2030-11-12T12:00:00Z'));
+ assert.equal(available.get().code,429);assert.equal(available.get().headers['Retry-After'],'55');assert.equal(availabilityCalls.length,1);
+ const checkout=response(),checkoutCalls=[];
+ await handlePaystackCheckout({method:'POST',headers:{},body:data},checkout,env,async(url,options)=>{checkoutCalls.push(String(url));return limit();},Date.parse('2030-11-12T12:00:00Z'));
+ assert.equal(checkout.get().code,429);assert.equal(checkout.get().headers['Retry-After'],'55');assert.equal(checkoutCalls.length,1);
+ assert.ok(!checkoutCalls.some(url=>url.includes('transaction/initialize')));
+});
 test('Live checkout is disabled unless the hotel is deliberately enabled',async()=>{
  for(const extra of [{HOTEL_PAYMENTS_ENABLED:'false'},{HOTEL_PROPERTY_ID:undefined},{PAYSTACK_SECRET_KEY:undefined}]){
   const res=response(),calls=[];
@@ -22,6 +33,7 @@ test('Authoritative room quote controls full Paystack amount and return URL',asy
  const res=response(),calls=[],now=Date.parse('2030-11-12T12:00:00Z');
  const mock=async(url,options)=>{
   calls.push({url:String(url),options});
+  if(String(url).endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
   if(String(url).endsWith('hotel_create_checkout')){
    const sent=JSON.parse(options.body);
    return Response.json([{reference:sent.p_reference,amount_minor:7800000,currency:'NGN'}]);
@@ -36,17 +48,20 @@ test('Authoritative room quote controls full Paystack amount and return URL',asy
  await handlePaystackCheckout({method:'POST',body:{...data,amountMinor:1,currency:'USD'}},res,env,mock,now);
  assert.equal(res.get().code,200);
  assert.match(res.get().body.authorizationUrl,/^https:\/\/checkout\.paystack\.com\//);
- assert.equal(calls.length,3);
- const paystackPayload=JSON.parse(calls[1].options.body);
+ assert.equal(calls.length,4);
+ const paystackCall=calls.find(x=>x.url.includes('api.paystack.co/transaction/initialize'));
+ const allocateCall=calls.find(x=>x.url.endsWith('hotel_create_checkout'));
+ const paystackPayload=JSON.parse(paystackCall.options.body);
  assert.equal(paystackPayload.amount,'7800000');
  assert.equal(paystackPayload.currency,'NGN');
  assert.equal(paystackPayload.callback_url,'https://hotel-os-livid.vercel.app/payment-callback.html');
- assert.equal(paystackPayload.reference,JSON.parse(calls[0].options.body).p_reference);
- assert.equal(calls[1].options.headers.Authorization,'Bearer sk_test_abcdef');
+ assert.equal(paystackPayload.reference,JSON.parse(allocateCall.options.body).p_reference);
+ assert.equal(paystackCall.options.headers.Authorization,'Bearer sk_test_abcdef');
 });
 test('Availability returns actual room categories from the database',async()=>{
  const res=response();let called=0;
  await handlePublicAvailability({method:'GET',query:{checkIn:data.checkIn,checkOut:data.checkOut,guests:'2'}},res,env,async (url,options)=>{
+  if(String(url).endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
   called++;assert.match(String(url),/hotel_public_availability/);return Response.json([{id:roomId,name:'Deluxe',capacity:2,nightly_rate_minor:4500000,available_rooms:2}]);
  },Date.parse('2030-11-12T12:00:00Z'));
  assert.equal(res.get().code,200);assert.equal(called,1);
@@ -79,6 +94,7 @@ test('checkout passes a configured hotel callback rather than the shared demo ho
  const res=response(),now=Date.parse('2030-11-12T12:00:00Z'),calls=[];
  const mock=async(url,options)=>{
   calls.push({url:String(url),options});
+  if(String(url).endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
   if(String(url).endsWith('hotel_create_checkout')){
    return Response.json([{reference:JSON.parse(options.body).p_reference,amount_minor:1500000,currency:'NGN'}]);
   }
@@ -93,7 +109,7 @@ test('checkout passes a configured hotel callback rather than the shared demo ho
  await handlePaystackCheckout({method:'POST',body:data,headers:{host:'attacker.example'}},res,
   {...env,HOTEL_PUBLIC_BASE_URL:'https://hotel.example/'},mock,now);
  assert.equal(res.get().code,200);
- assert.equal(calls.length,3);
+ assert.equal(calls.length,4);
 });
 
 test('Public inventory rejects malformed prices, duplicate room types, and invalid counts',async()=>{
@@ -110,7 +126,7 @@ test('Public inventory rejects malformed prices, duplicate room types, and inval
  async function requestRooms(payload){
   const res=response();
   await handlePublicAvailability({method:'GET',query:{checkIn:data.checkIn,checkOut:data.checkOut,guests:'2'}},
-   res,env,async()=>Response.json(payload),when);
+   res,env,async url=>String(url).endsWith('/hotel_consume_public_room_rate_limit')?Response.json(true):Response.json(payload),when);
   return res.get();
  }
  for(const malformed of invalid){
@@ -131,7 +147,7 @@ test('Public inventory rejects malformed prices, duplicate room types, and inval
 test('Availability upstream failures are private and never interpreted as a room list',async()=>{
  const res=response();
  await handlePublicAvailability({method:'GET',query:{checkIn:data.checkIn,checkOut:data.checkOut,guests:'2'}},
-  res,env,async()=>Response.json({message:'private SQL stack trace'},{status:503}),
+  res,env,async url=>String(url).endsWith('/hotel_consume_public_room_rate_limit')?Response.json(true):Response.json({message:'private SQL stack trace'},{status:503}),
   Date.parse('2030-11-12T12:00:00Z'));
  assert.equal(res.get().code,503);
  assert.ok(!JSON.stringify(res.get().body).includes('SQL stack trace'));
@@ -143,6 +159,7 @@ test('B04 a verified settlement racing initialization returns the same reference
  let reference,session=null,initializations=0;
  const adapter=async(url,options)=>{
   const target=new URL(url);
+  if(target.pathname.endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
   if(target.pathname.endsWith('/hotel_create_quoted_checkout')){
    reference=JSON.parse(options.body).p_reference;
    session={reference,status:'pending'};
@@ -179,6 +196,7 @@ test('B04 ambiguous initialization with unavailable storage retains the existing
  const body={...data,checkoutAttemptId:'00000000-0000-4000-8000-000000000004',quotedRateMinor:3900000};
  let reference;
  const adapter=async(url,options)=>{
+  if(url.endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
   if(url.endsWith('/hotel_create_quoted_checkout')){
    reference=JSON.parse(options.body).p_reference;
    return Response.json([{reference,amount_minor:7800000,currency:'NGN'}]);

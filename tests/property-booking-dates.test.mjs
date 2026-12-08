@@ -9,20 +9,20 @@ function response(){let status,data;return{setHeader(){},status(n){status=n;retu
 const rejected=()=>Response.json({code:'22023',message:'Invalid hotel-local stay dates'},{status:400});
 test('UTC yesterday is still sent to authoritative availability if possibly today at the property',async()=>{
  const res=response();let calls=0;
- await handlePublicAvailability({method:'GET',query:{...body,guests:'2'}},res,env,async(url,opts)=>{calls++;assert.match(url,/hotel_public_availability/);assert.equal(JSON.parse(opts.body).p_check_in,body.checkIn);return Response.json([]);},now);
+ await handlePublicAvailability({method:'GET',query:{...body,guests:'2'}},res,env,async(url,opts)=>{if(url.endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);calls++;assert.match(url,/hotel_public_availability/);assert.equal(JSON.parse(opts.body).p_check_in,body.checkIn);return Response.json([]);},now);
  assert.equal(calls,1);assert.equal(res.result().status,200);
 });
 test('hotel-local past arrival produces actionable 422 rather than a database outage',async()=>{
- const res=response();await handlePublicAvailability({method:'GET',query:{...body,guests:'2'}},res,env,async()=>rejected(),now);
+ const res=response();await handlePublicAvailability({method:'GET',query:{...body,guests:'2'}},res,env,async url=>url.endsWith('/hotel_consume_public_room_rate_limit')?Response.json(true):rejected(),now);
  assert.equal(res.result().status,422);assert.match(res.result().data.error,/today at the hotel/);
 });
 for(const [name,handler] of [['Paystack',handlePaystackCheckout],['Stripe',handleStripeCheckout]])test(name+' does not initialize provider for hotel-local invalid date',async()=>{
  const res=response(),calls=[];
- await handler({method:'POST',body},res,env,async(url,opts)=>{calls.push(url);if(url.includes('/hotel_checkout_sessions?'))return Response.json([]);if(url.endsWith('/hotel_create_quoted_checkout'))return rejected();throw Error('Provider must not be called');},now);
- assert.equal(res.result().status,422);assert.equal(calls.length,3);assert.equal(res.result().data.authorizationUrl,undefined);assert.ok(calls.every(url=>url.startsWith(env.SUPABASE_URL)));
+ await handler({method:'POST',body},res,env,async(url,opts)=>{calls.push(url);if(url.endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);if(url.includes('/hotel_checkout_sessions?'))return Response.json([]);if(url.endsWith('/hotel_create_quoted_checkout'))return rejected();throw Error('Provider must not be called');},now);
+ assert.equal(res.result().status,422);assert.equal(calls.length,4);assert.equal(res.result().data.authorizationUrl,undefined);assert.ok(calls.every(url=>url.startsWith(env.SUPABASE_URL)));
 });
 
 test('Unsupported property currency refuses an availability quote with 422',async()=>{
- const res=response();await handlePublicAvailability({method:'GET',query:{...body,guests:'2'}},res,env,async()=>Response.json({code:'22023',message:'Unsupported property currency'},{status:400}),now);
+ const res=response();await handlePublicAvailability({method:'GET',query:{...body,guests:'2'}},res,env,async url=>url.endsWith('/hotel_consume_public_room_rate_limit')?Response.json(true):Response.json({code:'22023',message:'Unsupported property currency'},{status:400}),now);
  assert.equal(res.result().status,422);assert.match(res.result().data.error,/hotel currency/);
 });
