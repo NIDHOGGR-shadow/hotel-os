@@ -18,6 +18,6 @@
 
 ## Result and limits
 
-**PASS:** All assertions in `/workspace/scratch/hotel-browser/guest-enquiry-retry-acceptance.mjs` passed after waiting for the asynchronous status updates. The dining payload assertions confirm that date/time/party size and selected venue reach the API request. The first harness run read the UI while it still said “Sending”; the harness was corrected to wait for the final status. No product code change was needed.
+**PASS:** The isolated Playwright recovery checks passed after waiting for asynchronous status updates. The dining payload assertions confirm that date/time/party size and selected venue reach the API request. The first harness run read the UI while it still said “Sending”; the harness was corrected to wait for the final status. No product code change was needed.
 
 This is a frontend contract/recovery check, not live API acceptance. The API responses were synthetic and isolated. Public availability, table/event booking, and event enquiry tracking remain unsupported; pending enquiry copy is therefore the correct outcome. No mobile device, assistive technology, staff account, or property operator acceptance was performed.
