@@ -5,6 +5,7 @@ const SIGNING=/^whsec_[A-Za-z0-9]+$/;
 const SESSION=/^cs_(test|live)_[A-Za-z0-9]+$/;
 const REFERENCE=/^hotel-[a-f0-9-]{36}$/i;
 const INTENT=/^pi_[A-Za-z0-9]+$/;
+const CHARGE=/^ch_[A-Za-z0-9]+$/;
 
 export function stripeMode(secret){return typeof secret==='string'?SECRET.exec(secret)?.[1]||null:null;}
 
@@ -50,6 +51,21 @@ export function validStripeSession(session,{reference,amountMinor,currency='NGN'
   intent.livemode===(environment==='live')&&intent.metadata?.hotel_reference===reference);
 }
 
+// Charge creation time is stable provider evidence for the automatic card
+// capture path, not the Checkout Session creation time or bank payout time.
+export function stripeChargeEvidence(session,expected){
+ if(!validStripeSession(session,expected))return null;
+ const intent=session.payment_intent,charge=intent.latest_charge;
+ if(!['automatic','automatic_async'].includes(intent.capture_method)||
+    !charge||charge.object!=='charge'||typeof charge.id!=='string'||!CHARGE.test(charge.id)||
+    charge.payment_intent!==intent.id||charge.status!=='succeeded'||charge.paid!==true||charge.captured!==true||
+    charge.amount!==expected.amountMinor||charge.amount_captured!==expected.amountMinor||
+    charge.currency?.toUpperCase()!==expected.currency||charge.livemode!==(expected.environment==='live')||
+    !Number.isSafeInteger(charge.created)||charge.created<session.created||charge.created>8640000000000)return null;
+ return {reference:expected.reference,stripe_checkout_session_id:session.id,stripe_payment_intent_id:intent.id,
+  amount_minor:expected.amountMinor,currency:expected.currency,environment:expected.environment,
+  paid_at:new Date(charge.created*1000).toISOString()};
+}
 export async function stripeRequest(path,secret,request=fetch,options={}){
  const mode=stripeMode(secret);
  if(!mode)throw Error('Stripe configuration unavailable');
@@ -64,7 +80,7 @@ export async function stripeRequest(path,secret,request=fetch,options={}){
 
 export async function retrieveStripeSession(id,secret,request=fetch){
  if(typeof id!=='string'||!SESSION.test(id))throw Error('Invalid Stripe session');
- const query=new URLSearchParams({'expand[]':'payment_intent'});
+ const query=new URLSearchParams({'expand[]':'payment_intent.latest_charge'});
  const session=await stripeRequest('checkout/sessions/'+encodeURIComponent(id)+'?'+query,secret,request);
  if(session.id!==id||session.object!=='checkout.session')throw Error('Invalid Stripe session response');
  return session;

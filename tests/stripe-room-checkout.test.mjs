@@ -5,7 +5,7 @@ import {handleStripeCheckout} from '../server/stripe-checkout.js';
 import {handleStripeWebhook} from '../server/stripe-webhook.js';
 import {handleStripePaymentStatus} from '../server/stripe-payment-status.js';
 import {checkoutReference} from '../server/checkout-attempt.js';
-import {stripeCheckoutForm,validStripeCheckoutResponse,validStripeSession,validateStripeSignature} from '../server/stripe-payments.js';
+import {stripeCheckoutForm,validStripeCheckoutResponse,validStripeSession,validateStripeSignature,stripeChargeEvidence} from '../server/stripe-payments.js';
 
 const property='00000000-0000-4000-8000-000000000001';
 const room='00000000-0000-4000-8000-000000000002';
@@ -21,7 +21,7 @@ const env={SUPABASE_URL:'https://demo.supabase.co',SUPABASE_SECRET_KEY:'sb_secre
 function response(){let status=200,body;return{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;},get(){return{status,body}}};}
 function stripeSession(overrides={}){return {id:sessionId,object:'checkout.session',mode:'payment',payment_status:'paid',status:'complete',
  client_reference_id:reference,metadata:{hotel_reference:reference},amount_total:200000,currency:'ngn',livemode:false,
- payment_intent:{id:paymentIntent,object:'payment_intent',status:'succeeded',amount:200000,amount_received:200000,currency:'ngn',livemode:false,metadata:{hotel_reference:reference}},created:Date.parse('2030-11-12T11:00:00Z')/1000,...overrides};}
+ payment_intent:{id:paymentIntent,object:'payment_intent',status:'succeeded',amount:200000,amount_received:200000,currency:'ngn',livemode:false,metadata:{hotel_reference:reference},capture_method:'automatic',latest_charge:{id:'ch_Abc123',object:'charge',payment_intent:paymentIntent,status:'succeeded',paid:true,captured:true,amount:200000,amount_captured:200000,currency:'ngn',livemode:false,created:Date.parse('2030-11-12T11:05:00Z')/1000}},created:Date.parse('2030-11-12T11:00:00Z')/1000,...overrides};}
 function signed(raw,secret=env.STRIPE_WEBHOOK_SECRET,at=now){const ts=Math.floor(at/1000);return't='+ts+',v1='+createHmac('sha256',secret).update(String(ts)+'.').update(raw).digest('hex');}
 
 test('Stripe signature checks exact raw payload and a bounded timestamp',()=>{
@@ -82,7 +82,7 @@ test('Signed Stripe webhook settles only a server-retrieved paid session',async(
  const req={method:'POST',headers:{'stripe-signature':signed(raw)},body:raw};
  const request=async(url,options={})=>{
   calls.push({url:String(url),options});const u=new URL(url);
-  if(u.pathname.endsWith('/hotel_checkout_sessions'))return Response.json([{reference,status:'initialized',amount_minor:200000,currency:'NGN',provider_session_id:sessionId}]);
+  if(u.pathname.endsWith('/hotel_checkout_sessions'))return Response.json([{reference,property_id:property,payment_provider:'stripe',status:'initialized',amount_minor:200000,currency:'NGN',provider_session_id:sessionId}]);
   if(u.origin==='https://api.stripe.com')return Response.json(stripeSession());
   if(u.pathname.endsWith('/rpc/hotel_complete_stripe_checkout'))return Response.json('confirmed');
   throw Error('Unexpected URL '+url);
@@ -91,6 +91,7 @@ test('Signed Stripe webhook settles only a server-retrieved paid session',async(
  assert.equal(res.get().status,200);assert.equal(res.get().body.bookingStatus,'confirmed');
  const settlement=calls.find(c=>c.url.includes('/rpc/hotel_complete_stripe_checkout'));
  assert.equal(JSON.parse(settlement.options.body).p_event_id,event.id);
+ assert.equal(JSON.parse(settlement.options.body).p_paid_at,'2030-11-12T11:05:00.000Z');
  assert.equal(calls.filter(c=>c.url.includes('api.stripe.com')).length,1);
 });
 
@@ -133,4 +134,33 @@ test('Stripe requires independently retrieved, fully paid and correctly scoped P
  for(const created of [null,0,NaN,Infinity,1e15,'123']){
   assert.equal(validStripeSession({...session,created},expected),false);
  }
+});
+
+test('Stripe capture evidence requires successful automatic card capture and stable provider time',()=>{
+ const session=stripeSession(),expected={reference,amountMinor:200000,currency:'NGN',environment:'test'};
+ assert.equal(stripeChargeEvidence(session,expected).paid_at,'2030-11-12T11:05:00.000Z');
+ const charge=session.payment_intent.latest_charge;
+ for(const patch of [{captured:false},{paid:false},{status:'pending'},{amount_captured:1},{payment_intent:'pi_other'},{livemode:true},{created:1},{currency:'usd'}]){
+  assert.equal(stripeChargeEvidence({...session,payment_intent:{...session.payment_intent,latest_charge:{...charge,...patch}}},expected),null);
+ }
+ assert.equal(stripeChargeEvidence({...session,payment_intent:{...session.payment_intent,capture_method:'manual'}},expected),null);
+});
+test('Late Stripe webhook preserves durable capture evidence and never confirms an expired booking',async()=>{
+ const event={id:'evt_Late123',type:'checkout.session.completed',data:{object:{id:sessionId,object:'checkout.session',client_reference_id:reference,metadata:{hotel_reference:reference},livemode:false,payment_status:'paid'}}};
+ const raw=Buffer.from(JSON.stringify(event)),calls=[];let stored;
+ const request=async(url,opts={})=>{
+  const u=new URL(url);calls.push({url:u,method:opts.method||'GET'});
+  if(u.pathname.endsWith('/hotel_checkout_sessions'))return Response.json([{reference,property_id:property,payment_provider:'stripe',status:'expired',amount_minor:200000,currency:'NGN',provider_session_id:sessionId}]);
+  if(u.hostname==='api.stripe.com')return Response.json(stripeSession());
+  if(u.pathname.endsWith('/rpc/hotel_complete_stripe_checkout'))return Response.json('manual_review');
+  if(u.pathname.endsWith('/stripe_verified_charges')){
+   if(opts.method==='POST'){stored=JSON.parse(opts.body);return new Response(null,{status:201});}
+   return Response.json(stored?[stored]:[]);
+  }
+  throw Error('Unexpected request');
+ };
+ const res=response();await handleStripeWebhook({method:'POST',headers:{'stripe-signature':signed(raw)},body:raw},res,env,request,now);
+ assert.equal(res.get().status,200);assert.equal(res.get().body.bookingStatus,'manual_review');assert.equal(res.get().body.processed,false);
+ assert.equal(stored.stripe_payment_intent_id,paymentIntent);assert.equal(stored.paid_at,'2030-11-12T11:05:00.000Z');
+ assert.equal(calls.filter(x=>x.method==='POST').length,2);
 });

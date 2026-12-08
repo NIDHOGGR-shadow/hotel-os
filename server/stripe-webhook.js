@@ -1,5 +1,6 @@
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
-import {stripeMode,validateStripeSignature,stripeRequest,validStripeSession} from './stripe-payments.js';
+import {stripeMode,validateStripeSignature,retrieveStripeSession,stripeChargeEvidence} from './stripe-payments.js';
+import {preserveStripeReviewEvidence} from './stripe-settlement-evidence.js';
 import {queueBookingReceipt} from './notification-outbox.js';
 
 const REF=/^hotel-[a-f0-9-]{36}$/i;
@@ -19,7 +20,7 @@ async function rawBody(req){
 export async function handleStripeWebhook(req,res,env=process.env,request=fetch,now=Date.now()){
  if(req.method!=='POST'){res.setHeader('Allow','POST');return reply(res,405,{error:'Method not allowed'});}
  const mode=stripeMode(env.STRIPE_SECRET_KEY),signing=env.STRIPE_WEBHOOK_SECRET;
- const db=supabaseAdminConfig(env),property=env.HOTEL_PROPERTY_ID;
+ const db=supabaseAdminConfig(env),property=typeof env.HOTEL_PROPERTY_ID==='string'?env.HOTEL_PROPERTY_ID.toLowerCase():null;
  if(!mode||!/^whsec_[A-Za-z0-9]+$/.test(signing||'')||!db||!UUID.test(property||'')||
    env.HOTEL_STRIPE_CHECKOUT_ENABLED!=='true'||env.HOTEL_PAYMENTS_ENABLED!=='true'||
    (env.VERCEL_ENV!=='production'&&mode==='live')||(env.VERCEL_ENV==='production'&&(mode!=='live'||env.HOTEL_REAL_PROPERTY_VERIFIED!=='true')))
@@ -40,21 +41,22 @@ export async function handleStripeWebhook(req,res,env=process.env,request=fetch,
  try{
   const headers=supabaseAdminHeaders(db);
   const query=new URLSearchParams({reference:'eq.'+reference,property_id:'eq.'+property,payment_provider:'eq.stripe',
-   provider_session_id:'eq.'+candidate.id,select:'reference,status,amount_minor,currency,provider_session_id',limit:'2'});
+   provider_session_id:'eq.'+candidate.id,select:'reference,property_id,payment_provider,status,amount_minor,currency,provider_session_id',limit:'2'});
   const lookup=await request(db.url+'/rest/v1/hotel_checkout_sessions?'+query,{headers,signal:AbortSignal.timeout(10000)});
   if(!lookup.ok)throw Error('Checkout lookup unavailable');
   const rows=await lookup.json();
   if(!Array.isArray(rows)||rows.length>1)throw Error('Ambiguous checkout record');
   if(!rows.length)return reply(res,200,{received:true,processed:false,bookingStatus:'unknown'});
   const stored=rows[0];
-  const session=await stripeRequest('checkout/sessions/'+encodeURIComponent(candidate.id)+'?'+new URLSearchParams({'expand[]':'payment_intent'}),env.STRIPE_SECRET_KEY,request);
-  if(!validStripeSession(session,{reference,amountMinor:stored.amount_minor,currency:stored.currency,environment:mode}))
-   return reply(res,200,{received:true,processed:false,bookingStatus:'manual_review'});
-  if(session.id!==candidate.id||candidate.livemode!==(mode==='live')||candidate.amount_total!==stored.amount_minor||
-    candidate.currency?.toUpperCase()!==stored.currency||candidate.payment_status!=='paid')
-   return reply(res,200,{received:true,processed:false,bookingStatus:'manual_review'});
-  const intent=typeof session.payment_intent==='string'?session.payment_intent:session.payment_intent?.id;
-  const paidAt=new Date(Number(session.created)*1000).toISOString();
+  if(stored.reference!==reference||stored.property_id!==property||stored.payment_provider!=='stripe'||stored.provider_session_id!==candidate.id||
+     candidate.livemode!==(mode==='live'))throw Error('Invalid Stripe checkout scope');
+  const session=await retrieveStripeSession(candidate.id,env.STRIPE_SECRET_KEY,request);
+  // An unpaid completion can legitimately precede an asynchronous success.
+  if(session.payment_status!=='paid')return reply(res,200,{received:true,processed:false,bookingStatus:'pending'});
+  const evidence=stripeChargeEvidence(session,{reference,amountMinor:stored.amount_minor,currency:stored.currency,environment:mode});
+  // Never acknowledge a paid event whose capture cannot be independently matched.
+  if(!evidence)throw Error('Paid event requires reconciliation');
+  const intent=evidence.stripe_payment_intent_id,paidAt=evidence.paid_at;
   const settled=await request(db.url+'/rest/v1/rpc/hotel_complete_stripe_checkout',{
    method:'POST',headers,body:JSON.stringify({p_property:property,p_reference:reference,p_session_id:session.id,
     p_payment_intent_id:intent,p_amount_minor:session.amount_total,p_currency:session.currency.toUpperCase(),
@@ -62,6 +64,8 @@ export async function handleStripeWebhook(req,res,env=process.env,request=fetch,
   if(!settled.ok)throw Error('Settlement unavailable');
   const bookingStatus=await settled.json();
   if(!['confirmed','unknown','manual_review','duplicate'].includes(bookingStatus))throw Error('Unexpected settlement response');
+  if(bookingStatus==='manual_review')await preserveStripeReviewEvidence({base:db.url,headers,property,stored,evidence,request});
+  if(bookingStatus==='unknown')throw Error('Checkout disappeared before settlement');
   let emailStatus='not_applicable';
   if(mode==='live'&&['confirmed','duplicate'].includes(bookingStatus)){
    // Settlement already queued the receipt. Opportunistic delivery is safe to
@@ -69,6 +73,6 @@ export async function handleStripeWebhook(req,res,env=process.env,request=fetch,
    try{emailStatus=await queueBookingReceipt({base:db.url,headers,env,request},{reference,isDemo:false});}
    catch{emailStatus='queued_or_review';}
   }
-  return reply(res,200,{received:true,processed:bookingStatus!=='duplicate',bookingStatus,emailStatus});
+  return reply(res,200,{received:true,processed:bookingStatus==='confirmed',bookingStatus,emailStatus});
  }catch{return reply(res,503,{error:'Unable to process Stripe webhook.'});}
 }
