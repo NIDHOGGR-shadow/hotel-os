@@ -1,0 +1,72 @@
+# Agent 03 — Payments and Worthkind identity handoff
+
+## Scope and provenance
+
+Assignment: `docs/agent-prompts/03-payments-worthkind-identity.md` on `docs/hotel-os-six-agent-prompts-20261208`.
+Designated branch: `release/payments-identity-completion`.
+Starting source: `a411ace9adf1dc31a26d077d88b401b3abbc7ef0`.
+Implementation commits:
+- `3dc91d76202f9e39fdb211a418ab0fbc555175d5`: Stripe PaymentIntent evidence and signature hardening.
+- `f99bd7cc9fc89ceb17d7ebd65efbaadc47da1cfc`: scoped Worthkind identity issuance and staff resolution.
+- `e4923260c055f7b5386e7cafc319e88d82739e5a`: configuration example and signed receipt authorization/redemption regression cases.
+
+The master engineering, security, payment, identity, validation, collaboration and test protocols govern this work. Source inspection and GitHub comparison are completed; runtime verification is NOT RUN. This handoff is not a release approval.
+
+## Implemented
+
+- Stripe settlement requires an expanded successful PaymentIntent, the exact intended and received amounts, matching currency, reference and environment, plus valid session creation timestamp. Webhook signatures reject duplicate or malformed timestamps and oversized headers; Stripe requests refuse redirects.
+- Existing Paystack webhook verification supports the documented legacy SHA512 HMAC scheme and the separately configured timestamped signature scheme. No rewrite of existing correct verification or production credentials.
+- Optional Worthkind signed service identities accompany existing receipt responses: `serviceIdentityStatus`, `serviceIdentityToken`, `serviceIdentityQr`. If the identity service is unavailable, the legacy receipt remains intact and signed identity status is explicitly unavailable.
+- Stay identity refers to the reservation UUID, not a room or payment ID. Food identity refers to the immutable UUID suffix of the existing food purchase reference. No schema changes or additional payment routes.
+- `POST /api/admin-reconciliation?service=receipt` accepts `{identityToken, action:"verify"|"redeem", version?}`. A legacy reference may not accompany the signed token. Verify performs no Hotel OS financial or attendance mutation. Redeem reuses existing payment/adjustment checks, role authorization, terminal claim and atomic food attendance. Replays cannot legitimately bypass the existing attendance rules.
+- For stay resolution, the verified checkout must be uniquely linked to the reservation within the configured property. Ambiguous links fail closed.
+- Unit/contract and handler regression tests cover malformed signatures, wrong scope, absent credentials, provider refusal, authorization, explicit actions, and repeat redemption. Test fixture responses are synthetic and are not provider acceptance.
+
+## Real identity contract
+
+Read the deployed Supabase Edge Function `service-identity`, version 1, project `hknumofcnaywhepntnbb` (Deke). The GitHub identity repository previously named in project context was inaccessible (404), so the deployed source is the inspected authority.
+
+Base: `https://hknumofcnaywhepntnbb.supabase.co/functions/v1/service-identity`.
+Service authentication: `Authorization: Bearer wk_<canonical base64url of 32 bytes>`.
+Issue: POST `/v1/identities/issue`, `{tenantId,type,recordId,includeQr:true}`.
+Resolve: POST `/v1/identities/resolve`, `{tenantId,token}`.
+Product is `hotel-os`; supported Hotel OS receipt adapter types are `stay` and `food`. The service checks the actual Ed25519 signature and scopes (product, environment, tenant, type and key ID). Local token header checks only validate response consistency. The identifiers are stable, signed service identifiers, not JWTs, user credentials, proof of payment, or authorization to fulfill. No token expiry is invented. Key and client retirement govern revocation. Hotel OS staff membership, payment evidence, current reservation/order state and redemption rules remain mandatory. No private key is stored in Hotel OS.
+
+## Credential inventory and configuration
+
+Read Vercel variable names and targets without decrypting values. Production hotel-os had registered PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET, PAYSTACK_PUBLIC_KEY, SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_PUBLISHABLE_KEY, HOTEL_PROPERTY_ID, HOTEL_PAYMENTS_ENABLED and HOTEL_REAL_PROPERTY_VERIFIED. Presence does not establish valid credentials or enabled flags. The inspected isolated QA project had preview Supabase configuration and payment flags; provider keys were not visible. STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, WK_IDENTITY_API_KEY and HOTEL_WORTHKIND_IDENTITY_ENABLED were not visible in the inspected projects. Secret values and hidden variables were not read. No credentials or flags changed.
+
+Required activation:
+- Service-side WK_SERVICE_IDENTITY_CONFIG: environment, Ed25519 product key records, scoped client records with SHA256 token digest, allowed operations, tenants and identity types. Generate distinct approved credentials per environment. Do not paste keys into issues or commits.
+- Hotel OS server-side WK_IDENTITY_API_KEY and HOTEL_WORTHKIND_IDENTITY_ENABLED (default false).
+- Confirm identity service environment matches VERCEL_ENV: production -> live; preview/development -> test. The inspected service is configured for one environment; provision an approved separate environment rather than changing a live environment for testing. The service is ACTIVE but authenticated readiness and secret installation have not been established.
+- Stripe merchant configuration, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, HOTEL_STRIPE_CHECKOUT_ENABLED, currency eligibility and callback origin require independent approval. Do not activate or make real payments from this branch.
+
+## Release acceptance matrix
+
+| Area | Source status | Runtime evidence |
+| --- | --- | --- |
+| Paystack room and dining | Existing NGN flows retained | NOT RUN on final branch |
+| Stripe room settlement | Hardened PaymentIntent verification | NOT RUN |
+| Signed receipt issuance and resolve | Implemented, opt-in, real service contract | NOT RUN / credentials not visible |
+| Signed receipt staff authorization and replay | Integrated existing attendance path | NOT RUN |
+| Owner Paystack refund and reconciliation | Existing code retained | NOT RUN |
+| Stripe refunds, disputes and attendance | Not completed; existing attendance denial retained | BLOCKED for provider-specific evidence and safe lifecycle design |
+| Other currencies, independent service/folio/balance payment flows | Not completed; Agent 04 currency/merchant and Agent 02 schema contracts needed | NOT RUN |
+| Cloud regression / database concurrency / physical QR / provider acceptance | Pending | NOT RUN |
+
+Important open issues: late Stripe payment evidence requires a durable charge/reconciliation record even when the hold has expired; existing SQL can return manual review before persisting that evidence. Stripe paid_at currently derives from Checkout Session creation rather than authoritative capture timing. Coordinate both with Agent 02, preserve audit history and review migration effects. Do not relax amount, refund, dispute or attendance checks to hide these gaps. Review integration conflicts with concurrent branches, particularly receipt-verification.js, before merge.
+
+## Verification and integration
+
+GitHub source changes are pushed and checked using exact-parent updates. Local GitHub access was unavailable (DNS failure); hosted full test execution was not performed and limited GitHub Actions were not triggered. No production transaction, deployment, secret change or merge performed by this agent. Automatic platform deployment state is unverified. No 25/50/75/100 runtime checkpoint can be marked PASS. Historical tests on other commits are not evidence for this branch.
+
+Agent 01: consume signed receipt fields and submit signed scanner verification/redemption using the explicit action contract; preserve legacy scanner compatibility.
+Agent 02: coordinate Stripe late settlement durability, capture timestamp, currency and adjustment records; do not introduce duplicate migrations.
+Agent 04: verify merchant eligibility, supported currency and fee/settlement contracts.
+Agent 05: run existing payment/receipt suites plus tests/worthkind-identity.test.mjs and updated receipt-attendance tests on integrated hosted source, real isolated Supabase concurrency, provider and signed service acceptance. Verify forged signatures, wrong property, wrong role, disabled configuration, revoked credentials and replay.
+Agent 06: review production configuration, activate only after acceptance; retain rollback and reconciliation evidence.
+
+Official references: https://paystack.com/docs/payments/webhooks/ ; https://docs.stripe.com/api/payment_intents/object ; https://docs.stripe.com/webhooks/signature .
+
+Release decision: NOT APPROVED. Source implementation and publication are not equivalent to a working deployed payment system.
