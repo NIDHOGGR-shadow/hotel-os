@@ -29,6 +29,16 @@ begin
    then raise exception 'Initial synthetic room settlement failed';end if;
  execute 'reset role';
  select id into strict folio from public.folios where property_id=p and reservation_id=reservation;
+ -- Older hosted QA settlement RPCs omit the room charge. Prove the new
+ -- adapter refuses that inconsistent ledger, then establish the fixture
+ -- expected from the integrated room settlement migration.
+ if not exists(select 1 from public.folio_entries where property_id=p and folio_id=folio and kind='room_charge' and source_id=reservation) then
+  execute 'set local role service_role';
+  if public.hotel_quote_folio_payment(p,booking) is not null then raise exception 'Incomplete room ledger accepted';end if;
+  execute 'reset role';
+  insert into public.folio_entries(property_id,folio_id,kind,amount_minor,description,source_id)
+   values(p,folio,'room_charge',150000,'Accommodation',reservation);
+ end if;
  insert into public.folio_entries(property_id,folio_id,kind,amount_minor,description) values(p,folio,'restaurant_charge',10000,'Synthetic restaurant balance');
  insert into auth.users(id,email) values(u,u::text||'@example.invalid'),(v,v::text||'@example.invalid');
  insert into public.staff_memberships(property_id,user_id,role,active) values(p,u,'owner',true);
