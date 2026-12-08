@@ -50,7 +50,8 @@
   const current=++version;
   if(detail&&!uuid.test(roomId||'')){root.setAttribute('aria-busy','false');renderDetail(null);return}
   root.setAttribute('aria-busy','true');
-  if(!detail)root.replaceChildren();
+  root.replaceChildren();
+  if(detail)root.append(el('h1','Loading room details…'));
   showStatus(detail?'Loading room details…':'Loading rooms…',true);
   try{
    const data=await promise;
@@ -72,4 +73,8 @@
  // Observe the initial fetch even when the URL is invalid; never leak an unhandled rejection.
  if(detail&&!uuid.test(roomId||''))guest.catalog.catch(()=>{});
  void load(guest.catalog);
+ // Refresh other catalog consumers after any successful or failed property retry.
+ // The existing version guard rejects older in-flight results without a new request.
+ window.addEventListener?.('hotel:property-updated',event=>{void load(Promise.resolve(event.detail));});
+ window.addEventListener?.('hotel:property-unavailable',()=>{void load(Promise.resolve(null));});
 })();
