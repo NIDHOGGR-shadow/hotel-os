@@ -4,6 +4,7 @@ const SECRET=/^sk_(test|live)_[A-Za-z0-9]+$/;
 const SIGNING=/^whsec_[A-Za-z0-9]+$/;
 const SESSION=/^cs_(test|live)_[A-Za-z0-9]+$/;
 const REFERENCE=/^hotel-[a-f0-9-]{36}$/i;
+const FOLIO_REFERENCE=/^folio-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const INTENT=/^pi_[A-Za-z0-9]+$/;
 const CHARGE=/^ch_[A-Za-z0-9]+$/;
 
@@ -40,7 +41,7 @@ export function validStripeSession(session,{reference,amountMinor,currency='NGN'
   session.object==='checkout.session'&&session.mode==='payment'&&
   session.payment_status==='paid'&&session.status==='complete'&&
   session.client_reference_id===reference&&session.metadata?.hotel_reference===reference&&
-  REFERENCE.test(reference||'')&&Number.isSafeInteger(session.amount_total)&&session.amount_total===amountMinor&&
+  (REFERENCE.test(reference||'')||FOLIO_REFERENCE.test(reference||''))&&Number.isSafeInteger(session.amount_total)&&session.amount_total===amountMinor&&
   typeof session.currency==='string'&&session.currency.toUpperCase()===currency&&
   session.livemode===(environment==='live')&&mode===environment&&
   Number.isSafeInteger(session.created)&&session.created>0&&session.created<=8640000000000&&

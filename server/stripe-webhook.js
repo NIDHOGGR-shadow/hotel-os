@@ -2,6 +2,7 @@ import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {stripeMode,validateStripeSignature,retrieveStripeSession,stripeChargeEvidence} from './stripe-payments.js';
 import {preserveStripeReviewEvidence,stripeCaptureIsUnadjusted,flagStripeCaptureForReview} from './stripe-settlement-evidence.js';
 import {queueBookingReceipt} from './notification-outbox.js';
+import {handleFolioStripeEvent,FOLIO_REF} from './folio-payments.js';
 
 const REF=/^hotel-[a-f0-9-]{36}$/i;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -32,9 +33,13 @@ export async function handleStripeWebhook(req,res,env=process.env,request=fetch,
  try{event=JSON.parse(raw.toString('utf8'));}catch{return reply(res,400,{error:'Invalid webhook JSON.'});}
  if(!event||typeof event!=='object'||Array.isArray(event)||!/^evt_[A-Za-z0-9]+$/.test(event.id||'')||typeof event.type!=='string')
   return reply(res,400,{error:'Invalid webhook event.'});
+ const candidate=event.data?.object,reference=candidate?.client_reference_id;
+ if(FOLIO_REF.test(reference||'')&&['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.expired'].includes(event.type)){
+  try{return reply(res,200,await handleFolioStripeEvent({db,property,mode,candidate,eventType:event.type,env,request}))}
+  catch{return reply(res,503,{error:'Unable to reconcile Stripe folio payment.'})}
+ }
  if(!['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type))
   return reply(res,200,{received:true,processed:false});
- const candidate=event.data?.object,reference=candidate?.client_reference_id;
  if(candidate?.object!=='checkout.session'||!REF.test(reference||'')||candidate.metadata?.hotel_reference!==reference||
    typeof candidate.id!=='string'||!/^cs_(test|live)_[A-Za-z0-9]+$/.test(candidate.id))
   return reply(res,422,{error:'Invalid checkout session identity.'});

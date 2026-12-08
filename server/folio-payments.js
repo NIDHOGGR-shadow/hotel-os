@@ -1,0 +1,256 @@
+import {createHash} from 'node:crypto';
+import {checkoutReference} from './checkout-attempt.js';
+import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
+import {hotelPaymentCallback} from './public-booking.js';
+import {stripeMode,stripeRequest,retrieveStripeSession,stripeChargeEvidence} from './stripe-payments.js';
+import {stripeAdjustmentList,summarizeStripeAdjustments,stripeLiveVerification} from './stripe-audit.js';
+import {stripeCaptureIsUnadjusted} from './stripe-settlement-evidence.js';
+import {config,resolveStaff} from './staff-reconciliation.js';
+
+const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const UUID4=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+export const FOLIO_REF=/^folio-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const STATES=new Set(['pending','initialized','verified','expired','manual_review']);
+const CATEGORIES=new Set(['laundry','spa','retail','cosmetics','transport','event','recreation','facility_appointment','other_service']);
+const FINANCE=new Set(['owner','manager','accountant']);
+const amount=x=>Number.isSafeInteger(x)&&x>0&&x<=100000000000;
+const reply=(res,status,body)=>{res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');return res.status(status).json(body)};
+function object(value){return value&&typeof value==='object'&&!Array.isArray(value)}
+function readBody(req){
+ let b=req.body;if(typeof b==='string'){if(b.length>4096)return null;try{b=JSON.parse(b)}catch{return null}}
+ return object(b)&&Buffer.byteLength(JSON.stringify(b),'utf8')<=4096?b:null;
+}
+export function folioPaymentReference(property,booking,attempt){
+ if(!UUID.test(property||'')||!/^hotel-[a-f0-9-]{36}$/.test(booking||'')||typeof attempt!=='string'||!UUID4.test(attempt))return null;
+ const h=createHash('sha256').update('hotel-os:folio-payment:v1:'+property.toLowerCase()+':'+booking+':'+attempt.toLowerCase()).digest('hex').slice(0,32);
+ return 'folio-'+h.slice(0,8)+'-'+h.slice(8,12)+'-8'+h.slice(13,16)+'-a'+h.slice(17,20)+'-'+h.slice(20);
+}
+function dbConfig(env){
+ const db=supabaseAdminConfig(env),property=typeof env.HOTEL_PROPERTY_ID==='string'?env.HOTEL_PROPERTY_ID.toLowerCase():null;
+ return db&&UUID.test(property||'')?{...db,property}:null;
+}
+function providerMode(env){
+ const mode=stripeMode(env.STRIPE_SECRET_KEY);
+ if(!mode||env.VERCEL_ENV==='production'&&(mode!=='live'||env.HOTEL_REAL_PROPERTY_VERIFIED!=='true')||
+    env.VERCEL_ENV!=='production'&&mode==='live')return null;
+ return mode;
+}
+function initiationEnabled(env){
+ const mode=providerMode(env),callback=hotelPaymentCallback(env);
+ return !!(mode&&callback&&env.HOTEL_PUBLIC_BASE_URL&&new URL(callback).hostname!=='hotel-os-livid.vercel.app'&&
+  env.HOTEL_PAYMENTS_ENABLED==='true'&&env.HOTEL_STRIPE_CHECKOUT_ENABLED==='true'&&env.HOTEL_STRIPE_FOLIO_ENABLED==='true'&&
+  /^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET||''));
+}
+async function rpc(db,name,params,request,headers=supabaseAdminHeaders(db)){
+ const r=await request(db.url+'/rest/v1/rpc/'+name,{method:'POST',headers,body:JSON.stringify(params),redirect:'error',signal:AbortSignal.timeout(12000)});
+ const data=await r.json().catch(()=>null);
+ if(!r.ok)throw Object.assign(Error('Folio operation unavailable'),{dbCode:data?.code});
+ return data;
+}
+async function rows(db,table,filters,request){
+ const response=await request(db.url+'/rest/v1/'+table+'?'+new URLSearchParams(filters),{method:'GET',headers:supabaseAdminHeaders(db),redirect:'error',signal:AbortSignal.timeout(10000)});
+ if(!response.ok)throw Error('Folio records unavailable');
+ const result=await response.json();if(!Array.isArray(result)||result.some(x=>!object(x)))throw Error('Invalid folio records');return result;
+}
+function validAttempt(a,property,reference,mode){
+ return object(a)&&a.property_id===property&&a.reference===reference&&FOLIO_REF.test(reference)&&UUID.test(a.folio_id||'')&&
+  amount(a.amount_minor)&&a.currency==='NGN'&&['live','test'].includes(a.environment)&&(!mode||a.environment===mode)&&
+  STATES.has(a.status)&&typeof a.expires_at==='string'&&Number.isFinite(Date.parse(a.expires_at))&&
+  (a.stripe_session_id==null?a.status==='pending':typeof a.stripe_session_id==='string'&&new RegExp('^cs_'+a.environment+'_[A-Za-z0-9]+$').test(a.stripe_session_id));
+}
+function project(a,status=a.status){return {reference:a.reference,amountMinor:a.amount_minor,currency:a.currency,status,paymentProvider:'stripe',recoveryRequired:['pending','initialized','manual_review'].includes(status)}}
+function sessionMatches(session,a){
+ return object(session)&&session.object==='checkout.session'&&session.mode==='payment'&&
+  typeof session.id==='string'&&new RegExp('^cs_'+a.environment+'_[A-Za-z0-9]+$').test(session.id)&&
+  (!a.stripe_session_id||a.stripe_session_id===session.id)&&session.client_reference_id===a.reference&&
+  session.metadata?.hotel_reference===a.reference&&session.metadata?.hotel_payment_kind==='folio'&&session.metadata?.hotel_property_id===a.property_id&&
+  session.amount_total===a.amount_minor&&session.currency?.toUpperCase()===a.currency&&session.livemode===(a.environment==='live')&&
+  Number.isSafeInteger(session.expires_at)&&session.expires_at===Math.floor(Date.parse(a.expires_at)/1000);
+}
+export function folioStripeForm(a,callback){
+ if(!validAttempt(a,a?.property_id,a?.reference)||typeof callback!=='string')throw Error('Invalid folio checkout');
+ const success=new URL(callback);success.pathname='/stay.html';success.search='';success.hash='';
+ success.searchParams.set('folio_payment',a.reference);
+ const cancel=new URL(success);cancel.searchParams.set('cancelled','1');
+ return new URLSearchParams({'mode':'payment','payment_method_types[0]':'card',
+  'line_items[0][price_data][currency]':a.currency.toLowerCase(),'line_items[0][price_data][unit_amount]':String(a.amount_minor),
+  'line_items[0][price_data][product_data][name]':'Hotel folio balance','line_items[0][quantity]':'1',
+  client_reference_id:a.reference,'metadata[hotel_reference]':a.reference,'metadata[hotel_payment_kind]':'folio',
+  'metadata[hotel_property_id]':a.property_id,'payment_intent_data[metadata][hotel_reference]':a.reference,
+  'payment_intent_data[metadata][hotel_payment_kind]':'folio','payment_intent_data[metadata][hotel_property_id]':a.property_id,
+  'payment_intent_data[capture_method]':'automatic',success_url:success.href,cancel_url:cancel.href,
+  expires_at:String(Math.floor(Date.parse(a.expires_at)/1000))});
+}
+function checkoutUrl(session){
+ try{const url=new URL(session.url);return session.status==='open'&&url.origin==='https://checkout.stripe.com'&&!url.username&&!url.password&&
+  /^\/c\/pay\/[A-Za-z0-9_-]+$/.test(url.pathname)&&url.search.length<2048&&url.hash.length<4096?url.href:null}catch{return null}
+}
+async function bind(db,a,session,request){
+ if(!sessionMatches(session,a))throw Error('Provider session conflicts with folio');
+ const bound=await rpc(db,'hotel_bind_folio_stripe_session',{p_property:db.property,p_reference:a.reference,p_session:session.id},request);
+ if(!validAttempt(bound,db.property,a.reference,a.environment)||bound.stripe_session_id!==session.id||bound.amount_minor!==a.amount_minor||bound.folio_id!==a.folio_id)throw Error('Stripe session not durably bound');
+ return bound;
+}
+async function currentCapture(session,a,env,request){
+ if(!sessionMatches(session,a))throw Error('Provider session conflicts with folio');
+ const evidence=stripeChargeEvidence(session,{reference:a.reference,amountMinor:a.amount_minor,currency:a.currency,environment:a.environment});
+ if(!evidence||session.payment_intent?.metadata?.hotel_payment_kind!=='folio'||session.payment_intent?.metadata?.hotel_property_id!==dbProperty(a))return null;
+ const charge=session.payment_intent.latest_charge,live=a.environment==='live';
+ let adjustments=null,unadjusted=false;
+ try{
+  const [refunds,disputes]=await Promise.all([stripeAdjustmentList('refunds',evidence.stripe_payment_intent_id,env.STRIPE_SECRET_KEY,request),stripeAdjustmentList('disputes',evidence.stripe_payment_intent_id,env.STRIPE_SECRET_KEY,request)]);
+  const summary=summarizeStripeAdjustments(refunds,disputes,{intent:evidence.stripe_payment_intent_id,charge:charge.id,currency:a.currency,amountMinor:a.amount_minor,live});
+  if(!Number.isSafeInteger(charge.amount_refunded)||charge.amount_refunded!==summary.refunds.processedMinor||
+    charge.refunded!==(charge.amount_refunded===a.amount_minor)||typeof charge.disputed!=='boolean'||(charge.disputed&&summary.disputes.count===0))throw Error('Adjustment history mismatch');
+  adjustments=summary;
+  unadjusted=stripeCaptureIsUnadjusted(session)&&summary.refunds.count===0&&summary.disputes.count===0;
+ }catch{}
+ return {evidence,chargeId:charge.id,adjustments,unadjusted};
+}
+function dbProperty(a){return a.property_id}
+async function settle(db,a,session,env,request){
+ if(!sessionMatches(session,a))throw Error('Invalid provider response');
+ if(session.payment_status!=='paid'){
+  if(session.status==='expired'&&session.payment_status==='unpaid'){
+   const status=await rpc(db,'hotel_expire_folio_payment',{p_property:db.property,p_reference:a.reference,p_session:session.id},request);
+   if(!STATES.has(status))throw Error('Expiry not acknowledged');
+   return project(a,status);
+  }
+  return project(a,a.status==='verified'?'manual_review':a.status);
+ }
+ const capture=await currentCapture(session,a,env,request);
+ if(!capture)throw Error('Paid folio capture not independently verified');
+ const {evidence,chargeId,unadjusted}=capture;
+ const status=await rpc(db,'hotel_settle_folio_stripe',{p_property:db.property,p_reference:a.reference,p_session:session.id,
+  p_intent:evidence.stripe_payment_intent_id,p_charge:chargeId,p_amount:a.amount_minor,p_currency:a.currency,p_environment:a.environment,
+  p_captured:evidence.paid_at,p_unadjusted:unadjusted},request);
+ if(!['verified','manual_review'].includes(status))throw Error('Folio settlement not acknowledged');
+ return project(a,status);
+}
+// POST only: original accountless checkout attempt is the existing guest
+// credential; a transfer code or payment reference alone is not sufficient.
+export async function handleFolioPayment(req,res,env=process.env,request=fetch,now=Date.now()){
+ if(req.method!=='POST'){res.setHeader('Allow','POST');return reply(res,405,{error:'Method not allowed'})}
+ if(req.headers?.['sec-fetch-site']==='cross-site')return reply(res,403,{error:'Use the hotel website'});
+ const origin=req.headers?.origin;
+ if(origin){try{if(origin!==new URL(env.HOTEL_PUBLIC_BASE_URL).origin)return reply(res,403,{error:'Use the hotel website'})}catch{return reply(res,403,{error:'Use the hotel website'})}}
+ if(typeof req.headers?.['content-type']!=='string'||req.headers['content-type'].split(';')[0].trim().toLowerCase()!=='application/json')return reply(res,415,{error:'JSON required'});
+ const b=readBody(req),db=dbConfig(env);
+ if(!db)return reply(res,503,{error:'Folio payments unavailable'});
+ if(!b||!['quote','start','status'].includes(b.action)||!checkoutReference(db.property,b.checkoutAttemptId))return reply(res,422,{error:'Invalid folio request'});
+ const booking=checkoutReference(db.property,b.checkoutAttemptId),mode=providerMode(env);
+ const keys=b.action==='quote'?['action','checkoutAttemptId']:b.action==='start'?['action','checkoutAttemptId','paymentAttemptId','amountMinor']:['action','checkoutAttemptId','reference'];
+ if(Object.keys(b).some(k=>!keys.includes(k)))return reply(res,422,{error:'Send one folio request'});
+ try{
+  if(b.action==='quote'){
+   if(env.HOTEL_STRIPE_FOLIO_ENABLED!=='true')return reply(res,503,{error:'Online folio payment is not enabled'});
+   const q=await rpc(db,'hotel_quote_folio_payment',{p_property:db.property,p_booking:booking},request);
+   if(q===null)return reply(res,404,{error:'Folio unavailable'});
+   if(!object(q)||q.currency!=='NGN'||typeof q.reviewRequired!=='boolean'||(q.amountMinor===null?!q.reviewRequired:!Number.isSafeInteger(q.amountMinor)||q.amountMinor<0||q.amountMinor>100000000000||q.reviewRequired)||
+      (q.activeReference===null?q.activeStatus!==null:!FOLIO_REF.test(q.activeReference||'')||!['pending','initialized','manual_review'].includes(q.activeStatus)))throw Error('Invalid folio quote');
+   return reply(res,200,{...q,checkoutAvailable:!q.reviewRequired&&q.amountMinor>0&&!q.activeReference&&initiationEnabled(env)});
+  }
+  if(!mode)return reply(res,503,{error:'Stripe payment verification unavailable'});
+  if(b.action==='status'){
+   if(typeof b.reference!=='string'||!FOLIO_REF.test(b.reference))return reply(res,422,{error:'Invalid payment reference'});
+   const a=await rpc(db,'hotel_get_folio_payment',{p_property:db.property,p_booking:booking,p_reference:b.reference},request);
+   if(a===null)return reply(res,404,{error:'Folio payment unavailable'});
+   if(!validAttempt(a,db.property,b.reference,mode))throw Error('Invalid folio payment record');
+   if(!a.stripe_session_id)return reply(res,200,project(a));
+   const session=await retrieveStripeSession(a.stripe_session_id,env.STRIPE_SECRET_KEY,request);
+   return reply(res,200,await settle(db,a,session,env,request));
+  }
+  const reference=folioPaymentReference(db.property,booking,b.paymentAttemptId);
+  if(!reference||!amount(b.amountMinor))return reply(res,422,{error:'Confirm the quoted balance'});
+  if(!initiationEnabled(env))return reply(res,503,{error:'Online folio payment is not enabled'});
+  let a=await rpc(db,'hotel_open_folio_payment',{p_property:db.property,p_booking:booking,p_reference:reference,p_amount:b.amountMinor,p_environment:mode},request);
+  if(a===null)return reply(res,404,{error:'Folio unavailable'});
+  if(['conflict','quote_changed','active_payment'].includes(a?.state))return reply(res,409,{error:'Balance or payment attempt changed. Check your folio before paying.',state:a.state});
+  if(!validAttempt(a,db.property,reference,mode)||a.amount_minor!==b.amountMinor)throw Error('Invalid payment allocation');
+  if(!['pending','initialized'].includes(a.status))return reply(res,409,project(a));
+  let session;
+  if(a.stripe_session_id)session=await retrieveStripeSession(a.stripe_session_id,env.STRIPE_SECRET_KEY,request);
+  else{
+   // Reuse exact parameters and key only while the original Stripe session can
+   // still be created. Do not blindly retry an uncertain expired initialization.
+   if(Date.parse(a.expires_at)-now<31*60000)return reply(res,409,project(a));
+   session=await stripeRequest('checkout/sessions',env.STRIPE_SECRET_KEY,request,{method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded','Idempotency-Key':'hotel-folio-'+reference},
+    body:folioStripeForm(a,hotelPaymentCallback(env))});
+   a=await bind(db,a,session,request);
+  }
+  if(!sessionMatches(session,a))throw Error('Invalid session identity');
+  const url=checkoutUrl(session);
+  if(a.status!=='initialized'||!url||session.payment_status!=='unpaid'){
+   return reply(res,409,await settle(db,a,session,env,request));
+  }
+  return reply(res,200,{...project(a),authorizationUrl:url});
+ }catch{return reply(res,503,{error:'Folio payment may already exist. Check its status before retrying.',recoveryRequired:true})}
+}
+// Called only after the shared webhook validates its raw Stripe signature.
+export async function handleFolioStripeEvent({db,property,mode,candidate,eventType,env,request=fetch}){
+ if(!FOLIO_REF.test(candidate?.client_reference_id||'')||candidate.object!=='checkout.session'||
+    candidate.metadata?.hotel_reference!==candidate.client_reference_id||candidate.metadata?.hotel_payment_kind!=='folio'||
+    typeof candidate.metadata.hotel_property_id!=='string'||!UUID.test(candidate.metadata.hotel_property_id)||
+    candidate.livemode!==(mode==='live'))throw Error('Invalid signed folio event');
+ if(candidate.metadata.hotel_property_id!==property)return {received:true,processed:false};
+ const reference=candidate.client_reference_id;
+ const list=await rows(db,'hotel_folio_payment_attempts',{property_id:'eq.'+property,reference:'eq.'+reference,limit:'2'},request);
+ if(list.length!==1||!validAttempt(list[0],property,reference,mode))throw Error('Scoped folio payment not found');
+ let a=list[0];
+ const session=await retrieveStripeSession(candidate.id,env.STRIPE_SECRET_KEY,request);
+ if(!sessionMatches(session,a))throw Error('Signed provider session conflicts with folio');
+ if(!a.stripe_session_id)a=await bind({...db,property},a,session,request);
+ const result=await settle({...db,property},a,session,env,request);
+ return {received:true,processed:result.status==='verified',folioPaymentStatus:result.status};
+}
+export async function handleStaffFolioPayment(req,res,env=process.env,request=fetch){
+ if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return reply(res,405,{error:'Method not allowed'})}
+ const db=config(env);
+ if(!db)return reply(res,503,{error:'Finance access unavailable'});
+ try{
+  const staff=await resolveStaff(req,db,request,FINANCE);
+  if(!staff)return reply(res,403,{error:'Finance access required'});
+  if(req.method==='POST'){
+   if(env.HOTEL_FOLIO_SERVICE_CHARGES_ENABLED!=='true')return reply(res,503,{error:'Service charging is not enabled'});
+   const b=readBody(req);
+   if(!b||Object.keys(b).length!==5||!UUID.test(b.reservationId||'')||!UUID4.test(b.serviceOrderId||'')||
+      !CATEGORIES.has(b.category)||!amount(b.amountMinor)||typeof b.approvalNote!=='string'||b.approvalNote.trim().length<10||b.approvalNote.trim().length>500)
+    return reply(res,422,{error:'A real approved service order, stay and exact amount are required'});
+   const token=req.headers?.authorization||req.headers?.Authorization;
+   const posted=await rpc(db,'hotel_post_approved_service_charge',{p_property:db.property,p_reservation:b.reservationId,p_order:b.serviceOrderId,
+    p_category:b.category,p_amount:b.amountMinor,p_approval:b.approvalNote.trim()},request,
+    {apikey:db.publicKey,Authorization:token,'Content-Type':'application/json',Accept:'application/json'});
+   if(posted!==b.serviceOrderId.toLowerCase())throw Error('Service charge not acknowledged');
+   return reply(res,200,{posted:true,serviceOrderId:posted,amountMinor:b.amountMinor,currency:'NGN'});
+  }
+  const ref=req.query?.reference;
+  if(ref!==undefined&&(typeof ref!=='string'||!FOLIO_REF.test(ref)))return reply(res,422,{error:'Invalid folio payment reference'});
+  const filters={property_id:'eq.'+db.property,order:'created_at.desc,reference',limit:ref?'2':'101'};
+  if(ref)filters.reference='eq.'+ref;
+  const list=await rows(db,'hotel_folio_payment_attempts',filters,request);
+  if(list.some(a=>!validAttempt(a,db.property,a.reference)))throw Error('Invalid scoped folio data');
+  if(!ref)return reply(res,200,{records:list.slice(0,100).map(a=>({...project(a),folioId:a.folio_id,createdAt:a.created_at})),hasMore:list.length>100,basis:'recorded_attempt_state'});
+  if(list.length!==1)return reply(res,list.length?503:404,{error:'Folio payment unavailable'});
+  const a=list[0],captureRows=await rows(db,'hotel_folio_stripe_captures',{reference:'eq.'+ref,limit:'2'},request);
+  if(captureRows.length>1)throw Error('Conflicting capture records');
+  const ledger=captureRows[0]??null;
+  const historical=!!ledger&&ledger.reference===ref&&ledger.stripe_session_id===a.stripe_session_id&&ledger.amount_minor===a.amount_minor&&ledger.currency===a.currency&&ledger.environment===a.environment;
+  const result={...project(a),folioId:a.folio_id,ledgerState:ledger?historical?'historical_match':'conflict':'missing',currentState:'unavailable',adjustments:null};
+  if(a.environment!=='live'||!stripeLiveVerification(env)||!a.stripe_session_id||ledger&&!historical)return reply(res,200,result);
+  const session=await retrieveStripeSession(a.stripe_session_id,env.STRIPE_SECRET_KEY,request);
+  if(!sessionMatches(session,a))return reply(res,200,{...result,currentState:'manual_review'});
+  if(session.payment_status!=='paid')return reply(res,200,{...result,currentState:a.status==='verified'?'manual_review':session.status==='expired'?'expired':'pending'});
+  const capture=await currentCapture(session,a,env,request);
+  if(!capture)return reply(res,200,{...result,currentState:'manual_review'});
+  const match=historical&&ledger.stripe_intent_id===capture.evidence.stripe_payment_intent_id&&ledger.stripe_charge_id===capture.chargeId&&
+    Date.parse(ledger.captured_at)===Date.parse(capture.evidence.paid_at);
+  const transactions=await rows(db,'payment_transactions',{property_id:'eq.'+db.property,folio_id:'eq.'+a.folio_id,provider:'eq.stripe',provider_reference:'eq.'+ref,limit:'2'},request);
+  const t=transactions.length===1?transactions[0]:null;
+  const finance=t&&t.status==='verified'&&t.amount_minor===a.amount_minor&&t.currency===a.currency&&UUID.test(t.id||'')?
+   await rows(db,'folio_entries',{property_id:'eq.'+db.property,folio_id:'eq.'+a.folio_id,kind:'eq.payment',source_id:'eq.'+t.id,limit:'2'},request):[];
+  const posted=finance.length===1&&finance[0].amount_minor===a.amount_minor;
+  return reply(res,200,{...result,ledgerState:match?'matched':ledger?'conflict':'missing',adjustments:capture.adjustments,
+   currentState:match&&posted&&a.status==='verified'&&capture.unadjusted?'verified_current':'manual_review'});
+ }catch(error){return reply(res,error?.dbCode==='42501'?403:error?.dbCode==='22023'||error?.dbCode==='23505'?409:503,{error:'Folio operation could not be verified'})}
+}
