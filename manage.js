@@ -431,7 +431,7 @@ function enquiryItem(record,eventStaff=[],conciergeStaff=[],facilityStaff=[],ser
         requestKey=window.crypto.randomUUID();try{sessionStorage.setItem(storageKey,requestKey);}catch{}
       }
       try{await operations('confirm_service_booking',{p_property:config.propertyId,p_enquiry:record.id,p_resource:selected.dataset.resource,p_slot:selected.value,p_request_key:requestKey,p_version:record.version});try{sessionStorage.removeItem(storageKey);}catch{}await reload();}
-      catch(error){availabilityMessage.textContent=(error.message||'Could not confirm this arrangement.')+' Refresh availability before trying again.';confirm.disabled=false;slotSelect.disabled=false;}
+      catch(error){availabilityMessage.textContent=error.message||'Could not confirm this arrangement. Refresh availability before trying again.';confirm.disabled=false;slotSelect.disabled=false;}
     });
     card.append(confirmForm,availabilityMessage);
   }
