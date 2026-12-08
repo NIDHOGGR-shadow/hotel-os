@@ -73,7 +73,13 @@ begin
   if x->>'closedAt' is null or x->>'note'<>'Synthetic reviewed day close' then raise exception 'Daily close failed';end if;
   if public.hotel_record_daily_close(p,d,fp,'Synthetic reviewed day close') is distinct from x then raise exception 'Daily close replay changed state';end if;
   begin perform public.hotel_record_daily_close(p,d,fp,'Different synthetic close note');raise exception 'Conflicting close accepted';exception when serialization_failure then null;end;
-  if public.hotel_daily_close_state(p,d) is distinct from x then raise exception 'Closed snapshot changed';end if;
+  y:=public.hotel_daily_close_state(p,d);
+  if (y-'currentReportChanged') is distinct from x or y->>'currentReportChanged' is distinct from 'false' then raise exception 'Closed snapshot or unchanged report flag invalid';end if;
+  execute 'reset role';
+  update public.rooms set room_number='OPS-QA-CHANGED' where property_id=p and id=rm;
+  execute 'set local role authenticated';
+  y:=public.hotel_daily_close_state(p,d);
+  if (y-'currentReportChanged') is distinct from x or y->>'currentReportChanged' is distinct from 'true' then raise exception 'Immutable close snapshot or changed report flag invalid';end if;
   execute 'reset role';
 
   -- BE-FOLIO-01: bounded, minimal, property-scoped service projection.
