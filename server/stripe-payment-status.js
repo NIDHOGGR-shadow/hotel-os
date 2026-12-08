@@ -1,6 +1,6 @@
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {stripeMode,retrieveStripeSession,stripeChargeEvidence} from './stripe-payments.js';
-import {preserveStripeReviewEvidence} from './stripe-settlement-evidence.js';
+import {preserveStripeReviewEvidence,stripeCaptureIsUnadjusted,flagStripeCaptureForReview} from './stripe-settlement-evidence.js';
 import {readCurrentStay} from './payment-observation.js';
 
 import {receiptQrFields} from './receipt-qr.js';
@@ -41,6 +41,10 @@ export async function handleStripePaymentStatus(req,res,env=process.env,request=
   }
   const evidence=stripeChargeEvidence(checkout,{reference,amountMinor:session.amount_minor,currency:session.currency,environment:mode});
   if(!evidence)return reply(res,200,{paymentStatus:'review',bookingConfirmed:false});
+  if(!stripeCaptureIsUnadjusted(checkout)){
+   await flagStripeCaptureForReview({base:db.url,headers,property,stored:session,evidence,request});
+   return reply(res,200,{paymentStatus:'review',bookingConfirmed:false,bookingStatus:'manual_review'});
+  }
   const paymentIntent=evidence.stripe_payment_intent_id,paidAt=evidence.paid_at;
   const settled=await request(db.url+'/rest/v1/rpc/hotel_complete_stripe_checkout',{
    method:'POST',headers,body:JSON.stringify({p_property:property,p_reference:reference,p_session_id:checkout.id,

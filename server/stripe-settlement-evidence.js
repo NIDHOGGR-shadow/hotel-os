@@ -20,3 +20,20 @@ export async function preserveStripeReviewEvidence({base,headers,property,stored
     typeof row.paid_at!=='string'||!Number.isFinite(Date.parse(row.paid_at)))throw Error('Conflicting Stripe capture evidence');
  return row;
 }
+
+// Never confirm a newly captured transaction that is already adjusted or
+// whose current adjustment flags cannot be established.
+export function stripeCaptureIsUnadjusted(session){
+ const charge=session?.payment_intent?.latest_charge;
+ return charge?.amount_refunded===0&&charge.refunded===false&&charge.disputed===false;
+}
+export async function flagStripeCaptureForReview(ctx){
+ const {base,headers,property,stored,evidence,request=fetch}=ctx;
+ await preserveStripeReviewEvidence(ctx);
+ if(stored.status==='verified')return;
+ const query=new URLSearchParams({reference:'eq.'+evidence.reference,property_id:'eq.'+property,payment_provider:'eq.stripe',
+  provider_session_id:'eq.'+evidence.stripe_checkout_session_id,status:'in.(pending,initialized,failed,expired,manual_review)'});
+ const result=await request(base+'/rest/v1/hotel_checkout_sessions?'+query,{method:'PATCH',headers:{...headers,Prefer:'return=minimal'},
+  body:JSON.stringify({status:'manual_review'}),signal:AbortSignal.timeout(10000),redirect:'error'});
+ if(!result.ok)throw Error('Stripe payment review state unavailable');
+}

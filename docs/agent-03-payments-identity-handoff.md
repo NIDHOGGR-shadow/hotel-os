@@ -9,6 +9,8 @@ Implementation commits:
 - `3dc91d76202f9e39fdb211a418ab0fbc555175d5`: Stripe PaymentIntent evidence and signature hardening.
 - `f99bd7cc9fc89ceb17d7ebd65efbaadc47da1cfc`: scoped Worthkind identity issuance and staff resolution.
 - `e4923260c055f7b5386e7cafc319e88d82739e5a`: configuration example and signed receipt authorization/redemption regression cases.
+- `b600b87820422fe79b8b58e9b60a2f7300292cd2`: independently verified capture evidence, late payment recovery and current stay check.
+- `2763b4d0624bc342964e371f7b1bfea1ec21c7dd`: Stripe-specific finance audit, controlled refund execution and attendance verification.
 
 The master engineering, security, payment, identity, validation, collaboration and test protocols govern this work. Source inspection and GitHub comparison are completed; runtime verification is NOT RUN. This handoff is not a release approval.
 
@@ -46,23 +48,27 @@ Required activation:
 
 | Area | Source status | Runtime evidence |
 | --- | --- | --- |
-| Paystack room and dining | Existing NGN flows retained | NOT RUN on final branch |
+| Paystack room and dining | Existing implementation retained; provider use deferred by Samuel | DEFERRED (not a pass) |
 | Stripe room settlement | Hardened PaymentIntent verification | NOT RUN |
 | Signed receipt issuance and resolve | Implemented, opt-in, real service contract | NOT RUN / credentials not visible |
 | Signed receipt staff authorization and replay | Integrated existing attendance path | NOT RUN |
 | Owner Paystack refund and reconciliation | Existing code retained | NOT RUN |
-| Stripe refunds, disputes and attendance | Not completed; existing attendance denial retained | BLOCKED for provider-specific evidence and safe lifecycle design |
+| Stripe refunds, disputes and attendance | Stripe-specific complete-history checks, owner-approved cancellation refund and verified attendance implemented | NOT RUN / real credentials outstanding |
 | Other currencies, independent service/folio/balance payment flows | Not completed; Agent 04 currency/merchant and Agent 02 schema contracts needed | NOT RUN |
 | Cloud regression / database concurrency / physical QR / provider acceptance | Pending | NOT RUN |
 
-Important open issues: late Stripe payment evidence requires a durable charge/reconciliation record even when the hold has expired; existing SQL can return manual review before persisting that evidence. Stripe paid_at currently derives from Checkout Session creation rather than authoritative capture timing. Coordinate both with Agent 02, preserve audit history and review migration effects. Do not relax amount, refund, dispute or attendance checks to hide these gaps. Review integration conflicts with concurrent branches, particularly receipt-verification.js, before merge.
+Late matching Stripe captures are recorded in the existing Stripe evidence ledger even after manual review; insert/readback is mandatory before acknowledgement. The evidence timestamp now uses the independently retrieved automatic card Charge creation time, not Checkout Session creation (not a claim of exact asynchronous capture time or payout time). Existing historical timestamps remain immutable. Refunded/disputed captures are routed to manual review instead of confirming a new booking. The browser callback checks current stay state; cancelled or checked-out stays are not active confirmed stays.
+
+Stripe reconciliation uses Stripe's own bounded refund/dispute history with exact charge, intent, amount, currency and completeness checks. Owner-approved cancellation refund execution is opt-in via HOTEL_STRIPE_REFUND_EXECUTION_ENABLED=false by default, in addition to the existing general refund activation. One immutable terminal claim per payment, stable Stripe idempotency key, no blind retry after ambiguous provider POST, and authoritative read-only recovery. This intentionally retains the approved one-refund-per-payment policy; subsequent partial refunds and already attended receipts require manual review. No real refund was issued.
+
+Hosted QA metadata check, project hotel-os-clean-acceptance-20261207 (slexgiqzikirwkhnidoy), December 8, 2026: Stripe charge/event tables exist with RLS enabled; anon/authenticated cannot SELECT; service_role can SELECT and INSERT; settlement RPC is executable by service_role only (anon/authenticated denied). **Additional finding:** service_role also has UPDATE and DELETE on both Stripe evidence tables and neither has user triggers. Agent 02 must review and enforce append-only permissions, including default grants. No shared database changes were made by Agent 03. The application writes are insert-only; this is not proof of database immutability. Review integration conflicts with concurrent branches before merge.
 
 ## Verification and integration
 
 GitHub source changes are pushed and checked using exact-parent updates. Local GitHub access was unavailable (DNS failure); hosted full test execution was not performed and limited GitHub Actions were not triggered. No production transaction, deployment, secret change or merge performed by this agent. Automatic platform deployment state is unverified. No 25/50/75/100 runtime checkpoint can be marked PASS. Historical tests on other commits are not evidence for this branch.
 
 Agent 01: consume signed receipt fields and submit signed scanner verification/redemption using the explicit action contract; preserve legacy scanner compatibility.
-Agent 02: coordinate Stripe late settlement durability, capture timestamp, currency and adjustment records; do not introduce duplicate migrations.
+Agent 02: verify late capture persistence against actual settlement RPC, remediate observed Stripe evidence UPDATE/DELETE privileges, coordinate currency and ledger contracts; no duplicate migration by Agent 03.
 Agent 04: verify merchant eligibility, supported currency and fee/settlement contracts.
 Agent 05: run existing payment/receipt suites plus tests/worthkind-identity.test.mjs and updated receipt-attendance tests on integrated hosted source, real isolated Supabase concurrency, provider and signed service acceptance. Verify forged signatures, wrong property, wrong role, disabled configuration, revoked credentials and replay.
 Agent 06: review production configuration, activate only after acceptance; retain rollback and reconciliation evidence.
@@ -70,3 +76,7 @@ Agent 06: review production configuration, activate only after acceptance; retai
 Official references: https://paystack.com/docs/payments/webhooks/ ; https://docs.stripe.com/api/payment_intents/object ; https://docs.stripe.com/webhooks/signature .
 
 Release decision: NOT APPROVED. Source implementation and publication are not equivalent to a working deployed payment system.
+
+## Follow-up scope
+
+Samuel directed that Paystack need not be used now. Existing Paystack routes remain intact; no provider payment, refund, or credential activation was performed. Continue with Stripe and Worthkind identity acceptance once the required service credentials and merchant configuration exist. Relevant Stripe API contracts: https://docs.stripe.com/api/charges/object ; https://docs.stripe.com/api/refunds/list ; https://docs.stripe.com/api/disputes/list ; https://docs.stripe.com/api/refunds/create . New regression tests remain NOT RUN; the only newly passed hosted checks are the specific metadata/privilege observations above, not the full test protocol. Agent 05 must integrate the latest Agent 03 head, not an earlier candidate, and verify final source.

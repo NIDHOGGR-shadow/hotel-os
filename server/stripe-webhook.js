@@ -1,6 +1,6 @@
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {stripeMode,validateStripeSignature,retrieveStripeSession,stripeChargeEvidence} from './stripe-payments.js';
-import {preserveStripeReviewEvidence} from './stripe-settlement-evidence.js';
+import {preserveStripeReviewEvidence,stripeCaptureIsUnadjusted,flagStripeCaptureForReview} from './stripe-settlement-evidence.js';
 import {queueBookingReceipt} from './notification-outbox.js';
 
 const REF=/^hotel-[a-f0-9-]{36}$/i;
@@ -56,6 +56,10 @@ export async function handleStripeWebhook(req,res,env=process.env,request=fetch,
   const evidence=stripeChargeEvidence(session,{reference,amountMinor:stored.amount_minor,currency:stored.currency,environment:mode});
   // Never acknowledge a paid event whose capture cannot be independently matched.
   if(!evidence)throw Error('Paid event requires reconciliation');
+  if(!stripeCaptureIsUnadjusted(session)){
+   await flagStripeCaptureForReview({base:db.url,headers,property,stored,evidence,request});
+   return reply(res,200,{received:true,processed:false,bookingStatus:'manual_review'});
+  }
   const intent=evidence.stripe_payment_intent_id,paidAt=evidence.paid_at;
   const settled=await request(db.url+'/rest/v1/rpc/hotel_complete_stripe_checkout',{
    method:'POST',headers,body:JSON.stringify({p_property:property,p_reference:reference,p_session_id:session.id,
