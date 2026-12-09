@@ -33,15 +33,15 @@ function mock(role='owner',charges=true,more=false,paymentMode='live'){
     if(text.includes('/staff_memberships?'))return Response.json(role?[{role}]:[]);
     if(text.includes('/hotel_checkout_sessions?')){
       return Response.json([
-        {reference:ref,amount_minor:100000,currency:'NGN',status:'verified',
+        {reference:ref,property_id:property,amount_minor:100000,currency:'NGN',status:'verified',
          reservation_id:'00000000-0000-4000-8000-000000000090',created_at:'2030-01-01T10:00:00Z'},
-        ...(more?[{reference:second,amount_minor:200000,currency:'NGN',status:'initialized',reservation_id:null,created_at:'2030-01-02T10:00:00Z'}]:[])
+        ...(more?[{reference:second,property_id:property,amount_minor:200000,currency:'NGN',status:'initialized',reservation_id:null,created_at:'2030-01-02T10:00:00Z'}]:[])
       ]);
     }
     if(text.includes('/paystack_verified_charges?')){
       return Response.json(charges?[
-       {reference:ref,amount_minor:100000,currency:'NGN',environment:paymentMode,paid_at:'2030-01-01T10:10:00Z'},
-       ...(more?[{reference:second,amount_minor:200000,currency:'NGN',environment:paymentMode,paid_at:'2030-01-02T10:10:00Z'}]:[])
+       {reference:ref,paystack_transaction_id:'123',amount_minor:100000,currency:'NGN',environment:paymentMode,paid_at:'2030-01-01T10:10:00Z'},
+       ...(more?[{reference:second,paystack_transaction_id:'124',amount_minor:200000,currency:'NGN',environment:paymentMode,paid_at:'2030-01-02T10:10:00Z'}]:[])
       ]:[]);
     }
     throw new Error('Unexpected upstream '+text);
@@ -126,9 +126,9 @@ test('Verified demo payment receipts support exact catalogue amounts but reject 
     {PAYSTACK_SECRET_KEY:'sk_test_abc',SUPABASE_URL:env.SUPABASE_URL,SUPABASE_SECRET_KEY:env.SUPABASE_SECRET_KEY},
     async url=>{
      if(String(url).includes('api.paystack.co'))return Response.json({status:true,data:{
-      reference:demonstration,status:'success',domain:'test',amount,currency:'NGN',metadata:{hotel_os_demo:true,demo_sku:sku},paid_at:'2030-01-01T10:00:00Z'
+      id:123,reference:demonstration,status:'success',domain:'test',amount,currency:'NGN',metadata:{hotel_os_demo:true,demo_sku:sku},paid_at:'2030-01-01T10:00:00Z'
      }});
-     return Response.json([{amount_minor:amount,currency:'NGN',environment:'test'}]);
+     return Response.json([{reference:demonstration,paystack_transaction_id:'123',amount_minor:amount,currency:'NGN',environment:'test'}]);
     });
    return r.value().body;
  }
@@ -150,7 +150,7 @@ test('Receipt interface and staff portal are present and browser JS syntax is va
  assert.match(callback,/guest-receipts\.js/);
  assert.match(callback,/saveVerified/);
  assert.match(callback,/Download receipt/);
- assert.match(guest,/Your receipts, all in one place/);
+ assert.match(guest,/<h1[^>]*>My receipts<\/h1>/);
  assert.match(finance,/id="exceptionsTab"/);
  assert.match(finance,/id="exportCsv"/);
  assert.match(finance,/staffLogin/);
@@ -163,4 +163,20 @@ test('Receipt interface and staff portal are present and browser JS syntax is va
  assert.match(guestScript,/else if\(!result\.receipt\)/);
  assert.match(guestScript,/HotelReceipts\?\.saveVerified/);
  assert.match(guestScript,/Download recovered receipt/);
+});
+
+test('QA-FIN-01 unauthenticated finance report is denied even without deployment configuration',async()=>{
+ for(const headers of [{},{authorization:'Basic example'},{authorization:'Bearer short'},{authorization:['Bearer '+token]}]){
+  const response=res(),backend=mock();
+  await handleAdminReconciliation({method:'GET',headers},response,{},backend.request.bind(backend));
+  assert.equal(response.value().code,403);
+  assert.equal(response.value().body.error,'Staff finance access required.');
+  assert.equal(backend.calls.length,0);
+ }
+});
+test('QA-FIN-02 token-shaped credential still requires configured finance infrastructure',async()=>{
+ const response=res(),backend=mock();
+ await handleAdminReconciliation({method:'GET',headers:{authorization:'Bearer '+token}},response,{},backend.request.bind(backend));
+ assert.equal(response.value().code,503);
+ assert.equal(backend.calls.length,0);
 });

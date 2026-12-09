@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hotel OS · Stay Signal</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f4ef;--card:#fffefa;--ink:#192421;--quiet:#505e58;--edge:#d9dfd8;--accent:#1b624a;--wash:#e3f0e7;font-family:system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#101714;--card:#17221d;--ink:#f0f6f0;--quiet:#b6c6bd;--edge:#3c4b43;--accent:#92e0b6;--wash:#233a2d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}main{max-width:720px;margin:auto;padding:clamp(20px,6vw,60px)}h1{font-size:clamp(38px,8vw,68px);line-height:1;letter-spacing:-.07em;margin:.3em 0}p{line-height:1.55;color:var(--quiet)}.kicker{font-size:.8rem;font-weight:700;letter-spacing:.17em;text-transform:uppercase;color:var(--accent)}.card{margin-top:30px;padding:clamp(16px,4vw,30px);background:var(--card);border:1px solid var(--edge);border-radius:22px}.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}button{font:inherit;font-weight:650;color:var(--ink);background:var(--card);border:1px solid var(--edge);border-radius:10px;padding:.65em .8em;cursor:pointer}button:hover{border-color:var(--accent)}button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.signal{display:flex;align-items:center;gap:14px;min-height:78px;border-radius:14px;background:var(--wash);padding:12px 14px}.bars{display:flex;align-items:end;justify-content:center;gap:3px;width:32px;flex:none;color:var(--accent)}.bars i{display:block;width:4px;height:18px;border-radius:4px;background:currentColor;transform-origin:bottom}.bars i:first-child{transform:scaleY(.45)}.bars i:nth-child(2){transform:scaleY(.7)}.signal[data-state=busy] i{animation:pulse 960ms ease-in-out 2}.signal[data-state=busy] i:nth-child(2){animation-delay:90ms}.signal[data-state=busy] i:nth-child(3){animation-delay:180ms}.signal[data-state=error] .bars{opacity:.5}@keyframes pulse{0%,100%{transform:scaleY(.4);opacity:.6}50%{transform:scaleY(1);opacity:1}}@media(prefers-reduced-motion:reduce){.signal[data-state=busy] i{animation:none}}.status{margin:0;color:var(--ink);font-weight:600}.details{min-height:100px;padding-top:12px}.skeleton{display:grid;gap:8px;margin-block:12px}.skeleton[hidden]{display:none}.skeleton i{background:var(--wash);border-radius:6px;height:12px;width:65%}.skeleton i+i{width:42%}
+</style>
+</head>
+<body><main>
+<p class="kicker">Hotel OS / Motion study</p><h1>Stay Signal.</h1>
+<p>A small signal while the hotel checks something. The page stays in place, the status says what is happening, and the motion stops when the answer arrives.</p>
+<section class="card" aria-label="Synthetic room availability demo">
+<div class="signal" id="signal" data-state="idle">
+<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+<p id="status" class="status" role="status" aria-live="polite" aria-atomic="true">Ready to check availability.</p>
+</div>
+<div class="details" id="details" aria-busy="false">
+<div id="skeleton" class="skeleton" hidden aria-hidden="true"><i></i><i></i></div>
+<p id="result">Choose a scenario below. This preview doesn’t connect to Hotel OS or make payments.</p>
+</div>
+<div class="controls" aria-label="Demo scenarios">
+<button data-case="fast">Quick success</button><button data-case="slow">Delayed success</button><button data-case="error">Recoverable error</button><button data-case="reset">Reset</button>
+</div></section>
+<p>Design prototype only · No network, libraries, remote fonts or images. Uses your system theme and reduced-motion preference.</p>
+</main>
+<script>
+const signal=document.querySelector('#signal'),status=document.querySelector('#status'),details=document.querySelector('#details'),skeleton=document.querySelector('#skeleton'),result=document.querySelector('#result');
+let show,finish,version=0;
+function render(state,label,body){
+ signal.dataset.state=state;
+ status.textContent=label;
+ details.setAttribute('aria-busy',String(state==='busy'));
+ skeleton.hidden=state!=='busy';result.hidden=state==='busy';
+ result.textContent=body;
+}
+document.querySelector('.controls').addEventListener('click',event=>{
+ const choice=event.target.closest('button')?.dataset.case;
+ if(!choice)return;
+ const run=++version;
+ clearTimeout(show);clearTimeout(finish);
+ render('idle','Ready to check availability.','No checkout or charge is created.');
+ if(choice==='reset')return;
+ show=setTimeout(()=>{if(run===version)render('busy','Checking room availability…','');},180);
+ finish=setTimeout(()=>{
+  if(run!==version)return;
+  clearTimeout(show);
+  if(choice==='error')render('error','Availability couldn’t be checked.','Nothing was booked. Try the check again.');
+  else render('done','Rooms are available.','Synthetic result: two rooms available for your selected dates.');
+ },choice==='fast'?90:1250);
+});
+</script></body></html>

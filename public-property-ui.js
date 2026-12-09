@@ -1,0 +1,100 @@
+'use strict';
+// Published profile and hotel-local calendar. No client-side publication or payment authority.
+(()=>{
+ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ const services=Object.freeze({dining:'Dining',event:'Meetings & events',housekeeping:'Housekeeping',laundry:'Laundry',room_service:'Room service',transport:'Transport',concierge:'Concierge assistance',facility_appointment:'Facility appointments'});
+ const date=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value?value:null;
+ const shift=(value,days)=>new Date(Date.parse(value+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
+ function localDate(timeZone,now=new Date()){
+  try{if(typeof timeZone!=='string'||!timeZone||timeZone.length>100)return null;const parts=new Intl.DateTimeFormat('en-GB',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);const get=k=>parts.find(p=>p.type===k)?.value;return date(get('year')+'-'+get('month')+'-'+get('day'));}catch{return null;}
+ }
+ function clock(data,now=new Date()){
+  const authoritative=date(data?.today),local=localDate(data?.timeZone,now);
+  if(!UUID.test(data?.propertyId||'')||!authoritative||!local)return null;
+  return Object.freeze({timeZone:data.timeZone,serverDay:authoritative,clientDay:local});
+ }
+ function day(clockValue,now=new Date()){
+  if(!clockValue)return null;
+  const local=localDate(clockValue.timeZone,now);if(!local)return null;
+  const elapsed=(Date.parse(local+'T00:00:00Z')-Date.parse(clockValue.clientDay+'T00:00:00Z'))/86400000;
+  return shift(clockValue.serverDay,elapsed);
+ }
+ function media(property,value){
+  if(value===null)return null;if(!UUID.test(property||'')||typeof value!=='string')return null;
+  try{const u=new URL(value),prefix='/storage/v1/object/public/hotel-media/'+property+'/property-media/';const file=u.pathname.slice(prefix.length),parts=file.split('.');if(u.protocol!=='https:'||u.username||u.password||u.port||u.search||u.hash||!(/^[a-z0-9-]+\.supabase\.co$/.test(u.hostname))||!u.pathname.startsWith(prefix)||parts.length!==2||!UUID.test(parts[0])||!['jpg','jpeg','png','webp'].includes(parts[1]))return null;return u.href;}catch{return null;}
+ }
+ function profile(data){
+  const p=data?.publicProfile;if(!UUID.test(data?.propertyId||'')||!p||typeof p!=='object'||!Number.isSafeInteger(p.version)||p.version<1)return null;
+  const limits={name:140,description:1600,address:300,email:254,phone:25};
+  if(Object.entries(limits).some(([key,max])=>typeof p[key]!=='string'||p[key].length>max||p[key]!==p[key].trim()||/[\u0000-\u001f\u007f]/u.test(p[key]))||p.name.length<2)return null;
+  if(p.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)||p.phone&&!/^[+0-9 ()-]{7,25}$/.test(p.phone))return null;
+  if(!Array.isArray(p.listedServices)||new Set(p.listedServices).size!==p.listedServices.length||p.listedServices.some(s=>!Object.hasOwn(services,s)))return null;
+  const logoUrl=media(data.propertyId,p.logoUrl),heroUrl=media(data.propertyId,p.heroUrl);
+  if(p.logoUrl!==null&&!logoUrl||p.heroUrl!==null&&!heroUrl)return null;
+  return Object.freeze({version:p.version,name:p.name,description:p.description,address:p.address,email:p.email,phone:p.phone,logoUrl,heroUrl,listedServices:Object.freeze([...p.listedServices])});
+ }
+ let hotelClock=null,currentProfile=null,currentCatalog=null,bookingMetadata=null,inFlight=null;
+ const validCurrency=value=>typeof value==='string'&&Intl.supportedValuesOf('currency').includes(value);
+ const bookingContext=()=>bookingMetadata&&hotelClock?Object.freeze({...bookingMetadata,today:day(hotelClock)}):null;
+ const today=()=>day(hotelClock)||shift(new Date().toISOString().slice(0,10),-1); // earliest possible date, server decides when unconfigured
+ const all=selector=>Array.from(document.querySelectorAll(selector));
+ const originals=new WeakMap();
+ const retain=element=>{if(!originals.has(element))originals.set(element,element.textContent);return originals.get(element);};
+ function render(p){
+  currentProfile=p;
+  const listed=new Set(p?.listedServices||[]);
+  const root=document.documentElement;
+  for(const s of Object.keys(services))root.setAttribute('data-hotel-'+s.replaceAll('_','-'),String(listed.has(s)));
+  const anyGuest=[...listed].some(s=>!['dining','event'].includes(s));
+  root.setAttribute('data-hotel-services',String(anyGuest));
+  root.setAttribute('data-hotel-experiences',String(listed.has('facility_appointment')||listed.has('transport')||listed.has('concierge')));
+  for(const node of all('.brand')){
+   const previous=retain(node);node.replaceChildren();
+   if(p?.logoUrl){const img=document.createElement('img');img.className='hotel-property-logo';img.alt='';img.hidden=true;img.addEventListener('load',()=>{img.hidden=false;},{once:true});img.addEventListener('error',()=>img.remove(),{once:true});img.src=p.logoUrl;node.append(img);}
+   const label=document.createElement('span');label.className='hotel-property-brand-name';label.textContent=p?.name||previous;node.append(label);if(node.tagName==='A')node.setAttribute('aria-label',(p?.name||'Hotel')+' home');
+  }
+  for(const node of all('[data-property-name]')){const old=retain(node);node.textContent=p?.name||old;}
+  for(const node of all('[data-property-description]')){const old=retain(node);node.textContent=p?.description||old;}
+  for(const node of all('[data-property-contact]')){
+   const old=retain(node);node.replaceChildren();
+   if(p?.address){const address=document.createElement('p');address.textContent=p.address;node.append(address);}
+   for(const [value,scheme] of [[p?.email,'mailto:'],[p?.phone,'tel:']])if(value){const line=document.createElement('p'),a=document.createElement('a');a.textContent=value;a.href=scheme+(scheme==='tel:'?value.replace(/[^+0-9]/g,''):encodeURIComponent(value));line.append(a);node.append(line);}
+   if(!node.childNodes.length)node.textContent=old;
+  }
+  for(const node of all('[data-property-listing]')){
+   const values=node.dataset.propertyListing.split(' ');node.dataset.listed=String(values.some(s=>listed.has(s)));
+  }
+  for(const node of all('[data-property-required]')){
+   const keys=node.dataset.propertyRequired.split(' ');const visible=keys.some(s=>listed.has(s));node.hidden=!visible;
+   const status=document.querySelector('[data-property-unavailable]');if(status){status.hidden=visible;status.querySelector('[data-property-status]').textContent=visible?'':p?'Service not currently offered.':'Service information unavailable. Contact the hotel.';}
+  }
+  for(const node of all('[data-property-services-list]')){
+   node.replaceChildren();for(const s of listed){const item=document.createElement('li');const a=document.createElement('a');a.textContent=services[s];a.href=s==='dining'?'/dining.html':s==='event'?'/events.html':'/services.html?topic='+encodeURIComponent(s)+'#request-service';item.append(a);node.append(item);}node.hidden=listed.size===0;
+  }
+  for(const select of all('#service-topic,#c-topic')){
+   for(const option of Array.from(select.options)){
+    const key=option.value==='events'?'event':option.value;const allowed=key==='services'?anyGuest:Object.hasOwn(services,key)?listed.has(key):true;
+    option.disabled=!allowed;option.hidden=!allowed;
+   }
+   if(select.selectedOptions[0]?.disabled)select.value=select.id==='c-topic'?'general':'';
+  }
+  // A valid published property profile may replace generic title text, not the room name.
+  const meta=document.querySelector('meta[name="description"]');if(meta){if(!originals.has(meta))originals.set(meta,meta.getAttribute('content')||'');meta.setAttribute('content',p?.description?p.description.slice(0,300):originals.get(meta));}const baseTitle=document.querySelector('title');if(baseTitle){const old=retain(baseTitle);document.title=p?old.replace(/\| Hotel$/, '| '+p.name):old;}
+ }
+ function loadCatalog(){
+  if(inFlight)return inFlight;
+  inFlight=(async()=>{
+   try{const response=await fetch('/api/public-catalog',{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error('Catalog unavailable');const data=await response.json();const nextClock=clock(data);if(!nextClock||!validCurrency(data.currency)||!Array.isArray(data.roomTypes))throw Error('Invalid catalog configuration');
+    currentCatalog=data;hotelClock=nextClock;bookingMetadata=Object.freeze({propertyId:data.propertyId,currency:data.currency,timeZone:data.timeZone});render(profile(data));window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:data}));return data;
+   }catch(error){currentCatalog=null;hotelClock=null;bookingMetadata=null;render(null);window.dispatchEvent(new CustomEvent('hotel:property-unavailable'));throw error;}
+   finally{inFlight=null;}
+  })();return inFlight;
+ }
+
+ const api={profile,media,clock,day,localDate,date,shift,today,bookingContext,get current(){return currentProfile;},get catalogData(){return currentCatalog;}};
+ window.HotelPropertyUI=Object.freeze(api);
+ // Pure helpers are also exercised independently by regression tests.
+ if(typeof document==='undefined'||!document.documentElement)return;
+ const catalog=loadCatalog();catalog.catch(()=>{});
+ window.HotelGuest={catalog,loadCatalog};
+})();

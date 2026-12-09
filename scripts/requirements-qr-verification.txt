@@ -1,0 +1,3 @@
+# Test-only independent decoder. No Python dependency in the deployed Node API.
+opencv-python-headless==4.13.0.92
+numpy==2.3.5

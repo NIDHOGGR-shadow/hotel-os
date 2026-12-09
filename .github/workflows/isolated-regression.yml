@@ -1,0 +1,97 @@
+name: Isolated Hotel OS regression
+on:
+  push:
+    branches: ['chatgpt/guest-experience-20261204']
+  pull_request:
+    branches: ['chatgpt/guest-experience-20261204']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.ref == 'refs/heads/chatgpt/guest-experience-20261204' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Install existing dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Run all isolated regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          tests=()
+          for file in tests/*.test.mjs; do
+            if [[ "$file" != "tests/live-production-smoke.test.mjs" ]]; then
+              tests+=("$file")
+            fi
+          done
+          test "${#tests[@]}" -gt 0
+          node --experimental-strip-types --test "${tests[@]}"
+      - name: Typecheck backend
+        run: npm run typecheck
+      - name: Independently decode production QR receipt images
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/hotel-qr-qa"
+          "$RUNNER_TEMP/hotel-qr-qa/bin/python" -m pip install --disable-pip-version-check -r scripts/requirements-qr-verification.txt
+          "$RUNNER_TEMP/hotel-qr-qa/bin/python" scripts/verify-receipt-qr.py
+
+  postgres-payment:
+    if: github.ref == 'refs/heads/chatgpt/guest-experience-20261204' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: hotel_os_ci
+          POSTGRES_PASSWORD: ci-fixture-only
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hotel_os_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Apply the complete repository migration chain to disposable PostgreSQL
+        env:
+          HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOTEL_TEST_PG_CONTAINER"
+          psql_ci() { docker exec -i "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -f -; }
+          psql_ci < scripts/ci-postgres-bootstrap.sql
+          for file in supabase/migrations/*.sql; do
+            psql_ci < "$file"
+          done
+      - name: Emulate Supabase service-role ledger grants in CI only
+        env:
+          HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: docker exec "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -c "grant select on public.paystack_verified_charges to service_role; grant select,insert on public.audit_events to service_role"
+      - name: Run rollback-only backend SQL fixtures
+        env:
+          HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in tests/sql/*.sql; do
+            docker exec -i "$HOTEL_TEST_PG_CONTAINER" psql -X -U postgres -d hotel_os_ci -v ON_ERROR_STOP=1 -f - < "$file"
+          done
+      - name: Verify SQL constraints and real concurrent transactions
+        env:
+          HOTEL_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: node --test tests/postgres-payment-concurrency.pg.mjs tests/postgres-reservation-approval.pg.mjs tests/postgres-stripe-settlement.pg.mjs tests/postgres-guest-stay-transfer.pg.mjs tests/postgres-guest-privacy.pg.mjs tests/postgres-department-booking.pg.mjs
+

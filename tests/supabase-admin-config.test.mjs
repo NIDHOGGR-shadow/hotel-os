@@ -28,12 +28,13 @@ test('Live room availability uses Supabase secret key correctly and displays all
  await handlePublicAvailability({method:'GET',query:{checkIn:'2030-11-25',checkOut:'2030-11-26',guests:'2'}},res,env,
   async(url,options)=>{
     calls.push({url:String(url),headers:options.headers});
+    if(String(url).endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
     return Response.json([{id:room,name:'Standard Room',capacity:2,nightly_rate_minor:100000,available_rooms:5}]);
   },Date.parse('2030-11-22T10:00:00Z'));
  assert.equal(res.get().code,200);
  assert.equal(res.get().body.rooms[0].availableRooms,5);
  assert.equal(res.get().body.rooms[0].nightlyRateMinor,100000);
- assert.equal(calls.length,1);
+ assert.equal(calls.length,2);
  assert.equal(calls[0].headers.Authorization,undefined);
  assert.equal(calls[0].headers.apikey,env.SUPABASE_SECRET_KEY);
 });
@@ -45,6 +46,7 @@ test('Checkout creates a server-priced hold with new secret key and passes its e
  const calls=[],res=response();
  await handlePaystackCheckout(req,res,env,async(url,options)=>{
    calls.push({url:String(url),options});
+   if(String(url).endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
    if(String(url).endsWith('/hotel_create_checkout')){
       assert.equal(options.headers.Authorization,undefined);
       assert.equal(options.headers.apikey,env.SUPABASE_SECRET_KEY);
@@ -56,12 +58,12 @@ test('Checkout creates a server-priced hold with new secret key and passes its e
    }
    if(String(url).includes('hotel_checkout_sessions?')){
       assert.equal(options.headers.Authorization,undefined);
-      return new Response(null,{status:204});
+      return Response.json([{reference:new URL(String(url)).searchParams.get('reference').slice(3),status:'initialized'}]);
    }
    throw new Error('Unexpected upstream URL');
  },Date.parse('2030-11-22T10:00:00Z'));
  assert.equal(res.get().code,200);
- assert.equal(calls.length,3);
+ assert.equal(calls.length,4);
 });
 test('A missing privileged server key never exposes inventory or creates payment checkout',async()=>{
  const bad={...env,SUPABASE_SECRET_KEY:undefined};

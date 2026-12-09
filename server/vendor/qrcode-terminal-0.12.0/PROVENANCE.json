@@ -1,0 +1,20 @@
+{
+  "repository": "https://github.com/gtanner/qrcode-terminal",
+  "tag": "0.12.0",
+  "tree": "90f66cf5c6b10bcb4358df96a9580f9eb383307b",
+  "source_directory": "vendor/QRCode",
+  "licenses": "Upstream Apache-2.0 with bundled QRCode for JavaScript MIT notice; original license and MIT text included.",
+  "source_git_blob_sha1": {
+    "LICENSE.upstream.txt": "07e74fd549beb4325c0f05f1085713d60fdca9f3",
+    "QR8bitByte.js": "94bf74f0e897de3d7c432d0d6f6422dcee8e471a",
+    "QRBitBuffer.js": "e2861f68d1b38a93e6630c3403c0769ba41af376",
+    "QRErrorCorrectLevel.js": "9b4b30099d033344b7b4da95f6774a36d132511c",
+    "QRMaskPattern.js": "f6fdeb53730c8b5aecec0182543955f112408df9",
+    "QRMath.js": "8f4a0370ebb32a2e93ae053fb475732215a2cd02",
+    "QRMode.js": "050c8a3037f60d1e034764035394c55bca34f3c3",
+    "QRPolynomial.js": "0c05f38ef324680c1cf53e57159567639177d546",
+    "QRRSBlock.js": "d150af174607997d03d501312c47a6969440a32a",
+    "QRUtil.js": "e5b7d5b3cc542b49373420ee2f3d3b1d14f2863b",
+    "index.js": "10eb8eb0a06aa50d0d3c508f886a7728f52e5d98"
+  }
+}

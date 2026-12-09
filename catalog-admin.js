@@ -77,12 +77,13 @@
         if(!form||!selector)return;
         selector.value=item.stock_item_id;
         if(item.low_stock)form.elements.namedItem('reason').value='receipt';
-        form.scrollIntoView({block:'center',behavior:'smooth'});
+        const disclosure=form.closest('details.action-disclosure');if(disclosure)disclosure.open=true;
+        form.scrollIntoView({block:'center',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
         form.elements.namedItem('quantity')?.focus({preventScroll:true});
       });
-      card.append(info,balance,action);stockRoot.append(card);
+      card.append(info,balance,action);inventoryRetryControl(card,'hotel-os.inventory-movement.v1:'+config.propertyId+':'+identity.id+':'+item.stock_item_id,'stock_adjustment',load);appendInventoryLedger(card,item.stock_item_id,item.unit);stockRoot.append(card);
     }
-    if(!stocks.length)stockRoot.append(node('p','There are no tracked supplies yet. Add an item and record its opening quantity as stock received.','helper'));
+    if(!stocks.length)stockRoot.append(node('p','No supplies yet.','helper'));
     options('recipeMenu',menus.filter(item=>item.active),'id',item=>item.name);
     options('recipeStock',stocks,'stock_item_id',item=>item.name+' ('+item.unit+')');
     options('movementStock',stocks,'stock_item_id',item=>item.name+' · '+amount(item.on_hand)+' '+item.unit);
@@ -95,7 +96,7 @@
     const index=++sequence,user=identity?.id;
     msg('menuStatus','Loading menu…',true);msg('stockStatus','Loading stock…',true);
     try{
-      const [menu,stock,recipe]=await Promise.all([operations('menu_items'),operations('stock_balances'),operations('recipe_ingredients')]);
+      const [menu,stock,recipe]=await Promise.all([operations('menu_items'),inventoryRecords('stock_balances'),operations('recipe_ingredients')]);
       if(index!==sequence||!allowed()||identity?.id!==user)return;
       menus=(menu.data||[]).sort((a,b)=>a.name.localeCompare(b.name));stocks=(stock.data||[]).sort((a,b)=>a.name.localeCompare(b.name));recipes=recipe.data||[];render();
       msg('menuStatus',menus.filter(item=>item.active).length+' published dishes. Edit a dish to change its name, price or visibility.',true);
@@ -132,10 +133,9 @@
     event.preventDefault();const form=event.currentTarget;if(!allowed()||!form.reportValidity())return;
     const reason=field(form,'reason').value,value=Number(field(form,'quantity').value),delta=reason==='waste'?-Math.abs(value):reason==='adjustment'?value:Math.abs(value);
     if(!Number.isFinite(delta)||delta===0){msg('stockMovementStatus','Enter a non-zero quantity.');return;}
-    const details={p_property:config.propertyId,p_item:field(form,'item').value,p_delta:delta,p_reason:reason},fingerprint=JSON.stringify(details);
-    if(pendingMovement?.fingerprint!==fingerprint)pendingMovement={fingerprint,key:crypto.randomUUID()};
+    const details={p_property:config.propertyId,p_item:field(form,'item').value,p_delta:delta,p_reason:reason},storageKey='hotel-os.inventory-movement.v1:'+config.propertyId+':'+identity.id+':'+details.p_item;let pending;
     const button=form.querySelector('button[type=submit]');button.disabled=true;msg('stockMovementStatus','Recording…',true);
-    try{await operations('stock_adjustment',{...details,p_request_key:pendingMovement.key});pendingMovement=null;field(form,'quantity').value='';await load();msg('stockMovementStatus','Movement saved. Daily opening and closing balances now include it.',true);}catch(error){msg('stockMovementStatus',error.message);}finally{button.disabled=false;}
+    try{pending=inventoryRequest(storageKey,details);await operations('stock_adjustment',{...details,p_request_key:pending.requestKey});clearInventoryRequest(storageKey);field(form,'quantity').value='';await load();msg('stockMovementStatus','Movement saved. Daily opening and closing balances now include it.',true);}catch(error){inventoryFailure(storageKey,pending,error);msg('stockMovementStatus',error.message);}finally{button.disabled=false;}
   });
   el('recipeForm').addEventListener('submit',async event=>{
     event.preventDefault();const form=event.currentTarget;if(!allowed()||!form.reportValidity())return;

@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <title>Marketing performance | Hotel OS</title>
-<style>
+<script>(()=>{let theme='system';try{theme=localStorage.getItem('hotel-os-staff-appearance')||'system'}catch{}const media=matchMedia('(prefers-color-scheme: dark)');const apply=()=>document.documentElement.dataset.staffTheme=theme==='dark'||theme!=='light'&&media.matches?'dark':'light';apply();media.addEventListener('change',apply)})();</script><style>
 :root{font-family:system-ui,-apple-system,sans-serif;color:#242322;background:#f7f5f1}
 *{box-sizing:border-box}body{margin:0;padding:clamp(16px,4vw,50px)}
 main{max-width:1120px;margin:auto}h1{font:normal clamp(30px,4vw,48px) Georgia,serif;margin:0 0 12px}
@@ -21,14 +21,18 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .caption{font-size:12px;color:#706960}table{width:100%;border-collapse:collapse;text-align:left}
 th,td{padding:11px;border-bottom:1px solid #e8e4dd;font-size:13px}
 .scroll{overflow-x:auto}.note{border-left:3px solid #946d4a;padding-left:16px;margin:20px 0}
+
+.hotel-admin-icon{width:1.2em;height:1.2em;flex:none;vertical-align:-.22em;margin-inline-end:6px} .button .hotel-admin-icon,button .hotel-admin-icon{margin-inline-end:0}
+.card{box-shadow:0 5px 18px #3828180b}.toolbar>label{min-width:0}input{min-width:0;width:min(100%,300px)}.toolbar button{min-height:44px}button:not(:disabled):hover{background:#62442d}button:not(:disabled):active{background:#50331f}.metric{overflow-wrap:anywhere}.card+.card{margin-top:16px}.grid .card+.card{margin-top:0}@media(max-width:480px){.toolbar{display:grid;grid-template-columns:1fr}.toolbar :is(input,select,button){width:100%;min-width:0}.grid{grid-template-columns:minmax(0,1fr)}}
+html[data-staff-theme=dark]{color-scheme:dark;background:#18191c;color:#f5f1ea}html[data-staff-theme=dark] :is(p,.caption){color:#c4beb5}html[data-staff-theme=dark] .metric{color:#f5f1ea}html[data-staff-theme=dark] :is(.card,input,select){background:#24272c;border-color:#4a4e55;color:#f5f1ea}html[data-staff-theme=dark] :is(th,td){border-color:#4a4e55}html[data-staff-theme=dark] button:not(:disabled){background:#d6b58a;color:#24201b;border-color:#d6b58a}html[data-staff-theme=dark] button:not(:disabled):hover{background:#c4a176}html[data-staff-theme=dark] button:not(:disabled):active{background:#b18a62}
 </style>
 </head>
 <body><main>
-<header><p style="text-transform:uppercase;letter-spacing:.2em;font-size:12px">Hotel OS / Private reporting</p><h1>Advertising & revenue</h1><p>Read-only performance for two different funnels: hotel guest bookings and Hotel OS sales to hotel owners. This page never creates or spends on ads.</p></header>
+<header><p style="text-transform:uppercase;letter-spacing:.2em;font-size:12px">Private reporting</p><h1>Advertising & revenue</h1><p>Read-only booking and sales reports.</p></header>
 <section class="toolbar" aria-label="Report access">
-<label>Reporting access token<input id="secret" type="password" placeholder="Token configured in Vercel" autocomplete="off"></label>
+<label>Report access<input id="secret" type="password" placeholder="Access token" autocomplete="off"></label>
 <label>Period<select id="days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label>
-<button id="load" type="button">Load report</button>
+<button id="load" type="button"><svg class="hotel-admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3v18h18M8 17v-5m4 5V7m4 10v-8"></path></svg>Load report</button>
 </section>
 <p id="status" role="status" aria-live="polite">Enter your report token to load private figures.</p>
 <div class="grid">
@@ -37,21 +41,21 @@ th,td{padding:11px;border-bottom:1px solid #e8e4dd;font-size:13px}
 <div class="card"><div class="caption">Ad spend</div><div class="metric" id="spend">—</div><div class="caption">Meta account currency</div></div>
 <div class="card"><div class="caption">Confirmed hotel payments</div><div class="metric" id="bookings">—</div><div class="caption">Live, verified transactions only</div></div>
 <div class="card"><div class="caption">Hotel booking revenue</div><div class="metric" id="revenue">—</div><div class="caption">Not yet attributed to ad campaigns</div></div>
-<div class="card"><div class="caption">Tracked Meta booking revenue</div><div class="metric" id="attributed">—</div><div class="caption">Consented UTM last-touch only</div></div>
-<div class="card"><div class="caption">Hotel OS ad link clicks</div><div class="metric" id="ownerAdClicks">—</div><div class="caption">Meta's reported owner-acquisition campaign clicks</div></div>
-<div class="card"><div class="caption">Hotel OS ad spend</div><div class="metric" id="ownerAdSpend">—</div><div class="caption">Separate owner-acquisition Meta account</div></div>
-<div class="card"><div class="caption">Hotel-owner enquiries</div><div class="metric" id="ownerLeads">—</div><div class="caption">Persisted demo requests in reporting period</div></div>
+<div class="card"><div class="caption">Tracked Meta booking revenue</div><div class="metric" id="attributed">—</div><div class="caption">Consented last-touch attribution</div></div>
+<div class="card"><div class="caption">Hotel OS ad link clicks</div><div class="metric" id="ownerAdClicks">—</div><div class="caption">Owner campaign clicks</div></div>
+<div class="card"><div class="caption">Hotel OS ad spend</div><div class="metric" id="ownerAdSpend">—</div><div class="caption">Owner campaign account</div></div>
+<div class="card"><div class="caption">Hotel-owner enquiries</div><div class="metric" id="ownerLeads">—</div><div class="caption">Recorded enquiries in period</div></div>
 <div class="card"><div class="caption">Qualified owner enquiries</div><div class="metric" id="ownerQualified">—</div><div class="caption">Reviewed lead pipeline, not ad clicks</div></div>
-<div class="card"><div class="caption">Active signed Hotel OS contracts</div><div class="metric" id="ownerContracts">—</div><div class="caption">Only active, signed and in-date recurring agreements</div></div>
-<div class="card"><div class="caption">Hotel OS contracted MRR / ARR</div><div class="metric" id="arr">—</div><div class="caption">Contracted recurring value, not cash collected</div></div>
+<div class="card"><div class="caption">Active signed Hotel OS contracts</div><div class="metric" id="ownerContracts">—</div><div class="caption">Active signed agreements</div></div>
+<div class="card"><div class="caption">Hotel OS contracted MRR / ARR</div><div class="metric" id="arr">—</div><div class="caption">Contracted value, not cash collected</div></div>
 </div>
 <section class="card"><h2>Hotel OS owner-acquisition campaigns</h2>
-<p>Link clicks come from Meta. Enquiries are counted only if the server received and stored the form after verification. Attribution is only recorded with the visitor's permission.</p>
-<div class="scroll"><table><thead><tr><th>Campaign</th><th>Impressions</th><th>Link clicks</th><th>Ad spend</th><th>Verified enquiries</th><th>Cost / enquiry</th></tr></thead>
+<p>Meta clicks, verified enquiries and consented attribution.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Hotel owner acquisition campaign records"><table><thead><tr><th>Campaign</th><th>Impressions</th><th>Link clicks</th><th>Ad spend</th><th>Verified enquiries</th><th>Cost / enquiry</th></tr></thead>
 <tbody id="ownerCampaigns"><tr><td colspan="6">No report loaded.</td></tr></tbody></table></div></section>
-<section class="card"><h2>Meta campaigns (hotel guest bookings)</h2><div class="scroll"><table><thead><tr><th>Campaign</th><th>Impressions</th><th>Link clicks</th><th>Spend</th><th>Tracked booking revenue</th><th>ROAS*</th></tr></thead><tbody id="campaigns"><tr><td colspan="4">No report loaded.</td></tr></tbody></table></div></section>
-<p class="note">Attribution limitation: tracked bookings use last-touch consented UTM campaign IDs and do not prove an ad caused a booking. ROAS* uses gross tracked booking value divided by recorded Meta spend in the same currency, excluding organic and unattributed bookings. Room revenue is not Hotel OS subscription ARR.</p>
-<p class="note">Owner campaign landing page: <a href="/hotel-os-for-hotels.html">Hotel OS for hotel owners</a>. Enquiries require server verification and a separate consented tracking setup. Contracted MRR and ARR are not evidence of cash received; collected subscription revenue remains unconnected.</p>
+<section class="card"><h2>Meta campaigns (hotel guest bookings)</h2><div class="scroll" tabindex="0" role="region" aria-label="Guest booking campaign records"><table><thead><tr><th>Campaign</th><th>Impressions</th><th>Link clicks</th><th>Spend</th><th>Tracked booking revenue</th><th>ROAS*</th></tr></thead><tbody id="campaigns"><tr><td colspan="4">No report loaded.</td></tr></tbody></table></div></section>
+<p class="note">ROAS = attributed gross booking value ÷ ad spend in the same currency. Attribution does not prove causation. Room revenue is not subscription ARR.</p>
+<p class="note">Owner campaign landing page: <a href="/hotel-os-for-hotels.html">Hotel OS for hotel owners</a>. Enquiries are verified. Campaign attribution is optional. Contracted MRR and ARR are not cash receipts; collected subscription revenue is unavailable.</p>
 </main>
 <script>
 'use strict';

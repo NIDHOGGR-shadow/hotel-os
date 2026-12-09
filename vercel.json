@@ -1,5 +1,21 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "git": {
+    "deploymentEnabled": {
+      "chatgpt/guest-experience-20261204": false,
+      "release/integrated-candidate": false
+    }
+  },
   "rewrites": [
+    {
+      "source": "/api/marketing-config",
+      "destination": "/api/public-availability?service=marketing-config"
+    },
+    {
+      "source": "/api/guest-stay",
+      "destination": "/api/public-availability?service=guest-stay"
+    },
     {
       "source": "/api/public-catalog",
       "destination": "/api/public-availability?service=catalog"
@@ -11,6 +27,10 @@
     {
       "source": "/api/food-checkout",
       "destination": "/api/public-availability?service=food"
+    },
+    {
+      "source": "/api/food-progress",
+      "destination": "/api/public-availability?service=food-progress"
     },
     {
       "source": "/api/food-receipt",
@@ -27,6 +47,18 @@
     {
       "source": "/api/staff-invite",
       "destination": "/api/admin-reconciliation?service=staff-invite"
+    },
+    {
+      "source": "/api/property-provisioning",
+      "destination": "/api/admin-reconciliation?service=property-provisioning"
+    },
+    {
+      "source": "/api/notification-worker",
+      "destination": "/api/admin-reconciliation?service=notification-worker"
+    },
+    {
+      "source": "/api/hold-expiration-worker",
+      "destination": "/api/admin-reconciliation?service=hold-expiration-worker"
     }
   ],
   "redirects": [

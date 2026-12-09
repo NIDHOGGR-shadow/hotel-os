@@ -1,0 +1,76 @@
+name: Integrated candidate hosted regression (free Linux)
+on:
+  push:
+    branches: ['release/integrated-candidate']
+    paths: ['.github/workflows/integrated-hosted-regression.yml', 'appearance-init.js', 'site-shell.css', 'site-shell.js', 'index.html', 'tests/navigation-modes.test.mjs', 'tests/guest-appearance.browser.mjs', 'supabase/migrations/20261209031259_catalog_gallery_parity_and_media_authorization.sql', 'tests/sql/catalog-gallery-parity.sql', 'server/booking-email.js', 'server/notification-outbox.js', 'tests/notification-outbox.test.mjs']
+permissions:
+  contents: read
+concurrency:
+  group: integrated-hosted-regression-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  regression:
+    if: github.ref == 'refs/heads/release/integrated-candidate' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Record exact source
+        run: git rev-parse HEAD
+      - name: Install declared dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Execute regression suite (no production smoke)
+        shell: bash
+        run: |
+          set -euo pipefail
+          tests=()
+          for file in tests/*.test.mjs; do
+            if [[ "$file" != "tests/live-production-smoke.test.mjs" ]]; then tests+=("$file"); fi
+          done
+          test "${#tests[@]}" -gt 0
+          node --experimental-strip-types --test "${tests[@]}"
+      - name: Typecheck
+        if: always()
+        run: npm run typecheck
+      - name: Build integrated source
+        if: always()
+        run: npm run build
+      - name: Verify independent QR decode
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/hotel-qr-qa"
+          "$RUNNER_TEMP/hotel-qr-qa/bin/python" -m pip install --disable-pip-version-check -r scripts/requirements-qr-verification.txt
+          "$RUNNER_TEMP/hotel-qr-qa/bin/python" scripts/verify-receipt-qr.py
+      - name: Compile all pinned hosted SQL suites (including notification lease repair)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; const m=JSON.parse(readFileSync("scripts/hosted-sql-acceptance.json","utf8")); const refs=[...new Set(Object.values(m.suites).flat().map(s=>s.ref))]; if(!refs.length||refs.some(r=>!/^[a-f0-9]{40}$/.test(r))) throw Error("Invalid source refs"); console.log(refs.join("\n"));' > "$RUNNER_TEMP/hotel-source-refs.txt"
+          mapfile -t refs < "$RUNNER_TEMP/hotel-source-refs.txt"
+          git fetch --no-tags --depth=1 origin "${refs[@]}"
+          node scripts/hosted-sql-acceptance.mjs list > "$RUNNER_TEMP/hotel-suites.txt"
+          test -s "$RUNNER_TEMP/hotel-suites.txt"
+          while IFS= read -r suite; do
+            node scripts/hosted-sql-acceptance.mjs compile "$suite" > "$RUNNER_TEMP/hotel-acceptance-$suite.sql"
+            test -s "$RUNNER_TEMP/hotel-acceptance-$suite.sql"
+            echo "COMPILED $suite"
+          done < "$RUNNER_TEMP/hotel-suites.txt"
+
+      - name: Verify guest appearance interactions in real Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/hotel-appearance-browser" --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.57.0
+          export HOTEL_QA_PLAYWRIGHT="$RUNNER_TEMP/hotel-appearance-browser/node_modules/playwright-core"
+          export HOTEL_QA_CHROME="$(command -v google-chrome || command -v chromium)"
+          test -x "$HOTEL_QA_CHROME"
+          node tests/guest-appearance.browser.mjs

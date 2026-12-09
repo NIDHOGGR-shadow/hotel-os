@@ -1,0 +1,108 @@
+{
+  "date": "2026-12-09",
+  "testSource": "e743f7fe644b582caeb8d6b6fdd59e4cf2185167",
+  "integrationEvidenceHead": "525300c5f08f58bd1f150c30f79a737c5a29850d",
+  "managedProject": "slexgiqzikirwkhnidoy",
+  "managedRuntime": {
+    "run_id": "7788fe06-c48a-4b5e-84de-308ae22ee061",
+    "claimed_at": "2026-12-09 02:39:37.570379+00",
+    "finished_at": "2026-12-09 02:39:45.690197+00",
+    "expired": true,
+    "result": {
+      "status": "PASS",
+      "checks": [
+        "Three genuine password sessions and wrong-password denial",
+        "Real JWT role/tenant RLS and session refresh",
+        "Real Storage upload/download byte equality, attachment and replacement",
+        "Existing real token denied after membership revocation; global logout revoked refresh",
+        "Independent overlapping DB sessions: last-room booking accepted once",
+        "Actual hold expiration RPC, replay safety and successful replacement booking"
+      ],
+      "cleanup": {
+        "properties": 0,
+        "users": 0,
+        "sessions": 0,
+        "objects": 0,
+        "reservations": 0,
+        "notifications": 0,
+        "migrations": 74
+      },
+      "concurrency": {
+        "pidA": 163127,
+        "pidB": 163133,
+        "firstLockTime": 1796783981.64062,
+        "secondAttemptTime": 1796783981.76863,
+        "firstReleaseTime": 1796783984.65035,
+        "accepted": 1,
+        "denied": 1,
+        "reservations": 1
+      },
+      "storage": {
+        "bytesPerFile": 68,
+        "sha256": "a005433934177ff34f1840493391d0d649c51ec8bce655db4d81aa640a3cdaf3",
+        "uploads": 2,
+        "deniedUploads": 6
+      },
+      "cleanupErrors": []
+    }
+  },
+  "managedRuntimeSchema": "72 canonical + two historical compatibility migrations; ran before final notification claim and runtime-grants repair. Do not attribute this actual Auth/Storage and booking concurrency execution to a later schema.",
+  "currentInstalled": {
+    "historyCount": 75,
+    "canonicalCount": 73,
+    "missing": [],
+    "legacyOnly": [
+      {
+        "version": "20261207195807",
+        "name": "20261207180000_reservation_email_outbox"
+      },
+      {
+        "version": "20261209023159",
+        "name": "20261208163257_notification_final_lease_recovery"
+      }
+    ],
+    "finalRepair": {
+      "version": "20261209024048",
+      "name": "20261209023505_canonical_notification_claim_and_runtime_grants"
+    }
+  },
+  "nativeRestore": {
+    "run": 48214688084,
+    "job": 147999393446,
+    "conclusion": "success",
+    "bytes": 758396,
+    "tables": 68,
+    "method": "pg_dump and pg_restore into a separate database on standard GitHub-hosted native PostgreSQL. Row digests and normalized schema match per integrated release report. Synthetic source, not managed production backup."
+  },
+  "retiredRunner": {
+    "slug": "wk-qa-runtime-20261209",
+    "id": "d0d74ca0-53e1-4e0e-81cc-0c7b4e27f2d2",
+    "version": 3,
+    "verifyJWT": true,
+    "sourceInspected": true,
+    "oneTimeAuthorizationExpired": true,
+    "finalHttpVerification": "BLOCKED; not retried"
+  },
+  "productionDeployment": {
+    "salesProject": "worthkind-hotel-os-sales",
+    "deployment": "dpl_875Us7XgFgyLjmjZVd2pfGBPNC7S",
+    "state": "READY",
+    "target": "production",
+    "alias": "worthkind-hotel-os-sales.vercel.app",
+    "gitCommitVerified": false,
+    "scope": "Sales project, not proof of exact 73-migration Hotel OS candidate deployment",
+    "candidateProductionAcceptance": "NOT RUN"
+  },
+  "notificationDelivery": {
+    "queueRecovery": "PASS in installed SQL and latest native concurrent-session suite",
+    "resendLiveDelivery": "NOT RUN",
+    "reason": "No Resend sender/API-key configuration visible for existing QA projects; no connected Resend provider found; recipient not designated."
+  },
+  "unverified": [
+    "Managed backup restore to independent Supabase project, including Auth/Storage file bytes and recovery of platform configuration",
+    "Exact current candidate deployed on approved production hotel project and read-only/authorized live smoke",
+    "Real Resend provider delivery evidence",
+    "Retired runner HTTP status; source and expired consumed authorization independently confirmed"
+  ],
+  "decision": "NO GO for production promotion until required environment gates close"
+}

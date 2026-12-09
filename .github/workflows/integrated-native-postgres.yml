@@ -1,0 +1,48 @@
+name: Integrated native PostgreSQL acceptance (free Linux)
+on:
+  push:
+    branches: ['release/integrated-candidate']
+    paths: ['.github/workflows/integrated-native-postgres.yml', 'tests/sql/rpc-authorization-boundary.sql']
+permissions:
+  contents: read
+concurrency:
+  group: integrated-native-pg-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  postgres:
+    if: github.ref == 'refs/heads/release/integrated-candidate' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      HOTEL_TEST_PG_NATIVE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Record exact source and native version
+        run: |
+          git rev-parse HEAD
+          /usr/lib/postgresql/16/bin/postgres --version
+      - name: Start isolated native database
+        run: bash scripts/hosted-native-postgres.sh start
+      - name: Apply every canonical migration in order
+        id: migrations
+        run: bash scripts/hosted-native-postgres.sh migrate
+      - name: Run all canonical rollback SQL fixtures
+        run: bash scripts/hosted-native-postgres.sh fixtures
+      - name: Execute real independent-session PostgreSQL tests
+        if: always() && steps.migrations.outcome == 'success'
+        run: node --test tests/postgres-payment-concurrency.pg.mjs tests/postgres-reservation-approval.pg.mjs tests/postgres-stripe-settlement.pg.mjs tests/postgres-guest-stay-transfer.pg.mjs tests/postgres-guest-privacy.pg.mjs tests/postgres-department-booking.pg.mjs
+      - name: Restore a real synthetic database backup and compare schema and contents
+        if: always() && steps.migrations.outcome == 'success'
+        run: bash scripts/hosted-native-postgres.sh restore
+      - name: Rehearse actual legacy production schema upgrade and seeded independent restore
+        if: always() && steps.migrations.outcome == 'success'
+        run: bash scripts/hosted-native-postgres.sh legacy-upgrade
+      - name: Stop disposable native database
+        if: always()
+        run: bash scripts/hosted-native-postgres.sh stop

@@ -1,8 +1,9 @@
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 
 const emailPattern=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const phonePattern=/^[+\d ()\-]{7,25}$/;
 const campaignPattern=/^\d{5,30}$/;
+const uuidV4=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const serviceHeaders=key=>({
   apikey:key,
   ...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),
@@ -38,7 +39,7 @@ function sameOrigin(req){
 }
 function parseBody(req){
   const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body||{});
-  if(raw.length>4096)throw new Error('oversize');
+  if(raw.length>12288)throw new Error('oversize');
   const body=JSON.parse(raw);
   if(!body||typeof body!=='object'||Array.isArray(body))throw new Error('invalid');
   return body;
@@ -59,18 +60,21 @@ export async function handleHotelOsLead(req,res,env=process.env,request=fetch){
     return reply(res,415,{error:'Please submit JSON.'});
   let input;
   try{input=parseBody(req);}catch{return reply(res,400,{error:'Invalid request.'});}
+  const submissionKey=input.submissionKey;
+  const action=input.action??'submit';
+  if(!['submit','status'].includes(action)||typeof submissionKey!=='string'||!uuidV4.test(submissionKey))
+    return reply(res,422,{error:'Invalid enquiry recovery key. Reload the form.'});
   // Honeypot: avoid revealing to automated spam that the submission was discarded.
-  if(clean(input.website,200))return reply(res,201,{received:true,reference:randomUUID()});
+  if(action==='submit'&&clean(input.website,200))return reply(res,201,{received:true,reference:randomUUID()});
   const hotelName=clean(input.hotelName,150),contactName=clean(input.contactName,120),
         email=clean(input.email,254).toLowerCase()||null,
         phone=clean(input.phone,25)||null,city=clean(input.city,120)||null,
         message=clean(input.message,1600)||null;
   const count=input.roomCount===''||input.roomCount===null||input.roomCount===undefined?null:Number(input.roomCount);
-  const token=clean(input.turnstileToken,4096);
-  if(hotelName.length<2||contactName.length<2||!input.consentToContact||
+  const token=typeof input.turnstileToken==='string'&&input.turnstileToken.length<=4096?input.turnstileToken.trim():'';
+  if(token.length<10||(action==='submit'&&(hotelName.length<2||contactName.length<2||input.consentToContact!==true||
       (email&&!emailPattern.test(email))||(phone&&!phonePattern.test(phone))||
-      (!email&&!phone)|| (count!==null&&(!Number.isInteger(count)||count<1||count>10000))||
-      token.length<10)
+      (!email&&!phone)|| (count!==null&&(!Number.isInteger(count)||count<1||count>10000)))))
     return reply(res,422,{error:'Please check the hotel name, contact details and consent.'});
   try{
     const verified=await request('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
@@ -81,22 +85,43 @@ export async function handleHotelOsLead(req,res,env=process.env,request=fetch){
     });
     const result=verified.ok?await verified.json():null;
     if(result?.success!==true)return reply(res,422,{error:'Verification expired. Please try again.'});
+    // Recovery requires fresh bot verification too. Return only existence and
+    // the opaque receipt, never the contact details or stored digest.
+    const lookup=async()=>{
+      const url=config.url+'/rest/v1/hotel_os_sales_leads?select=id,submission_fingerprint&submission_key=eq.'+submissionKey+'&limit=1';
+      const stored=await request(url,{method:'GET',headers:serviceHeaders(config.key),signal:AbortSignal.timeout(10000)});
+      if(!stored.ok)throw Error('storage');
+      const rows=await stored.json();
+      if(!Array.isArray(rows)||rows.length>1||(rows.length&&(!uuidV4.test(rows[0]?.id)||!(/^[0-9a-f]{64}$/).test(rows[0]?.submission_fingerprint))))throw Error('storage');
+      return rows[0]||null;
+    };
+    if(action==='status'){
+      const row=await lookup();
+      return reply(res,200,row?{received:true,reference:row.id}:{received:false});
+    }
     const campaign=input.consentToAttribution===true?input.campaign||{}:{};
     const payload={
       hotel_name:hotelName,contact_name:contactName,email,phone,city,
-      room_count:count,message,consent_at:new Date().toISOString(),
+      room_count:count,message,
       utm_source:utm(campaign.source,100),utm_medium:utm(campaign.medium,100),
       utm_campaign:utm(campaign.name,160),
       campaign_id:campaignPattern.test(String(campaign.id||''))?String(campaign.id):null
     };
-    const stored=await request(config.url+'/rest/v1/hotel_os_sales_leads?select=id',{
-      method:'POST',headers:serviceHeaders(config.key),
-      body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)
+    const fingerprint=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    const stored=await request(config.url+'/rest/v1/hotel_os_sales_leads?on_conflict=submission_key&select=id',{
+      method:'POST',headers:{...serviceHeaders(config.key),Prefer:'resolution=ignore-duplicates,return=representation'},
+      body:JSON.stringify({...payload,consent_at:new Date().toISOString(),submission_key:submissionKey,submission_fingerprint:fingerprint}),signal:AbortSignal.timeout(10000)
     });
     if(!stored.ok)throw new Error('storage');
     const rows=await stored.json();
-    if(!Array.isArray(rows)||!rows[0]?.id)throw new Error('storage');
-    return reply(res,201,{received:true,reference:rows[0].id});
+    if(!Array.isArray(rows)||rows.length>1)throw new Error('storage');
+    if(rows.length===1){if(!uuidV4.test(rows[0]?.id))throw Error('storage');return reply(res,201,{received:true,reference:rows[0].id});}
+    // ON CONFLICT DO NOTHING serializes competing inserts. The follow-up read
+    // recovers the winning receipt without mutating or duplicating its payload.
+    const existing=await lookup();
+    if(!existing)throw Error('storage');
+    if(existing.submission_fingerprint!==fingerprint)return reply(res,409,{error:'This enquiry key has already been used. Check the earlier receipt before making a new request.'});
+    return reply(res,200,{received:true,reference:existing.id});
   }catch{
     return reply(res,503,{error:'Unable to receive this request right now. Please try again later.'});
   }

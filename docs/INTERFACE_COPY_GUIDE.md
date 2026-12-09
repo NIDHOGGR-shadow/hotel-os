@@ -1,0 +1,47 @@
+# Hotel OS interface copy
+
+The interface uses short labels, concise operational warnings and optional contextual help. Backend rules and implementation details do not belong in default screen copy. Never remove required consent, permission, payment, privacy, safety or failure information. The following original management explanations were reviewed for the compact layout.
+
+- Rooms, rates, guests and daily operations in one workspace.
+- Sign in with the account approved by your HOTEL owner.
+- Enter the email address associated with your approved HOTEL account.
+- Use a personal password to accept your invitation.
+- Access is based on the role assigned by the HOTEL owner.
+- Manage reservations, room availability, staff operations and dining from one workspace.
+- Changes are saved to your hotel records and limited by staff permissions.
+- Latest recorded staff and system changes for this property. Guest notes and private details are omitted from this summary.
+- Review preparation, assignments, service exceptions and attendance.
+- For a dish that tracks ingredients, add each stock item used per serving.
+- Actual quantities for food, drinks and supplies. Receive purchases into stock, record waste or adjustments, and monitor low-stock alerts. These figures come from recorded movements.
+- Only the HOTEL owner can authorize access. Staff do not self-register; they receive a private invitation by email.
+- Staff access is invitation-only. Your account must be approved by the HOTEL owner.
+- If an account exists, you will receive a secure recovery link. Staff access remains invitation-only.
+- Your HOTEL owner has approved your account. Set a personal password to finish accepting the invitation.
+- Add a category, nightly price and room number. Published rooms are available for dates without an overlapping reservation.
+- The latest 100 requests permitted for your role. A request needs staff follow-up; it is not a confirmed booking.
+- Only information you explicitly publish appears to guests. Publishing does not enable payments or guarantee a service is available. Only upload promotional photographs you have permission to publish; the existing media bucket is public even for drafts.
+- Only publish consented reviews that contain no private information. Do not edit a guest's words or reject a review merely because it is negative.
+- Assign pending checkout cleaning to an active housekeeping team member. Assignment does not mark a room clean or change its readiness.
+- A cleaned room stays unavailable until an owner or manager records the checklist and approves readiness.
+- Escalated rooms stay out of service. After facilities resolves an issue, housekeeping must clean and pass inspection before the room is ready.
+- These NGN prices are stored in the hotel database. A changed price applies to new reservations; existing confirmed reservations retain their recorded amounts.
+- Choose a photo from your device. The room photo will appear on the guest website after the category and a physical room are published.
+- Standard, Deluxe and other categories contain their own numbered rooms. Ready means prepared for guests; actual availability depends on reservations and dates. Checkout turnover rooms must pass inspection before they can be marked ready. Use Housekeeping & maintenance for the turnover workflow.
+- Search bookings and check guests in or out. Cancellation, date changes and no-show requests require an authorized hotel decision. A request never releases a room or sends a refund.
+- Messages from your hotel website: contact questions, dining requests, event enquiries and guest services. These are enquiries, not confirmed reservations. Contact each guest, update their status and keep internal notes here.
+- Inventory staff request manager approval before an order is marked submitted. Approval does not send a supplier message or make a payment.
+- Inventory staff submit a shelf count. Review the recorded variance against the current ledger before approving; if stock changed after the count, the count becomes stale and no correction is posted.
+- Scan a receipt or enter its reference. Checking payment does not mark the service as attended.
+- Orders with a recorded payment. Verify each receipt before handing over service. A preparation or delivery issue does not refund a payment.
+- Withdraw hotel access for an unaccepted invitation. This does not remove an email already sent or delete its sign-in identity; a withdrawn invitation cannot grant access.
+- Only the owner can change a non-owner account's role or access. Changes are enforced by the database and recorded in the audit log.
+- Account roles are assigned by the owner and enforced in the database. Invitation links expire after seven days. Ownership changes require a separate process.
+- Inventory staff create internal orders for manager approval. After approval, staff can record deliveries into stock. Hotel OS does not message or pay suppliers.
+- Finalized internal POS orders, including food charged to a room. These sales are separate from payment receipts and paid web dining orders.
+- Historical gross, separately matched to live payment records. Do not add this amount to other payment totals without reconciling overlap. Attendance reflects the state at report time.
+- Opening + received − food use − waste + other changes = closing. Each item's closing balance carries into the next day.
+- Close records the reviewed hotel ledger for this day. Bank settlements, cash counts and refunds require separate review.
+- Managers define hotel-local availability. Each venue or vehicle slot accepts one booking within its party limit. Facility and concierge slots may accept multiple appointments. Assigned staff confirm specific slots.
+- Use the item's unit. Received and returned-to-stock quantities add stock; waste is deducted. Use adjustments only for authorized corrections, not to duplicate a purchase delivery.
+- Room and food ledger matches are historical gross amounts before adjustments and fees, not current net revenue. Audit individual payments to check current provider evidence.
+- This table comes from hotel checkout sessions and payment-verification records in Supabase. Local browser receipts are not considered financial evidence. Only confirmed, amount-matched records count toward the displayed page totals. Reviews record an audit note, not a payment adjustment. This is an operational report, not a bank settlement report.

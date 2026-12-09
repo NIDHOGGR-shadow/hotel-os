@@ -6,6 +6,7 @@
 <meta name="description" content="Build a direct-booking website and hotel operations workflow with Hotel OS. Request a walkthrough for your property.">
 <title>Hotel OS for hotel owners | Direct bookings and operations</title>
 <meta name="robots" content="index,follow">
+<script src="/appearance-init.js"></script>
 <style>
 :root{--ink:#251d21;--wine:#742f48;--paper:#f8f4ef;--line:#e5dbd5;--muted:#71666a;--white:#fff}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 Inter,system-ui,Arial,sans-serif}
@@ -28,21 +29,29 @@ form{background:#fff;border:1px solid var(--line);border-radius:14px;padding:cla
 .field{display:grid;gap:6px}label{font-weight:650;font-size:13px}
 input,textarea{background:#fffcfa;color:var(--ink);border:1px solid #cbbebe;border-radius:7px;padding:13px;font:inherit;width:100%}textarea{min-height:105px;resize:vertical}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}.check{display:flex;align-items:flex-start;gap:10px;font-weight:400;line-height:1.4}.check input{width:18px;height:18px;margin-top:2px;flex-shrink:0}
-#formStatus{min-height:1.2em;font-size:14px}#formStatus.error{color:#9e2a36}#formStatus.good{color:#225d39}
+#retryLead[hidden],#checkLeadReceipt[hidden]{display:none!important}#formStatus{min-height:1.2em;font-size:14px}#formStatus.error{color:#9e2a36}#formStatus.good{color:#225d39}
 #botField{position:absolute;left:-10000px;opacity:0;pointer-events:none}
 footer{background:#241d24;color:#e7dce0;padding:40px 0;font-size:13px}
 @media(max-width:800px){.grid{grid-template-columns:1fr}.form-layout{grid-template-columns:1fr;gap:28px}.row{grid-template-columns:1fr}.hero{padding:75px 0 80px}}
+/* Follow the saved guest appearance without coupling the owner enquiry to guest navigation. */
+:root{--surface:#fff;--input:#fffcfa;--field-border:#cbbebe;--accent-text:#742f48;--error:#9e2a36;--success:#225d39}
+html[data-hotel-theme=graphite]{--ink:#F5F1EA;--paper:#161615;--line:#464039;--muted:#C6BFB4;--surface:#20201F;--input:#161615;--field-border:#897B6A;--wine:#D6B58A;--accent-text:#E7CBA8;--error:#F5B9BF;--success:#C9DFB9;color-scheme:dark}
+html[data-hotel-theme=pearl]{--ink:#263440;--paper:#F4F6F7;--line:#DCE2E6;--muted:#52616E;--surface:#fff;--input:#fff;--field-border:#82919D;--wine:#315F73;--accent-text:#315F73;color-scheme:light}
+.section.soft,.tile,form{background:var(--surface)}input,textarea{background:var(--input);border-color:var(--field-border)}.section .eyebrow,.tile .number{color:var(--accent-text)}#formStatus.error{color:var(--error)}#formStatus.good{color:var(--success)}
+html[data-hotel-theme=graphite] .btn:not(.light){color:#24201B}html[data-hotel-theme=graphite] input::placeholder,html[data-hotel-theme=graphite] textarea::placeholder{color:var(--muted)}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
 </style>
 </head>
 <body>
 <header><div class="container nav"><a class="logo" href="/hotel-os-for-hotels.html">Hotel<span>OS.</span></a><a class="btn light" href="#demo">Request a walkthrough</a></div></header>
 <main>
 <section class="hero"><div class="container">
-<div class="eyebrow">For independent hotels · Nigeria and beyond</div>
+<div class="eyebrow">For independent hotels</div>
 <h1>Make it easier to<br>book your hotel directly.</h1>
-<p class="lead">A hotel-branded website and reservation workflow designed around how your property actually operates — not a generic listing page.</p>
+<p class="lead">Your hotel website, direct bookings and daily operations.</p>
 <div class="actions"><a class="btn light" href="#demo" data-demo-click>Discuss your hotel</a><a class="btn" href="#features">Explore the system</a></div>
-<small>Hotel OS is being developed and configured for individual properties. Availability, payments and operations go live only after the hotel's real data and setup have been verified.</small>
+<small>Availability, payments and operations require verified property setup.</small>
 </div></section>
 <section class="section soft" id="features"><div class="container">
 <div class="eyebrow">Practical hotel technology</div><h2>Give guests a direct path to your hotel.</h2>
@@ -53,22 +62,24 @@ footer{background:#241d24;color:#e7dce0;padding:40px 0;font-size:13px}
 </div></div></section>
 <section class="section" id="demo"><div class="container form-layout">
 <div><div class="eyebrow">See whether Hotel OS fits</div><h2>Tell us about your property.</h2>
-<p>We can discuss your current reservation process, what you want a hotel website to do, and the changes a proper implementation would require.</p>
+<p>Tell us about your hotel and booking needs.</p>
 <p class="subtle">No automatic subscription or payment is started by this form. Contact details are used to respond to the enquiry; campaign attribution is optional.</p>
 <p><a href="/" target="_blank" rel="noopener noreferrer">View the current illustrative hotel experience</a></p></div>
 <form id="ownerLeadForm" novalidate>
 <div class="row"><div class="field"><label for="hotelName">Hotel / property name *</label><input id="hotelName" name="hotelName" maxlength="150" required autocomplete="organization"></div>
 <div class="field"><label for="roomCount">Number of rooms (if known)</label><input id="roomCount" name="roomCount" type="number" min="1" max="10000" placeholder="e.g. 24"></div></div>
 <div class="row"><div class="field"><label for="contactName">Your name *</label><input id="contactName" name="contactName" required maxlength="120" autocomplete="name"></div>
-<div class="field"><label for="city">City / area</label><input id="city" name="city" maxlength="120" placeholder="e.g. Ikeja, Lagos"></div></div>
+<div class="field"><label for="city">City / area</label><input id="city" name="city" maxlength="120" placeholder="Hotel location"></div></div>
 <div class="row"><div class="field"><label for="email">Work email</label><input id="email" name="email" type="email" maxlength="254" autocomplete="email"></div>
-<div class="field"><label for="phone">Phone / WhatsApp</label><input id="phone" name="phone" type="tel" maxlength="25" autocomplete="tel" placeholder="+234..."></div></div>
+<div class="field"><label for="phone">Phone / WhatsApp</label><input id="phone" name="phone" type="tel" maxlength="25" autocomplete="tel" placeholder="Include country code"></div></div>
 <div class="field"><label for="message">What would you like to improve?</label><textarea id="message" name="message" maxlength="1600" placeholder="Tell us how guests currently book, and what you need."></textarea></div>
 <div id="botField"><label for="website">Website (leave empty)</label><input id="website" name="website" autocomplete="off" tabindex="-1"></div>
 <label class="check"><input type="checkbox" id="consentToContact" required> I agree to be contacted about this Hotel OS enquiry. *</label>
 <label class="check"><input type="checkbox" id="consentToAttribution"> I agree to associate this enquiry with the advertising link I used (optional).</label>
-<div id="turnstileWidget" aria-label="Bot verification"></div>
+<div id="turnstileWidget" role="group" aria-label="Bot verification"></div>
 <button id="submitLead" class="btn" type="submit" disabled>Request a walkthrough</button>
+<button id="retryLead" class="btn" type="button" hidden>Check enquiry availability again</button>
+<button id="checkLeadReceipt" class="btn" type="button" hidden disabled>Check earlier enquiry receipt</button>
 <div id="formStatus" role="status" aria-live="polite">Checking whether enquiries are available…</div>
 </form>
 </div></section>

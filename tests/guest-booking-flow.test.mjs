@@ -4,8 +4,10 @@ import {readFileSync} from 'node:fs';
 import {handlePaystackStatus} from '../server/paystack-status.js';
 
 const reference = 'hotel-00000000-0000-4000-8000-000000000010';
+const reservationId='00000000-0000-4000-8000-000000000090';
 const env = {
   PAYSTACK_SECRET_KEY: 'sk_test_fake',
+  HOTEL_PROPERTY_ID: '00000000-0000-4000-8000-000000000001',
   SUPABASE_URL: 'https://sample.supabase.co',
   SUPABASE_SERVICE_ROLE_KEY: 'test-service-secret-xxxxxxxxxxxxxxxxxxxxxxxx'
 };
@@ -14,14 +16,16 @@ function response() {
   return {setHeader(){},status(n){code=n;return this;},json(data){body=data;return this;},get(){return {code,body};}};
 }
 function payment(override = {}) {
-  return {status:true,data:{reference,status:'success',domain:'test',amount:100000,currency:'NGN',paid_at:'2030-10-01T10:00:00Z',...override}};
+  return {status:true,data:{id:123,reference,status:'success',domain:'test',amount:100000,currency:'NGN',paid_at:'2030-10-01T10:00:00Z',...override}};
 }
-async function verifyPayment({session={status:'verified',amount_minor:100000,currency:'NGN'},transaction={}}={}) {
+async function verifyPayment({session={status:'verified',amount_minor:100000,currency:'NGN',reservation_id:reservationId},transaction={},bookingStatus='confirmed'}={}) {
   const result=response(),calls=[];
   const request=async (url) => {
     calls.push(String(url));
     if(String(url).includes('api.paystack.co/')) return Response.json(payment(transaction));
-    if(String(url).includes('/hotel_checkout_sessions?')) return Response.json(session===null?[]:[session]);
+    if(String(url).includes('/hotel_checkout_sessions?')) return Response.json(session===null?[]:[{reference,property_id:env.HOTEL_PROPERTY_ID,...session}]);
+    if(String(url).includes('/paystack_verified_charges?')) return Response.json([{reference,paystack_transaction_id:'123',amount_minor:100000,currency:'NGN',environment:'test'}]);
+    if(String(url).includes('/reservations?')) return Response.json([{id:reservationId,property_id:env.HOTEL_PROPERTY_ID,status:bookingStatus,currency:'NGN',total_minor:100000}]);
     throw Error('Unexpected URL');
   };
   await handlePaystackStatus({method:'GET',query:{reference}},result,env,request);
@@ -32,8 +36,8 @@ test('A server-matched verified hotel payment returns an accurate NGN receipt',a
   assert.equal(result.code,200);
   assert.equal(result.body.paymentStatus,'verified');
   assert.equal(result.body.bookingConfirmed,true);
-  assert.deepEqual(result.body.receipt,{reference,amountMinor:100000,currency:'NGN',paidAt:'2030-10-01T10:00:00Z'});
-  assert.equal(result.calls.length,2);
+  assert.deepEqual(result.body.receipt,{reference,amountMinor:100000,currency:'NGN',paidAt:'2030-10-01T10:00:00Z',reservationId});
+  assert.equal(result.calls.length,4);
 });
 test('Paystack success cannot claim a room when database still processes the booking',async()=>{
   const result=await verifyPayment({session:{status:'initialized',amount_minor:100000,currency:'NGN'}});
@@ -90,4 +94,9 @@ test('Guest shell and callback expose responsive navigation and print only on ve
   assert.match(demo,/No payment, no email and no booking/);
   assert.match(demo,/Print sample preview/);
   assert.match(demo,/\$?1,000/);
+});
+
+test('R19 payment status route distinguishes historical payment from cancelled reservation',async()=>{
+ const result=await verifyPayment({bookingStatus:'cancelled'});
+ assert.equal(result.code,200);assert.equal(result.body.bookingConfirmed,false);assert.equal(result.body.bookingStatus,'cancelled');assert.ok(result.body.receipt);assert.equal(result.body.receipt.qr,undefined);
 });

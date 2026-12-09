@@ -34,20 +34,21 @@ test('Production refuses Paystack test key before creating a room hold',async()=
 });
 test('Preview checkout still permits test-mode development with isolated data',async()=>{
  const res=response(),calls=[];
- await handlePaystackCheckout({method:'POST',body:input},res,{...base,VERCEL_ENV:'preview'},
+ await handlePaystackCheckout({method:'POST',body:input},res,{...base,VERCEL_ENV:'preview',HOTEL_PUBLIC_BASE_URL:'https://staging.example'},
   async(url,options)=>{
    calls.push(String(url));
+   if(String(url).endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
    if(String(url).endsWith('/hotel_create_checkout'))
     return Response.json([{reference:JSON.parse(options.body).p_reference,amount_minor:150000,currency:'NGN'}]);
    if(String(url).includes('/transaction/initialize')){
     const reference=JSON.parse(options.body).reference;
     return Response.json({status:true,data:{reference,authorization_url:'https://checkout.paystack.com/abc123'}});
    }
-   if(String(url).includes('/hotel_checkout_sessions?'))return new Response(null,{status:204});
+   if(String(url).includes('/hotel_checkout_sessions?'))return Response.json([{reference:new URL(String(url)).searchParams.get('reference').slice(3),status:'initialized'}]);
    throw Error('Unexpected URL');
  },now);
  assert.equal(res.get().code,200);
- assert.equal(calls.length,3);
+ assert.equal(calls.length,4);
 });
 test('Production webhook may record test charge for audit but cannot confirm real booking',async()=>{
  const event={event:'charge.success',data:{reference,amount:150000,currency:'NGN'}};
@@ -67,13 +68,13 @@ test('Production webhook may record test charge for audit but cannot confirm rea
    id:100,reference,status:'success',domain:'test',currency:'NGN',amount:150000,
    paid_at:'2030-11-12T12:00:00Z',customer:{email:'demo@example.invalid'}
   }});
-  if(String(url).includes('/paystack_verified_charges?'))return new Response(null,{status:201});
+  if(String(url).includes('/paystack_verified_charges?'))return options.method==='POST'?new Response(null,{status:201}):Response.json([{reference,paystack_transaction_id:'100',amount_minor:150000,currency:'NGN',environment:'test'}]);
   throw Error('Production must not call hotel_complete_checkout or mail provider');
  },now);
  assert.equal(res.get().code,200);
  assert.equal(res.get().body.bookingStatus,'sandbox_only_no_booking');
  assert.equal(res.get().body.emailStatus,'not_applicable');
- assert.equal(calls.length,2);
+ assert.equal(calls.length,3);
 });
 test('Production callback cannot show a real hotel receipt for test money',async()=>{
  const res=response(),calls=[];
@@ -81,7 +82,7 @@ test('Production callback cannot show a real hotel receipt for test money',async
   calls.push(String(url));
   assert.match(String(url),/transaction\/verify/);
   return Response.json({status:true,data:{
-   reference,status:'success',domain:'test',amount:150000,currency:'NGN'
+   id:100,reference,status:'success',domain:'test',amount:150000,currency:'NGN'
   }});
  });
  assert.equal(res.get().code,200);
