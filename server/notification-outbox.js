@@ -1,9 +1,12 @@
 import {timingSafeEqual} from 'node:crypto';
-import {deliverEmail,sendBookingReceipt} from './booking-email.js';
+import {deliverEmail,sendBookingReceipt,emailDeliveryConfigured} from './booking-email.js';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const enabled=env=>env.HOTEL_NOTIFICATIONS_ENABLED==='true'&&!!env.RESEND_API_KEY&&!!env.HOTEL_BOOKING_EMAIL_FROM;
+// Leave feature configuration intact. The database queues verified live receipts
+// independently of email credentials. Do not claim a delivery lease until the
+// configured sender/key are structurally valid; otherwise no attempt is spent.
+const enabled=env=>env.HOTEL_NOTIFICATIONS_ENABLED==='true'&&emailDeliveryConfigured(env);
 
 async function rpc({base,headers,request},name,params){
  const response=await request(base+'/rest/v1/rpc/'+name,{

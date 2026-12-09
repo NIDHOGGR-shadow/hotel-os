@@ -2,7 +2,7 @@ name: Integrated candidate hosted regression (free Linux)
 on:
   push:
     branches: ['release/integrated-candidate']
-    paths: ['.github/workflows/integrated-hosted-regression.yml', 'appearance-init.js', 'site-shell.css', 'site-shell.js', 'index.html', 'tests/navigation-modes.test.mjs', 'tests/guest-appearance.browser.mjs', 'supabase/migrations/20261209031259_catalog_gallery_parity_and_media_authorization.sql', 'tests/sql/catalog-gallery-parity.sql']
+    paths: ['.github/workflows/integrated-hosted-regression.yml', 'appearance-init.js', 'site-shell.css', 'site-shell.js', 'index.html', 'tests/navigation-modes.test.mjs', 'tests/guest-appearance.browser.mjs', 'supabase/migrations/20261209031259_catalog_gallery_parity_and_media_authorization.sql', 'tests/sql/catalog-gallery-parity.sql', 'server/booking-email.js', 'server/notification-outbox.js', 'tests/notification-outbox.test.mjs']
 permissions:
   contents: read
 concurrency:

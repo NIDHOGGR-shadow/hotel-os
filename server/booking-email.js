@@ -1,9 +1,15 @@
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Admission check only: syntax does not establish provider acceptance or sender verification.
+export function emailDeliveryConfigured(env){
+  const key=env.RESEND_API_KEY,from=env.HOTEL_BOOKING_EMAIL_FROM;
+  return typeof key==='string'&&/^re_[A-Za-z0-9_-]+$/.test(key)&&
+    typeof from==='string'&&from.length<=254&&EMAIL.test(from);
+}
 function htmlEscape(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 export async function deliverEmail({to,subject,html,text,idempotencyKey},env,request){
   const from=env.HOTEL_BOOKING_EMAIL_FROM;
   if(!env.RESEND_API_KEY||!from)return 'not_configured';
-  if(!/^re_[A-Za-z0-9_-]+$/.test(env.RESEND_API_KEY)||typeof from!=='string'||from.length>254||!EMAIL.test(from)||
+  if(!emailDeliveryConfigured(env)||
      typeof to!=='string'||to.length>254||!EMAIL.test(to))return 'invalid_details';
   try{
     const response=await request('https://api.resend.com/emails',{
