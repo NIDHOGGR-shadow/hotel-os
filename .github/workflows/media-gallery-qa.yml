@@ -1,0 +1,30 @@
+name: Hotel OS media gallery QA
+on:
+  push:
+    branches: ['refine/hotel-os-media-galleries-20261209']
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test exact gallery and upload source
+        run: |
+          node --check catalog-gallery-admin.js
+          node --check hotel-media.js
+          tests=()
+          for file in tests/*.test.mjs; do
+            if [[ "$file" != "tests/live-production-smoke.test.mjs" ]]; then tests+=("$file"); fi
+          done
+          node --experimental-strip-types --test "${tests[@]}"
+      - run: npm run typecheck
+      - run: npm run build
