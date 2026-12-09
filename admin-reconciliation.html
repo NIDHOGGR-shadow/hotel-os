@@ -84,7 +84,7 @@ html[data-staff-theme=dark]{color-scheme:dark;--cream:#18191c;--ink:#f5f1ea;--in
       <div class="tools"><button type="button" id="refresh">Refresh records</button><button type="button" id="exportCsv"><svg class="hotel-admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5"></path></svg>Export CSV</button><button type="button" id="printReport">Print report</button></div>
     </div>
     <p id="reportMessage" role="status" aria-live="polite"></p>
-    <div class="table-wrap"><table><thead><tr><th>Reference</th><th>Amount</th><th>Type / local state</th><th>Payment</th><th>Reconciliation</th><th>Recorded</th></tr></thead><tbody id="reportRows"></tbody></table></div>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Payment records"><table><thead><tr><th>Reference</th><th>Amount</th><th>Type / local state</th><th>Payment</th><th>Reconciliation</th><th>Recorded</th></tr></thead><tbody id="reportRows"></tbody></table></div>
     <p class="disclaimer">Gross historical totals before refunds, disputes and fees. Not net revenue or bank settlements. Check a reference for current status. Up to 100 room and 100 food records.</p>
   </section>
 </main><script src="/admin-reconciliation.js" defer></script>

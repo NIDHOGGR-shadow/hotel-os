@@ -78,7 +78,7 @@ async function inspect(page,errors,info,{screenshot=false,axe=false,themeAttr=tr
   if(axe&&axeSource){if(!await page.evaluate(()=>!!window.axe))await page.evaluate(axeSource+'\n;void 0');const a=await page.evaluate(async()=>window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}}));row.violations=a.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary})).slice(0,8)}));}
   if(screenshot){const filename=info.case+'.png';await page.screenshot({path:join(out,'screenshots',filename),fullPage:true,animations:'disabled'});row.screenshot=filename;}
  }catch(e){row.failures.push(e.message);}
- results.push(row);console.log(JSON.stringify({case:row.case,failures:row.failures,violations:row.violations.map(v=>v.id)}));
+ results.push(row);console.log(JSON.stringify({case:row.case,failures:row.failures,violations:row.violations}));
  return row;
 }
 async function staticCase(path,width,theme,kind){
@@ -116,7 +116,7 @@ async function roleCase(role,width,theme){
    const tabs=page.locator('.admin-sidebar button[data-tab]:visible'),names=await tabs.evaluateAll(nodes=>nodes.map(n=>n.dataset.tab));
    assert.equal(names.includes('staff'),role==='owner');assert.equal(names.length,role==='owner'?11:10);
    for(const name of names){
-    await page.locator('.admin-sidebar button[data-tab="'+name+'"]').click();await page.locator('#'+name+'Tab').waitFor({state:'visible'});assert.equal(await page.locator('.admin-sidebar button[data-tab="'+name+'"]').getAttribute('aria-selected'),'true');
+    await page.locator('.admin-sidebar button[data-tab="'+name+'"]').click();await page.locator('#'+name+'Tab').waitFor({state:'visible'});if(name!=='daily')assert.equal(await page.locator('#publishGuide').isVisible(),false,'First-room guide belongs to Overview');assert.equal(await page.locator('.admin-sidebar button[data-tab="'+name+'"]').getAttribute('aria-selected'),'true');
     await inspect(page,errors,{case:key+'-'+name,path:'/manage.html',width,theme,kind:'staff',role,tab:name,mode:'controlled-role-fixture'},{screenshot:true,axe:width===390});
    }
   }else{
@@ -134,7 +134,7 @@ try{
  for(const width of widths)for(const theme of staffThemes)for(const path of staff)tasks.push(()=>staticCase(path,width,theme,'staff'));
  await pool(tasks,4);
  await pool(widths.flatMap(width=>guestThemes.map(theme=>()=>bookingCase(width,theme))),3);
- await pool([390,1440].flatMap(width=>staffThemes.flatMap(theme=>staffRoles.map(role=>()=>roleCase(role,width,theme)))),3);
+ await pool(widths.flatMap(width=>staffThemes.flatMap(theme=>staffRoles.map(role=>()=>roleCase(role,width,theme)))),3);
 }finally{
  await browser.close();await new Promise(r=>server.close(r));
  results.sort((a,b)=>a.case.localeCompare(b.case));

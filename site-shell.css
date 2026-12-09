@@ -570,3 +570,12 @@ body[data-guest-layout] footer .hotel-contact-icons{margin-top:14px}
 .support-footer .hstack{flex-wrap:wrap}
 body[data-guest-layout] main .hotel-icon-link:not(.brand){max-width:100%;white-space:normal}
 @media(max-width:600px){body[data-guest-layout] main .hero.small .wrap{padding-block:28px}body[data-guest-layout] main .hero.small h1{font-size:clamp(1.95rem,8vw,2.65rem)}body[data-guest-layout] main .hero.small .guest-hero-actions{gap:9px}body[data-guest-layout] main .hero.small .guest-hero-actions .button{flex:1 1 auto}body[data-guest-layout] footer .wrap{display:flex;flex-wrap:wrap;gap:12px}body[data-guest-layout] footer .foot-grid{width:100%}.support-footer .hstack{gap:10px}}
+
+/* Screen-matrix contrast corrections. Preserve Pearl's existing blue accent. */
+html[data-hotel-theme=pearl]{--muted:#53626e}
+html[data-hotel-theme=pearl] :is(.site-header,.masthead,footer) .brand .hotel-property-brand-name{color:#263440}
+html[data-hotel-theme=pearl] :is(body:has(.masthead),#publicView) :is(.button.outline,.button.secondary,.btn.secondary,.btn.ghost){color:#263440;border-color:#6c7f8e}
+html[data-hotel-theme=pearl] :is(body:has(.masthead),#publicView) :is(.button.outline,.button.secondary,.btn.secondary,.btn.ghost):not(:disabled):hover{color:var(--hotel-selection-ink);background:var(--hotel-selection-hover)}
+html[data-hotel-theme=pearl] :is(body:has(.masthead),#publicView) :is(.button.outline,.button.secondary,.btn.secondary,.btn.ghost):not(:disabled):active{color:var(--hotel-selection-ink);background:var(--hotel-selection-active)}
+/* Sentence case keeps primary actions consistent with the rest of the interface. */
+body[data-guest-layout="booking"] .room-option .button{text-transform:none;letter-spacing:normal}

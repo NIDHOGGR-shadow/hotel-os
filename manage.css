@@ -415,3 +415,7 @@ html[data-staff-theme] .admin-body :is(.admin-tabs button,.button):active:not(:d
 .admin-body .admin-record .admin-controls{min-width:0}
 .admin-body :is(.daily-table-wrap,.table-wrap,.finance-table-wrap){max-width:100%;overflow-x:auto}
 @media(max-width:600px){.admin-body .admin-page-heading h1{font-size:clamp(1.8rem,7vw,2.3rem)}.admin-body .admin-card h2{font-size:clamp(1.2rem,5vw,1.5rem)}.admin-body .admin-sidebar .admin-tabs button{min-height:44px}.admin-body .admin-header-actions{min-width:0;flex-wrap:wrap}.admin-body .dashboard-shortcuts .button{white-space:normal;min-height:44px}}
+
+/* The onboarding guide belongs to Overview, not each departmental workspace. */
+#dashboardSection[data-active-management-tab]:not([data-active-management-tab=daily])>#publishGuide{display:none}
+.admin-body :is(.table-wrap,.daily-table-wrap)[tabindex="0"]:focus-visible{outline:2px solid #9a7956;outline-offset:2px}

@@ -178,9 +178,9 @@
       <div id="dailyResults" hidden>
         <p class="helper" id="dailyContext"></p>
         <div id="dailyMetrics" class="daily-metrics"></div><section class="admin-card chart-card trend-card"><span class="eyebrow">CASH FLOW</span><h3>Gross room receipts · 7 days</h3><p class="helper" id="trendStatus" role="status"></p><div id="revenueChart"></div></section>
-        <h3>Rooms for this night</h3><div id="dailyRooms" class="daily-table-wrap"></div>
-        <h3>Internal restaurant sales</h3><details class="context-help"><summary>Sales breakdown</summary><p>Internal POS sales include room charges and exclude paid web dining and payment receipts.</p></details><div id="dailyFood" class="daily-table-wrap"></div>
-        <h3>Paid web dining</h3><details class="context-help"><summary>About these totals</summary><p>Historical gross web dining receipts. Reconcile overlap before adding to other totals.</p></details><div id="dailyWebFood" class="daily-table-wrap"></div><h3>Stock movement</h3><details class="context-help"><summary>Stock calculation</summary><p>Opening + received − food use − waste + other changes = closing. Each item's closing balance carries into the next day.</p></details><div id="dailyStock" class="daily-table-wrap"></div>
+        <h3>Rooms for this night</h3><div id="dailyRooms" class="daily-table-wrap" tabindex="0" role="region" aria-label="Room records"></div>
+        <h3>Internal restaurant sales</h3><details class="context-help"><summary>Sales breakdown</summary><p>Internal POS sales include room charges and exclude paid web dining and payment receipts.</p></details><div id="dailyFood" class="daily-table-wrap" tabindex="0" role="region" aria-label="Internal dining sales"></div>
+        <h3>Paid web dining</h3><details class="context-help"><summary>About these totals</summary><p>Historical gross web dining receipts. Reconcile overlap before adding to other totals.</p></details><div id="dailyWebFood" class="daily-table-wrap" tabindex="0" role="region" aria-label="Web dining records"></div><h3>Stock movement</h3><details class="context-help"><summary>Stock calculation</summary><p>Opening + received − food use − waste + other changes = closing. Each item's closing balance carries into the next day.</p></details><div id="dailyStock" class="daily-table-wrap" tabindex="0" role="region" aria-label="Stock movement"></div>
         <section aria-labelledby="dailyCloseTitle">
           <h3 id="dailyCloseTitle">Day close</h3>
           <details class="context-help"><summary>Day close details</summary><p>Close the reviewed hotel ledger. Bank settlements, cash and refunds require separate review.</p></details>
@@ -344,7 +344,7 @@
     <div class="food-queue-actions finance-pager"><button type="button" class="button outline" id="financePrevious" disabled>Previous page</button><span id="financePage" aria-live="polite">Page 1</span><button type="button" class="button outline" id="financeNext" disabled>Next page</button></div>
     <details class="context-help"><summary>How totals are calculated</summary><p>Gross historical matches, not current net revenue. Audit a receipt for current provider evidence.</p></details>
     <p id="reportMessage" role="status" aria-live="polite"></p>
-    <div class="table-wrap"><table><thead><tr><th>Reference</th><th>Amount</th><th>Type / local state</th><th>Payment</th><th>Reconciliation</th><th>Recorded</th></tr></thead><tbody id="reportRows"></tbody></table></div>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Payment records"><table><thead><tr><th>Reference</th><th>Amount</th><th>Type / local state</th><th>Payment</th><th>Reconciliation</th><th>Recorded</th></tr></thead><tbody id="reportRows"></tbody></table></div>
     <details class="context-help"><summary>Report limitations</summary><p>Only confirmed, amount-matched records count. Audit notes do not adjust payments. This is not a bank settlement report.</p></details>
   </section></section></section><section id="staffTab" class="manage-pane" hidden>
     <details class="admin-card action-disclosure"><summary>Invite a team member</summary>
