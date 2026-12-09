@@ -42,15 +42,15 @@ html[data-hotel-theme=graphite] .receipt-recovery button{background:var(--wine);
 <main class="section" id="main-content" tabindex="-1"><div class="wrap">
   <div class="breadcrumbs"><a href="/">Home</a> / My receipts</div>
   <div class="eyebrow">Guest records</div>
-  <h1 style="font-size:clamp(2.9rem,6vw,5.5rem)">Your receipts, all in one place.</h1>
+  <h1 style="font-size:clamp(2.9rem,6vw,5.5rem)">My receipts</h1>
   <p class="lead">View, download or verify your receipts.</p>
-  <div class="receipt-help">
+  <details class="receipt-help"><summary>Receipt information</summary>
     <p><strong>Saved on this device:</strong> Clearing browser data or switching devices may remove saved copies.</p>
     <p><strong>Verification:</strong> Staff must verify the payment reference. A receipt alone does not confirm a reservation.</p>
-  </div>
+  </details>
   <form id="recoverReceiptForm" class="receipt-recovery">
-    <h2>Have a payment reference?</h2>
-    <p>Recover a verified receipt using your original payment reference.</p>
+    <h2>Find a receipt</h2>
+    <p>Enter your payment reference.</p>
     <div class="receipt-recovery-row">
       <label for="recoverReference">Payment reference
         <input type="text" id="recoverReference" name="reference" placeholder="hotel-..." minlength="42" maxlength="70" autocomplete="off" autocapitalize="none" spellcheck="false" required>

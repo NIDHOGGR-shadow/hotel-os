@@ -503,3 +503,37 @@ html[data-hotel-theme] .menu-filters button:not(:disabled):active{
 @media(forced-colors:active){
  html[data-hotel-theme] :is(body:has(.masthead),#publicView) :is(button,a,input,select,textarea,summary):focus-visible{outline-color:Highlight}
 }
+
+/* Shared guest visual hierarchy, icon-only direct contact and room photographs. */
+.hotel-ui-icon{width:1.15em;height:1.15em;flex:0 0 auto;vertical-align:middle}
+.hotel-icon-link{display:inline-flex;align-items:center;gap:.45em}
+.hotel-route-icon .hotel-ui-icon{width:22px;height:22px;display:block}
+.hotel-bottom-link.hotel-icon-link{display:flex;flex-direction:column}
+.hotel-drawer-link.hotel-icon-link{display:flex;align-items:center}
+.hotel-contact-icons{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:12px 0}
+.hotel-contact-icons[hidden]{display:none!important}
+.hotel-contact-icons a{display:inline-flex!important;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;flex:none;border:1px solid currentColor;border-radius:50%;color:inherit;text-decoration:none}
+.hotel-contact-icons a .hotel-ui-icon{width:20px;height:20px}
+.hotel-contact-icons a:is(:hover,:active){background:var(--hotel-selection-active,#40382e);color:var(--hotel-selection-ink,#f5f1ea)}
+.hotel-contact-icons a:focus-visible{outline:2px solid var(--hotel-interaction-accent,#c39e7c);outline-offset:3px}
+.hotel-contact-compact{flex-wrap:nowrap;margin:0;gap:3px;flex:0 0 auto}
+.hotel-contact-compact a{border:0}
+html[data-hotel-theme=graphite] .hotel-contact-icons{color:#d6b58a}
+body[data-guest-layout] main :is(.panel,.room-option,.booking-summary,.receipt-card,.receipt-recovery),#publicView :is(.room-card,.bookbar){border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.09)}
+html[data-hotel-theme=graphite] body[data-guest-layout] main :is(.panel,.room-option,.booking-summary,.receipt-card,.receipt-recovery),html[data-hotel-theme=graphite] #publicView :is(.room-card,.bookbar){box-shadow:0 10px 26px rgba(0,0,0,.22)}
+#publicView .bookbar .bookfield label{color:var(--ink);font-weight:650}
+#publicView .bookbar .bookfield :is(input,select){color:var(--ink);opacity:1}
+#publicView .hero-sub:empty,.home-explore-links span:empty{display:none}
+body[data-guest-layout="booking"] .room-option{display:grid;gap:18px;align-items:center;grid-template-columns:minmax(0,1fr);overflow:hidden;margin:14px 0}
+body[data-guest-layout="booking"] .room-option-with-photo{grid-template-columns:minmax(140px,.95fr) minmax(0,1.05fr)}
+.room-option-media{min-width:0;overflow:hidden;border-radius:9px;align-self:stretch}
+.room-option-media img{width:100%;height:100%;min-height:150px;max-height:260px;object-fit:cover;display:block}
+.room-option-copy{min-width:0;display:grid;gap:8px;align-content:center}
+.room-option-copy h3,.room-option-copy p{margin:0}
+.room-option-meta{color:var(--muted);font-size:.9rem}
+.room-option-rate{font-size:1.1rem;font-weight:700;color:var(--ink)}
+.room-option-copy .button{margin-top:6px;justify-self:start;min-height:44px}
+.receipt-help summary{cursor:pointer;font-weight:650;color:var(--ink)}
+.receipt-help[open] summary{margin-bottom:10px}
+@media(max-width:760px){body[data-guest-layout="booking"] .room-option-with-photo{grid-template-columns:minmax(0,1fr)}.room-option-media img{aspect-ratio:16/10;height:auto;min-height:0}.room-option-copy .button{width:100%}}
+@media(max-width:600px){.hotel-contact-compact{gap:0}.hotel-contact-compact .hotel-ui-icon{width:19px;height:19px}.site-header .nav,.masthead .nav{gap:6px!important}.site-header .nav .brand,.masthead .nav .brand{min-width:0;flex:1 1 auto;overflow:hidden}.hotel-contact-compact+.hotel-theme-picker{margin-left:0}}

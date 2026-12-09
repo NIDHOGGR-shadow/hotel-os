@@ -388,3 +388,9 @@ html[data-staff-theme=dark] #financePanel .disclaimer{color:var(--muted,#c8c1ba)
 .staff-skip-link:focus{clip-path:none;overflow:visible;white-space:normal;width:auto;height:auto;outline:3px solid #896638;outline-offset:3px}
 @media(forced-colors:active){.staff-skip-link:focus{outline:3px solid Highlight}}
 @media print{.staff-skip-link{display:none}}
+
+/* Management navigation and surface hierarchy. */
+.hotel-admin-icon{width:17px;height:17px;flex:0 0 auto;vertical-align:middle;margin-right:7px}
+.admin-sidebar button[data-tab]{display:flex;align-items:center}
+.admin-body :is(.admin-card,.metric,.admin-record,.dashboard-shortcuts){border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.055)}
+html[data-staff-theme=dark] .admin-body :is(.admin-card,.metric,.admin-record,.dashboard-shortcuts){box-shadow:0 5px 20px rgba(0,0,0,.19)}

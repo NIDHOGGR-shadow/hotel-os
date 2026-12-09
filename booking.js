@@ -209,23 +209,29 @@ form.addEventListener('submit',async(event)=>{
   const available=data.rooms.filter(room=>room.availableRooms>0 && room.capacity>=query.guests);
   if(available.length)setBookingStep('Room');
   note(status,available.length?
-    available.length+' room categories available for your stay. Select a room to see the total.':
+    available.length+' room categories available.':
     'No rooms are currently free for the selected dates.',!available.length);
   for(const room of data.rooms){
    const card=document.createElement('article');
    card.className='room-option';card.setAttribute('data-room-type-id',room.id);
-   const body=document.createElement('div');
+   const body=document.createElement('div');body.className='room-option-copy';
    const title=document.createElement('h3');
    title.textContent=room.name;
    const details=document.createElement('p');
-   details.textContent='Up to '+room.capacity+' guests · '+room.availableRooms+' available · '+money(room.nightlyRateMinor)+' / night';
-   body.append(title,details);
+   details.className='room-option-meta';details.textContent='Up to '+room.capacity+' guests · '+room.availableRooms+' available';
+   const rate=document.createElement('p');rate.className='room-option-rate';rate.textContent=money(room.nightlyRateMinor)+' / night';
+   body.append(title,details,rate);
+   const catalog=window.HotelPropertyUI?.catalogData;
+   const entry=catalog?.propertyId===query.propertyId?catalog.roomTypes?.find(item=>item.id===room.id):null;
+   const ui=window.HotelCatalogUI;
+   const cover=entry&&ui&&(ui.photoUrl(catalog,'room-types',room.id,entry.imageUrl)||(Array.isArray(entry.gallery)?entry.gallery.map(photo=>ui.photoUrl(catalog,'room-types',room.id,photo?.url)).find(Boolean):null));
+   if(cover){const media=document.createElement('div');media.className='room-option-media';const photo=document.createElement('img');photo.alt=room.name;photo.loading='lazy';photo.decoding='async';photo.addEventListener('error',()=>{media.remove();card.classList.remove('room-option-with-photo');},{once:true});photo.src=cover;media.append(photo);card.append(media);card.classList.add('room-option-with-photo');}
    const button=document.createElement('button');
    button.className='button';
    button.type='button';
    const canSelect=room.availableRooms>0&&room.capacity>=query.guests;
    button.disabled=!canSelect;
-   button.textContent=canSelect?'Select room →':'Unavailable';
+   button.textContent=canSelect?'Book now':'Unavailable';
    if(canSelect)button.setAttribute('aria-label','Select room: '+room.name);
    button.addEventListener('click',()=>{
     if(token!==requestNumber||checkoutInFlight||!canQuote()||bookingContext()?.propertyId!==query.propertyId)return;
@@ -242,9 +248,9 @@ form.addEventListener('submit',async(event)=>{
     selectedHeading.focus({preventScroll:true});
     payForm.scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
    });
-   card.append(body,button);
+   body.append(button);card.append(body);
    results.append(card);
-   if(canSelect && new URLSearchParams(location.search).get('roomTypeId')===room.id){button.textContent='Select '+room.name+' →';card.classList.add('preferred-room');}
+   if(canSelect && new URLSearchParams(location.search).get('roomTypeId')===room.id){button.textContent='Book now';card.classList.add('preferred-room');}
   }
  }catch{
   if(token===requestNumber)note(status,'Could not reach the live hotel availability service. Please try again.',true);

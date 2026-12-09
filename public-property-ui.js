@@ -33,7 +33,7 @@
   if(p.logoUrl!==null&&!logoUrl||p.heroUrl!==null&&!heroUrl)return null;
   return Object.freeze({version:p.version,name:p.name,description:p.description,address:p.address,email:p.email,phone:p.phone,logoUrl,heroUrl,listedServices:Object.freeze([...p.listedServices])});
  }
- let hotelClock=null,currentProfile=null,bookingMetadata=null,inFlight=null;
+ let hotelClock=null,currentProfile=null,currentCatalog=null,bookingMetadata=null,inFlight=null;
  const validCurrency=value=>typeof value==='string'&&Intl.supportedValuesOf('currency').includes(value);
  const bookingContext=()=>bookingMetadata&&hotelClock?Object.freeze({...bookingMetadata,today:day(hotelClock)}):null;
  const today=()=>day(hotelClock)||shift(new Date().toISOString().slice(0,10),-1); // earliest possible date, server decides when unconfigured
@@ -85,13 +85,13 @@
   if(inFlight)return inFlight;
   inFlight=(async()=>{
    try{const response=await fetch('/api/public-catalog',{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error('Catalog unavailable');const data=await response.json();const nextClock=clock(data);if(!nextClock||!validCurrency(data.currency)||!Array.isArray(data.roomTypes))throw Error('Invalid catalog configuration');
-    hotelClock=nextClock;bookingMetadata=Object.freeze({propertyId:data.propertyId,currency:data.currency,timeZone:data.timeZone});render(profile(data));window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:data}));return data;
-   }catch(error){hotelClock=null;bookingMetadata=null;render(null);window.dispatchEvent(new CustomEvent('hotel:property-unavailable'));throw error;}
+    currentCatalog=data;hotelClock=nextClock;bookingMetadata=Object.freeze({propertyId:data.propertyId,currency:data.currency,timeZone:data.timeZone});render(profile(data));window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:data}));return data;
+   }catch(error){currentCatalog=null;hotelClock=null;bookingMetadata=null;render(null);window.dispatchEvent(new CustomEvent('hotel:property-unavailable'));throw error;}
    finally{inFlight=null;}
   })();return inFlight;
  }
 
- const api={profile,media,clock,day,localDate,date,shift,today,bookingContext,get current(){return currentProfile;}};
+ const api={profile,media,clock,day,localDate,date,shift,today,bookingContext,get current(){return currentProfile;},get catalogData(){return currentCatalog;}};
  window.HotelPropertyUI=Object.freeze(api);
  // Pure helpers are also exercised independently by regression tests.
  if(typeof document==='undefined'||!document.documentElement)return;
