@@ -35,6 +35,40 @@ case "${1:-}" in
   echo "FRESH_NATIVE_MIGRATIONS_PASS ${#files[@]}"
   # All role grants now come from the canonical migration chain.
  ;;
+ legacy-upgrade)
+  # Reconstruct the historical production schema only on the existing disposable
+  # socket-only CI cluster. No production connection, data, or credentials.
+  upgrade=hotel_os_legacy_ci
+  restored=hotel_os_legacy_restore_ci
+  pg createdb "$upgrade"
+  # Roles are cluster-wide and were already created by the fresh bootstrap.
+  sed '/^create role /d' scripts/ci-postgres-bootstrap.sql | p "$upgrade" >/dev/null
+  shopt -s nullglob
+  historical=(supabase/migrations/202611*.sql)
+  forward=(supabase/migrations/202612*.sql)
+  test "${#historical[@]}" -eq 16
+  test "${#forward[@]}" -eq 58
+  for file in "${historical[@]}"; do
+   p "$upgrade" -f "$file" >/dev/null
+   if [[ "$file" == supabase/migrations/20261112214500_catalog_media_reservation_actions.sql ]]; then
+    p "$upgrade" -f tests/fixtures/production-history/20261113002039_catalog_gallery_legacy.sql >/dev/null
+   fi
+  done
+  p "$upgrade" -f tests/fixtures/production-history/legacy-gallery-seed.sql >/dev/null
+  for file in "${forward[@]}"; do
+   printf 'UPGRADE %s\n' "$file"
+   p "$upgrade" -f "$file" >/dev/null
+  done
+  p "$upgrade" -f tests/fixtures/production-history/legacy-gallery-assert.sql
+  echo "LEGACY_PRODUCTION_SHAPE_UPGRADE_PASS historical=16 legacy=1 forward=58"
+  dump="$RUNNER_TEMP/hotel-os-legacy-upgrade.dump"
+  pg pg_dump -Fc -f "$dump" "$upgrade"
+  test -s "$dump"
+  pg createdb "$restored"
+  pg pg_restore --exit-on-error -d "$restored" "$dump"
+  p "$restored" -f tests/fixtures/production-history/legacy-gallery-assert.sql
+  echo "LEGACY_SEEDED_RESTORE_PASS bytes=$(wc -c < "$dump")"
+ ;;
  fixtures)
   failed=0; passed=0
   for file in tests/sql/*.sql; do
