@@ -10,7 +10,8 @@
   "scripts": {
     "build": "node scripts/build-static.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "worker-cron": "node scripts/render-workers.mjs"
   },
   "devDependencies": {
     "typescript": "5.8.3"

@@ -51,6 +51,14 @@
     {
       "source": "/api/property-provisioning",
       "destination": "/api/admin-reconciliation?service=property-provisioning"
+    },
+    {
+      "source": "/api/notification-worker",
+      "destination": "/api/admin-reconciliation?service=notification-worker"
+    },
+    {
+      "source": "/api/hold-expiration-worker",
+      "destination": "/api/admin-reconciliation?service=hold-expiration-worker"
     }
   ],
   "redirects": [
