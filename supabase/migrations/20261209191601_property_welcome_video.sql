@@ -36,19 +36,7 @@ begin
  if p_content ? 'heroVideoPath' then
   if jsonb_typeof(p_content->'heroVideoPath') is distinct from 'string' then return false;end if;
   v:=p_content->>'heroVideoPath';
-  if length(v)>160 or (v<>'' and v !~ ('^'||p_property::text||'/property-video/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp4|webm) is distinct from 'array' then return false;end if;
- if jsonb_array_length(p_content->'services')>8 then return false;end if;
- for s in select value from jsonb_array_elements(p_content->'services') loop
-  if jsonb_typeof(s)<>'string' then return false;end if;
-  v:=s#>>'{}';
-  if v not in ('dining','event','housekeeping','laundry','room_service','transport','concierge','facility_appointment') or v=any(services) then return false;end if;
-  services:=array_append(services,v);
- end loop;
- return true;
-end $validate$;
-revoke all on function hotel_private.valid_public_profile(uuid,jsonb) from public,anon,authenticated,service_role;
-
-)) then return false;end if;
+  if length(v)>160 or (v<>'' and v !~ ('^'||p_property::text||'/property-video/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp4|webm)$')) then return false;end if;
  end if;
  if jsonb_typeof(p_content->'services') is distinct from 'array' then return false;end if;
  if jsonb_array_length(p_content->'services')>8 then return false;end if;

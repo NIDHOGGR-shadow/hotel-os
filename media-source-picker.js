@@ -71,7 +71,7 @@
   if(!readyGoogle())throw Error('Google Drive is not ready.');
   driveBusy=true;
   return new Promise((resolve,reject)=>{
-   let picker=null,token='',done=false,timer;
+   let picker=null,token='',done=false,picking=false,timer;
    const finish=(error,files)=>{
     if(done)return;done=true;driveBusy=false;clearTimeout(timer);signal?.removeEventListener('abort',cancel);
     try{picker?.setVisible(false);}catch{}token='';picker=null;
@@ -95,7 +95,7 @@
        picker=builder.setCallback(async result=>{
         if(done||!current()){cancel();return;}
         if(result.action===p.Action.CANCEL){finish(null,[]);return;}
-        if(result.action!==p.Action.PICKED)return;
+        if(result.action!==p.Action.PICKED||picking)return;picking=true;
         try{
          const docs=result.docs;if(!Array.isArray(docs)||!docs.length||docs.length>max)throw Error('Choose the permitted number of media files.');
          const files=[];
@@ -120,7 +120,7 @@
  }
  function files(input){if(!input)return [];const s=selections.get(input);return s?.imported?[...s.imported]:Array.from(input.files||[]);}
  function pending(input){return !!selections.get(input)?.controller;}
- function clear(input){if(!input)return;const s=selections.get(input);if(s){s.controller?.abort();s.controller=null;s.imported=null;s.generation++;s.status.textContent='';s.link.value='';}input.value='';}
+ function clear(input){if(!input)return;const s=selections.get(input);if(s){s.controller?.abort();s.controller=null;s.imported=null;s.generation++;s.status.textContent='';s.link.value='';s.sync?.();}input.value='';}
  function clearAll(){for(const input of document.querySelectorAll('input[data-hotel-media-source]'))clear(input);}
  function attach(input,{kind='image',max=1,available=()=>true}={}){
   if(!input||selections.has(input)||!types[kind])return;
@@ -141,7 +141,7 @@
   const hint=document.createElement('p');hint.className='helper';hint.textContent='The device file picker can also open connected cloud folders. Links must allow direct download.';
   row.append(label,importBtn,drive,cancel,reset);panel.append(summary,row,status,hint);
   const parent=input.closest('label')||input;parent.after(panel);input.dataset.hotelMediaSource='true';
-  const s={imported:null,controller:null,generation:0,status,link};selections.set(input,s);
+  const s={imported:null,controller:null,generation:0,status,link,sync};selections.set(input,s);
   const canUse=()=>input.isConnected&&!input.matches(':disabled')&&available();
   function sync(){drive.hidden=!driveConfig();importBtn.disabled=!!s.controller;drive.disabled=!!s.controller;cancel.hidden=!s.controller;reset.disabled=!!s.controller;}
   function apply(next){

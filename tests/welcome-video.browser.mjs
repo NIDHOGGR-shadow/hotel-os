@@ -14,7 +14,11 @@ async function contextFor(width,reducedMotion,origin=host,data=catalog){
  let videoRequests=0;
  await context.route('**/*',async route=>{
   const request=route.request(),u=new URL(request.url());
-  if(request.method()!=='GET'||u.origin!==origin)return route.abort();
+  if(request.method()!=='GET')return route.abort();
+  if(u.origin==='https://example.supabase.co'&&u.pathname==='/storage/v1/object/public/hotel-promo-video/'+uuid+'/property-video/'+id+'.mp4'){
+   videoRequests++;return route.fulfill({body:await readFile('reference-media/lobby-welcome.mp4'),contentType:'video/mp4'});
+  }
+  if(u.origin!==origin)return route.abort();
   if(u.pathname==='/api/public-catalog')return route.fulfill({json:data});
   if(u.pathname.startsWith('/api/'))return route.fulfill({status:503,body:'{}',contentType:'application/json'});
   const file=resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));
@@ -50,5 +54,13 @@ try{
  await page.locator('#roomDetail .reference-photo').first().waitFor();assert.equal(await page.locator('#roomDetail .reference-photo').count(),2);
  await reduced.context.close();
  const isolated=await contextFor(390,'no-preference','https://other-hotel.example');const q=await isolated.context.newPage();await q.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await q.locator('#roomGrid .room-card').first().waitFor();assert.equal(await q.locator('#welcomeMediaControls').isVisible(),false);assert.equal(await q.locator('.reference-photo').count(),0);assert.equal(isolated.requests(),0);await isolated.context.close();
+ const propertyVideo={...catalog,referenceMediaEnabled:false,publicProfile:{version:1,name:'Actual QA property',description:'',address:'',email:'',phone:'',logoUrl:null,heroUrl:null,heroVideoUrl:'https://example.supabase.co/storage/v1/object/public/hotel-promo-video/'+uuid+'/property-video/'+id+'.mp4',listedServices:[]}};
+ const actual=await contextFor(834,'no-preference','https://other-hotel.example',propertyVideo);
+ const actualPage=await actual.context.newPage();await actualPage.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await actualPage.locator('#welcomeMediaControls').waitFor();
+ await actualPage.waitForFunction(()=>document.querySelector('#welcomeVideo').currentTime>.15&&!document.querySelector('#welcomeVideo').hidden,{},{timeout:15000});
+ assert.equal(await actualPage.locator('#welcomeMediaControls a').isVisible(),false);assert.ok(actual.requests()>0);
+ await actualPage.evaluate(()=>window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:{...HotelPropertyUI.catalogData,publicProfile:{...HotelPropertyUI.catalogData.publicProfile,heroVideoUrl:null}}})));
+ await actualPage.waitForFunction(()=>document.querySelector('#welcomeMediaControls').hidden&&!document.querySelector('#welcomeVideo').hasAttribute('src'));
+ await actual.context.close();
  console.log('Welcome background playback, pause, reduced-motion fallback, 3 viewports, room sets and host isolation PASS');
 }finally{await browser.close();}
