@@ -446,7 +446,7 @@ html[data-hotel-theme=linen] {
  --hotel-interaction-accent:#896638;--hotel-selection-hover:#EDE8DF;--hotel-selection-active:#DED5C8;--hotel-selection-ink:#24221E;
 }
 html[data-hotel-theme=graphite] {
- --hotel-action-bg:#D6B58A;--hotel-action-hover:#E7CBA8;--hotel-action-active:#C4A176;--hotel-action-ink:#24201B;
+ --hotel-action-bg:#D6B58A;--hotel-action-hover:#C4A176;--hotel-action-active:#B18A62;--hotel-action-ink:#24201B;
  --hotel-interaction-accent:#D6B58A;--hotel-selection-hover:#2B2926;--hotel-selection-active:#40382E;--hotel-selection-ink:#F5F1EA;
 }
 html[data-hotel-theme=pearl] {
@@ -537,3 +537,11 @@ body[data-guest-layout="booking"] .room-option-with-photo{grid-template-columns:
 .receipt-help[open] summary{margin-bottom:10px}
 @media(max-width:760px){body[data-guest-layout="booking"] .room-option-with-photo{grid-template-columns:minmax(0,1fr)}.room-option-media img{aspect-ratio:16/10;height:auto;min-height:0}.room-option-copy .button{width:100%}}
 @media(max-width:600px){.hotel-contact-compact{gap:0}.hotel-contact-compact .hotel-ui-icon{width:19px;height:19px}.site-header .nav,.masthead .nav{gap:6px!important}.site-header .nav .brand,.masthead .nav .brand{min-width:0;flex:1 1 auto;overflow:hidden}.hotel-contact-compact+.hotel-theme-picker{margin-left:0}}
+
+/* Keep the primary action visually predictable in Graphite. */
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) :is(.button,.nav-cta,.btn):not(.outline):not(.secondary):not(.ghost):not(.light){background:var(--hotel-action-bg);color:var(--hotel-action-ink);border-color:var(--hotel-action-bg)}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) :is(.button,.nav-cta,.btn):not(.outline):not(.secondary):not(.ghost):not(:disabled):hover{background:var(--hotel-action-hover);color:var(--hotel-action-ink);border-color:var(--hotel-action-hover)}
+html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) :is(.button,.nav-cta,.btn):not(.outline):not(.secondary):not(.ghost):not(:disabled):active{background:var(--hotel-action-active);color:var(--hotel-action-ink);border-color:var(--hotel-action-active)}
+.room-option-meta .hotel-ui-icon{margin-right:.35em}
+.room-option-meta>span{display:inline-flex;align-items:center}
+@media(max-width:600px){.hotel-theme-label{display:none}}

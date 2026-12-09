@@ -19,7 +19,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
 const colors={
- graphite:{base:'rgb(214, 181, 138)',hover:'rgb(231, 203, 168)',active:'rgb(196, 161, 118)',ink:'rgb(36, 32, 27)',outlineHover:'rgb(43, 41, 38)',outlineActive:'rgb(64, 56, 46)'},
+ graphite:{base:'rgb(214, 181, 138)',hover:'rgb(196, 161, 118)',active:'rgb(177, 138, 98)',ink:'rgb(36, 32, 27)',outlineHover:'rgb(43, 41, 38)',outlineActive:'rgb(64, 56, 46)'},
  linen:{base:'rgb(48, 40, 32)',hover:'rgb(68, 58, 48)',active:'rgb(33, 27, 22)',ink:'rgb(255, 255, 255)',outlineHover:'rgb(237, 232, 223)',outlineActive:'rgb(222, 213, 200)'},
  pearl:{base:'rgb(49, 95, 115)',hover:'rgb(36, 77, 95)',active:'rgb(28, 63, 79)',ink:'rgb(255, 255, 255)',outlineHover:'rgb(231, 237, 240)',outlineActive:'rgb(215, 226, 232)'}
 };
@@ -33,6 +33,13 @@ try{
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
   await page.locator('.hotel-theme-toggle').waitFor();
   assert.equal(await page.locator('html').getAttribute('data-hotel-theme'),'graphite','Light-system fresh session must default to Graphite');
+  const contacts=page.locator('.hotel-contact-compact a');
+  assert.equal(await contacts.count(),2);
+  assert.deepEqual(await contacts.evaluateAll(nodes=>nodes.map(n=>({href:n.getAttribute('href'),text:n.textContent,icon:!!n.querySelector('svg'),name:!!n.getAttribute('aria-label')}))),[{href:'https://wa.me/2348067050658',text:'',icon:true,name:true},{href:'mailto:samuelirenikase@gmail.com',text:'',icon:true,name:true}]);
+  const footer=page.locator('footer .hotel-contact-icons a');assert.equal(await footer.count(),3);
+  assert.ok(await page.locator('.hotel-drawer-link svg').count()>0);
+  assert.ok(await page.locator('header .nav').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Header does not overflow at '+width);
+
   for(const theme of ['graphite','linen','pearl']){
    await page.locator('.hotel-theme-toggle').click();
    await page.locator('#hotelThemePanel button[data-hotel-theme='+theme+']').click();
@@ -58,6 +65,12 @@ try{
    await page.locator('.hotel-theme-toggle').waitFor();
    assert.equal(await page.locator('html').getAttribute('data-hotel-theme'),theme,'Saved appearance survives reload');
   }
+  await page.goto(base+'/receipts.html',{waitUntil:'domcontentloaded'});
+  assert.equal(await page.locator('h1').innerText(),'My receipts');
+  assert.equal(await page.locator('details.receipt-help').evaluate(el=>el.open),false);
+  await page.locator('details.receipt-help summary').click();
+  assert.equal(await page.locator('details.receipt-help').evaluate(el=>el.open),true);
+  assert.ok(await page.locator('#recoverReference').isVisible());
   await context.close();
  }
  console.log('PASS: '+passed+' actual hover and pressed-state browser checks across all guest themes and 390/834/1440px. Default and saved preferences also verified. No backend/payment claims.');

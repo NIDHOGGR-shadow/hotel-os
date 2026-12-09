@@ -150,7 +150,7 @@ test('Receipt interface and staff portal are present and browser JS syntax is va
  assert.match(callback,/guest-receipts\.js/);
  assert.match(callback,/saveVerified/);
  assert.match(callback,/Download receipt/);
- assert.match(guest,/Your receipts, all in one place/);
+ assert.match(guest,/<h1[^>]*>My receipts<\/h1>/);
  assert.match(finance,/id="exceptionsTab"/);
  assert.match(finance,/id="exportCsv"/);
  assert.match(finance,/staffLogin/);

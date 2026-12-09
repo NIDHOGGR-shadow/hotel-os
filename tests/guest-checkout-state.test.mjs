@@ -6,12 +6,12 @@ import {randomUUID} from 'node:crypto';
 const source=readFileSync(new URL('../booking.js',import.meta.url),'utf8');
 const room={id:'00000000-0000-4000-8000-000000000001',name:'King room',capacity:2,availableRooms:1,nightlyRateMinor:100000};
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
-function harness(execute,stripeEnabled=false,paystackEnabled=true,query="",metadataOverride=undefined){
+function harness(execute,stripeEnabled=false,paystackEnabled=true,query="",metadataOverride=undefined,catalogFixture=null){
  const ids={};
  let focused;
  const make=(tag='div')=>({
   tag,children:[],listeners:{},attrs:{},hidden:false,disabled:false,value:'',textContent:'',
-  classList:{add(){}},append(...children){this.children.push(...children)},appendChild(child){this.children.push(child)},
+  classList:{add(){},remove(){}},append(...children){this.children.push(...children)},appendChild(child){this.children.push(child)},
   replaceChildren(...children){this.children=children},reportValidity(){return true},scrollIntoView(){},focus(){focused=this},
   setAttribute(k,v){this.attrs[k]=String(v)},addEventListener(k,fn){(this.listeners[k]??=[]).push(fn)},
   querySelectorAll(selector){return this.children.flatMap(n=>[...(selector.split(',').includes(n.tag)?[n]:[]),...n.querySelectorAll(selector)])}
@@ -43,11 +43,11 @@ function harness(execute,stripeEnabled=false,paystackEnabled=true,query="",metad
  };
  const storage=new Map();
  let metadata=metadataOverride===undefined?{propertyId:'00000000-0000-4000-8000-000000000009',currency:'NGN',today:date(0),timeZone:'Africa/Lagos'}:metadataOverride;
- execute({document,window:{HotelPropertyUI:{bookingContext:()=>metadata},addEventListener:(name,fn)=>{windowEvents[name]=fn;}},location,fetch,URL,URLSearchParams,AbortSignal,crypto:{randomUUID},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
+ execute({document,window:{HotelPropertyUI:{bookingContext:()=>metadata,catalogData:catalogFixture?.data},HotelCatalogUI:catalogFixture?.ui,addEventListener:(name,fn)=>{windowEvents[name]=fn;}},location,fetch,URL,URLSearchParams,AbortSignal,crypto:{randomUUID},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
  const fire=(node,k)=>Promise.all((node.listeners[k]??[]).map(fn=>fn({preventDefault(){}})));
  const ready=async()=>{for(let i=0;i<10;i++)await Promise.resolve()};
  const search=async()=>{const pending=fire(form,'submit');availability.resolve({ok:true,json:async()=>({rooms:[room]})});await pending;await ready()};
- const select=async()=>fire(rooms.children[0].children[1],'click');
+ const select=async()=>{const button=rooms.children[0].querySelectorAll('button')[0];assert.ok(button,'Room booking action is present');return fire(button,'click');};
  const posts=()=>requests.filter(r=>r.opts.method==='POST');
  return {document,ids,form,payForm,rooms,arrival,departure,guests,date,payButton,providerInputs,location,requests,availability,checkout,fire,ready,search,select,posts,windowEvents,automaticSearch,setMetadata(value){metadata=value;}};
 }
@@ -226,4 +226,19 @@ test('Hotel date limits stay unset until authoritative metadata arrives',async()
  h.setMetadata(null);h.windowEvents['hotel:property-unavailable']();
  assert.equal(h.arrival.min,'');assert.equal(h.departure.min,'');assert.equal(h.departure.max,'');assert.equal(h.payButton.disabled,true);
  assert.equal(h.posts().length,0);
+});
+
+test('Room cards show only property-matched published photos and keep the quote selectable',async()=>{
+ const propertyId='00000000-0000-4000-8000-000000000009';
+ const sourceUi=readFileSync(new URL('../public-catalog-ui.js',import.meta.url),'utf8');
+ const context={window:{},URL,Intl};vm.runInNewContext(sourceUi,context);
+ const image='https://hotel.supabase.co/storage/v1/object/public/hotel-media/'+propertyId+'/room-types/'+room.id+'/00000000-0000-4000-8000-000000000003.jpg';
+ for(const [property,url,expected] of [[propertyId,image,true],[propertyId,'https://untrusted.example/photo.jpg',false],['00000000-0000-4000-8000-000000000010',image,false]]){
+  const h=harness(globals=>vm.runInNewContext(source,globals),false,true,'',undefined,{data:{propertyId:property,roomTypes:[{id:room.id,imageUrl:url}]},ui:context.window.HotelCatalogUI});
+  await h.search();const card=h.rooms.children[0];assert.ok(card);
+  assert.equal(card.querySelectorAll('img').length,expected?1:0);
+  if(expected)assert.equal(card.querySelectorAll('img')[0].src,image);
+  const book=card.querySelectorAll('button')[0];assert.equal(book.textContent,'Book now');assert.equal(book.disabled,false);
+  await h.select();assert.equal(h.payForm.hidden,false);assert.equal(h.ids.summaryTotal.textContent,h.ids.amount.textContent);assert.equal(h.posts().length,0);
+ }
 });

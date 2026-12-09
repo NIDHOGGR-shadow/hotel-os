@@ -218,7 +218,7 @@ form.addEventListener('submit',async(event)=>{
    const title=document.createElement('h3');
    title.textContent=room.name;
    const details=document.createElement('p');
-   details.className='room-option-meta';details.textContent='Up to '+room.capacity+' guests · '+room.availableRooms+' available';
+   details.className='room-option-meta';for(const [name,label] of [['users','Up to '+room.capacity+' guests'],['bed',room.availableRooms+' available']]){const part=document.createElement('span');const icon=window.HotelGuestIcons?.create(name);if(icon)part.append(icon);const value=document.createElement('span');value.textContent=label;part.append(value);details.append(part);}
    const rate=document.createElement('p');rate.className='room-option-rate';rate.textContent=money(room.nightlyRateMinor)+' / night';
    body.append(title,details,rate);
    const catalog=window.HotelPropertyUI?.catalogData;
