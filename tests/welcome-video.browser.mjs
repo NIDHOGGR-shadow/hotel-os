@@ -39,6 +39,7 @@ try{
   assert.ok(await page.locator('.hero-content .hero-book-now').isVisible());
   await page.locator('#welcomeVideoToggle').click();await page.waitForFunction(()=>document.querySelector('#welcomeVideo').paused);
   assert.match(await page.locator('#welcomeVideoToggle').innerText(),/Play video/);
+  assert.equal(await page.locator('#welcomeVideo').evaluate(v=>v.hidden),true);
   await page.locator('#welcomeVideoToggle').click();await page.waitForFunction(()=>!document.querySelector('#welcomeVideo').paused);
   await page.locator('#roomGrid .reference-photo').first().waitFor();assert.equal(await page.locator('#roomGrid .reference-photo').count(),2);
   await page.screenshot({path:'welcome-video-evidence/hero-'+width+'.png'});

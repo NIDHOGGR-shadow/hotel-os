@@ -5,7 +5,7 @@
  const credit=controls.querySelector('a'),hero=wrap.parentElement,motion=window.matchMedia('(prefers-reduced-motion: reduce)'),connection=navigator.connection;
  let active=null,visible=true,userPaused=false,manual=false,failed=false,generation=0,playAttempt=0;
  function buttonState(){const playing=!!active&&!video.paused&&!video.ended&&!video.hidden;button.textContent=playing?'Pause video':failed?'Retry video':'Play video';button.setAttribute('aria-label',playing?'Pause background video':failed?'Retry background video':'Play background video');}
- function pause(){++playAttempt;video.pause();buttonState();}
+ function pause(){++playAttempt;video.pause();video.hidden=true;buttonState();}
  function allowed(){return !!active&&visible&&!document.hidden&&!userPaused&&(manual||(!motion.matches&&!connection?.saveData));}
  async function reconcile(){
   if(!allowed()||failed){pause();return;}
