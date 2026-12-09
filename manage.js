@@ -30,7 +30,7 @@ async function jsonFetch(url,options={}){
   return data;
 }
 function setSession(next,refresh=false){
-  if(!refresh){staffSessionEpoch++;staffRefreshInFlight=null;roomCareLocks.clear();}
+  if(!refresh){window.HotelMediaSources?.clearAll();staffSessionEpoch++;staffRefreshInFlight=null;roomCareLocks.clear();}
   session=next;
   if(next)sessionStorage.setItem(SESSION_KEY,JSON.stringify(next));
   else {sessionStorage.removeItem(SESSION_KEY);sessionStorage.removeItem('hotel_os_finance_session_v1');}
@@ -180,12 +180,14 @@ function renderRates(){
     photoLabel.append(picker);
     const upload=node('button','Update photo','button outline');upload.type='button';
     upload.addEventListener('click',async()=>{
-      if(!picker.files?.[0]){msg('actionStatus','Select a room image first.');return;}
+      if(window.HotelMediaSources?.pending(picker)){msg('actionStatus','Finish the media import first.');return;}
+      const selected=window.HotelMediaSources?.files(picker)[0]||picker.files?.[0];if(!selected){msg('actionStatus','Select a room image first.');return;}
+      if(!window.confirm('Confirm this photo accurately shows the room and may be published.'))return;
       upload.disabled=true;msg('actionStatus','Uploading room photo…',true);
-      try{await window.HotelMedia.upload(picker.files[0],'room-types',item.id);await loadData();msg('actionStatus','Room photo published.',true);}
+      try{await window.HotelMedia.upload(selected,'room-types',item.id);await loadData();msg('actionStatus','Room photo published.',true);}
       catch(error){msg('actionStatus',error.message||'Image upload failed.');}finally{upload.disabled=false;}
     });
-    photoBox.append(photoLabel,upload);if(window.HotelGalleryAdmin)photoBox.append(window.HotelGalleryAdmin.editor('room-types',item));card.append(details,controls,photoBox);root.append(card);
+    photoBox.append(photoLabel,upload);if(window.HotelGalleryAdmin)photoBox.append(window.HotelGalleryAdmin.editor('room-types',item));card.append(details,controls,photoBox);root.append(card);const mediaScope=staffScope();window.HotelMediaSources?.attach(picker,{available:()=>staffCurrent(mediaScope)&&!upload.disabled&&['owner','manager'].includes(mediaScope.role)});
   }
 }
 const expandedRoomGroups=new Map();

@@ -4,9 +4,9 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 const window={};vm.runInNewContext(readFileSync(new URL('../public-catalog-ui.js',import.meta.url),'utf8'),{window,URL,Intl});
-const media=window.HotelReferenceMedia,host='hotel-os-livid.vercel.app',data={propertyId:'00000000-0000-4000-8000-000000000001',currency:'NGN',roomTypes:[],publicProfile:null};
+const media=window.HotelReferenceMedia,host='hotel-os-livid.vercel.app',data={propertyId:'00000000-0000-4000-8000-000000000001',currency:'NGN',roomTypes:[],publicProfile:null,referenceMediaEnabled:true};
 test('Reference assets are isolated to the expressly selected generic site',()=>{
- assert.equal(media.enabled(data,host),true);assert.equal(media.enabled(data,'other-hotel.example'),false);
+ assert.equal(media.enabled(data,host),true);assert.equal(media.enabled({...data,referenceMediaEnabled:false},host),false);assert.equal(media.enabled(data,'other-hotel.example'),false);
  assert.equal(media.enabled(null,host),false);assert.equal(media.enabled({...data,propertyId:'invalid'},host),false);
  window.HotelPropertyUI={profile:()=>({name:'A real branded hotel'})};assert.equal(media.enabled({...data,publicProfile:{}},host),false);
  window.HotelPropertyUI={profile:()=>({name:'Hotel'})};assert.equal(media.enabled({...data,publicProfile:{}},host),true);

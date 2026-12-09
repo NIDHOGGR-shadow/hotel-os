@@ -429,3 +429,13 @@ html[data-staff-theme] .admin-body :is(.admin-tabs button,.button):active:not(:d
 .catalog-gallery-item input{width:100%;min-width:0}
 .catalog-gallery-item button{min-height:40px;padding:6px 10px;font-size:12px}
 .catalog-gallery-item button[data-cover=true]{opacity:1;background:#8b6c4a;color:#fff}
+
+/* File sources use the existing forms and accessible, ordinary controls. */
+.media-source-options{grid-column:1/-1;margin:2px 0 8px;min-width:0;padding:8px 0}
+.media-source-options>summary{cursor:pointer;font-weight:600;font-size:13px}
+.media-source-row{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-top:8px}
+.media-source-row>label{flex:1 1 200px;min-width:0}
+.media-source-row input{width:100%;min-width:0}
+.media-source-row button{min-height:44px}
+.media-source-options [hidden],.property-video-preview[hidden]{display:none!important}
+.property-video-preview{display:block;width:min(100%,480px);aspect-ratio:16/9;object-fit:contain;background:#251d19;border-radius:8px;margin:8px 0}

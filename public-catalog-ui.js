@@ -72,7 +72,7 @@
  const base='/reference-media/';
  const genericHost='hotel-os-livid.vercel.app';
  function enabled(data,hostname=window.location?.hostname){
-  if(hostname!==genericHost||!window.HotelCatalogUI.validCatalog(data))return false;
+  if(hostname!==genericHost||data?.referenceMediaEnabled!==true||!window.HotelCatalogUI.validCatalog(data))return false;
   if(data.publicProfile===null||data.publicProfile===undefined)return true;
   const profile=window.HotelPropertyUI?.profile(data);
   return !!profile&&/^hotel\.?$/i.test(profile.name);

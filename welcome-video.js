@@ -2,28 +2,46 @@
 (()=>{
  const wrap=document.getElementById('welcomeBackdrop'),poster=document.getElementById('welcomePoster'),video=document.getElementById('welcomeVideo'),controls=document.getElementById('welcomeMediaControls'),button=document.getElementById('welcomeVideoToggle'),api=window.HotelReferenceMedia;
  if(!wrap||!poster||!video||!controls||!button||!api)return;
- const hero=wrap.parentElement,motion=window.matchMedia('(prefers-reduced-motion: reduce)'),connection=navigator.connection;
- let active=false,visible=true,userPaused=false,manual=false,failed=false,generation=0,playAttempt=0;
- function buttonState(){const playing=active&&!video.paused&&!video.ended&&!video.hidden;button.textContent=playing?'Pause video':'Play video';button.setAttribute('aria-label',playing?'Pause background video':'Play background video');}
+ const credit=controls.querySelector('a'),hero=wrap.parentElement,motion=window.matchMedia('(prefers-reduced-motion: reduce)'),connection=navigator.connection;
+ let active=null,visible=true,userPaused=false,manual=false,failed=false,generation=0,playAttempt=0;
+ function buttonState(){const playing=!!active&&!video.paused&&!video.ended&&!video.hidden;button.textContent=playing?'Pause video':failed?'Retry video':'Play video';button.setAttribute('aria-label',playing?'Pause background video':failed?'Retry background video':'Play background video');}
  function pause(){++playAttempt;video.pause();buttonState();}
- function allowed(){return active&&visible&&!document.hidden&&!userPaused&&(manual||(!motion.matches&&!connection?.saveData));}
+ function allowed(){return !!active&&visible&&!document.hidden&&!userPaused&&(manual||(!motion.matches&&!connection?.saveData));}
  async function reconcile(){
   if(!allowed()||failed){pause();return;}
   const turn=++playAttempt,version=generation;
-  if(!video.getAttribute('src'))video.src='/reference-media/lobby-welcome.mp4';
+  if(!video.getAttribute('src'))video.src=active.url;
   try{
    video.muted=true;await video.play();
    if(turn!==playAttempt||version!==generation||!allowed()){if(!allowed())video.pause();return;}
    video.hidden=false;buttonState();
   }catch{if(turn===playAttempt&&version===generation){video.hidden=true;buttonState();}}
  }
- function clear(){generation++;active=false;manual=false;userPaused=false;failed=false;pause();video.hidden=true;video.removeAttribute('src');video.load();poster.removeAttribute('src');controls.hidden=true;wrap.hidden=true;delete hero.dataset.referenceHero;}
- function render(data){
-  const next=api.enabled(data);
-  if(!next){if(active)clear();return;}
-  if(active)return;
-  active=true;hero.dataset.referenceHero='true';poster.src='/reference-media/lobby-welcome.jpg';wrap.hidden=false;controls.hidden=false;buttonState();void reconcile();
+ function clear(){
+  generation++;active=null;manual=false;userPaused=false;failed=false;pause();video.hidden=true;video.removeAttribute('src');video.removeAttribute('poster');video.load();
+  poster.hidden=true;poster.removeAttribute('src');controls.hidden=true;wrap.hidden=true;if(credit)credit.hidden=true;delete hero.dataset.referenceHero;
  }
+ function source(data){
+  const profile=window.HotelPropertyUI?.profile(data);
+  if(profile?.heroVideoUrl){
+   let image=profile.heroUrl||null;
+   if(!image)for(const r of (data.roomTypes||[])){image=window.HotelCatalogUI?.photoUrl(data,'room-types',r.id,r.imageUrl);if(image)break;}
+   return {url:profile.heroVideoUrl,poster:image,illustrative:false};
+  }
+  // An explicit removal suppresses the optional stock welcome clip.
+  if(profile&&Object.hasOwn(profile,'heroVideoUrl'))return null;
+  if(api.enabled(data))return {url:'/reference-media/lobby-welcome.mp4',poster:'/reference-media/lobby-welcome.jpg',illustrative:true};
+  return null;
+ }
+ function render(data){
+  const next=source(data);
+  if(!next){if(active)clear();return;}
+  if(active?.url===next.url&&active?.poster===next.poster)return;
+  clear();active=next;hero.dataset.referenceHero='true';wrap.hidden=false;controls.hidden=false;if(credit)credit.hidden=!next.illustrative;
+  if(next.poster){poster.src=next.poster;poster.hidden=false;video.poster=next.poster;}
+  buttonState();void reconcile();
+ }
+ poster.addEventListener('error',()=>{poster.hidden=true;});
  button.addEventListener('click',()=>{
   if(!active)return;
   if(!video.paused&&!video.hidden){userPaused=true;manual=false;pause();return;}

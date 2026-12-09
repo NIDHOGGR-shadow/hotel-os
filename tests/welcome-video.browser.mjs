@@ -6,7 +6,7 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),{chromium}=require(process.env.HOTEL_QA_PLAYWRIGHT);
 const host='https://hotel-os-livid.vercel.app',root=resolve('dist'),uuid='00000000-0000-4000-8000-000000000001',id='00000000-0000-4000-8000-000000000002',other='00000000-0000-4000-8000-000000000003';
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript','.mp4':'video/mp4','.webp':'image/webp','.jpg':'image/jpeg','.json':'application/json'};
-const catalog={propertyId:uuid,currency:'NGN',today:'2026-12-09',timeZone:'Africa/Lagos',publicProfile:null,menu:[],reviews:[],roomTypes:[{id,name:'Standard Room',capacity:2,nightlyRateMinor:2500000,roomCount:1,imageUrl:null,gallery:[]},{id:other,name:'Executive Suite',capacity:2,nightlyRateMinor:4500000,roomCount:1,imageUrl:null,gallery:[]}]};
+const catalog={propertyId:uuid,currency:'NGN',today:'2026-12-09',timeZone:'Africa/Lagos',publicProfile:null,referenceMediaEnabled:true,menu:[],reviews:[],roomTypes:[{id,name:'Standard Room',capacity:2,nightlyRateMinor:2500000,roomCount:1,imageUrl:null,gallery:[]},{id:other,name:'Executive Suite',capacity:2,nightlyRateMinor:4500000,roomCount:1,imageUrl:null,gallery:[]}]};
 const browser=await chromium.launch({executablePath:process.env.HOTEL_QA_CHROME,headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
 await mkdir('welcome-video-evidence',{recursive:true});
 async function contextFor(width,reducedMotion,origin=host,data=catalog){
@@ -44,7 +44,7 @@ try{
  await page.goto(host+'/',{waitUntil:'domcontentloaded'});await page.locator('#welcomeMediaControls').waitFor();
  await page.locator('#welcomePoster').evaluate(img=>img.decode());assert.equal(reduced.requests(),0);
  assert.equal(await page.locator('#welcomeVideo').evaluate(v=>v.paused),true);
- await page.locator('#welcomeVideoToggle').click();await page.waitForFunction(()=>!document.querySelector('#welcomeVideo').paused);
+ await page.locator('#welcomeVideoToggle').click();await page.waitForFunction(()=>document.querySelector('#welcomeVideo').currentTime>.15&&!document.querySelector('#welcomeVideo').hidden,{},{timeout:15000});
  assert.ok(reduced.requests()>0);
  await page.goto(host+'/room-details.html?roomTypeId='+id,{waitUntil:'domcontentloaded'});
  await page.locator('#roomDetail .reference-photo').first().waitFor();assert.equal(await page.locator('#roomDetail .reference-photo').count(),2);

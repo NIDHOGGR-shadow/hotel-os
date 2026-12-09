@@ -19,18 +19,20 @@
   const say=t=>{status.textContent=t;};
   const add=button('Add selected photos',async()=>{
    if(!loaded||busy||!current())return;
-   const files=[...picker.files];if(!files.length){say('Choose photos first.');return;}
+   if(window.HotelMediaSources?.pending(picker)){say('Finish the media import first.');return;}
+   const files=window.HotelMediaSources?.files(picker)||[...picker.files];if(!files.length){say('Choose photos first.');return;}
    if(files.length>7-rows.length){say('Choose no more than '+(7-rows.length)+' additional photos.');return;}
    if(!window.confirm('Publish these photographs? Confirm they accurately show this room or dish and that you may use them.'))return;
    busy=true;sync();let count=0;
    try{
     for(const file of files){if(!current())throw Error('Your staff session changed.');await window.HotelMedia.upload(file,kind,item.id,true,'');count++;}
-    picker.value='';say(count+' photos added.');
+    if(window.HotelMediaSources)window.HotelMediaSources.clear(picker);else picker.value='';say(count+' photos added.');
    }catch(error){say(count+' added. '+(error?.message||'Photo upload could not be confirmed.')+' Reload before retrying.');}
    finally{busy=false;if(current())await load(true);}
   });
   const refresh=button('Reload photos',()=>{void load()});
   content.append(status,list,label,add,refresh);root.append(content);
+  window.HotelMediaSources?.attach(picker,{max:7,available:()=>current()&&loaded&&!busy&&rows.length<7});
   function sync(){picker.disabled=busy||!loaded||rows.length>=7;add.disabled=picker.disabled;refresh.disabled=busy;for(const n of list.querySelectorAll('button,input'))n.disabled=busy||!loaded||n.dataset.boundary==='true'||n.dataset.cover==='true';}
   function draw(){
    list.replaceChildren();

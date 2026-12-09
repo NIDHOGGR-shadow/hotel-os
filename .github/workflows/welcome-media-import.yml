@@ -39,6 +39,7 @@ jobs:
           export HOTEL_QA_CHROME="$(command -v google-chrome || command -v chromium)"
           test -x "$HOTEL_QA_CHROME"
           node tests/welcome-video.browser.mjs
+          node tests/media-import.browser.mjs
       - name: Preserve screenshots and tested assets
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -59,3 +60,26 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -m "Include verified licensed reference images and welcome video bytes"
           git push origin HEAD:refs/heads/refine/hotel-os-welcome-media-20261209
+
+  postgres:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      HOTEL_TEST_PG_NATIVE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Isolated PostgreSQL migration chain
+        run: |
+          bash scripts/hosted-native-postgres.sh start
+          bash scripts/hosted-native-postgres.sh migrate
+          bash scripts/hosted-native-postgres.sh fixtures
+      - name: Legacy upgrade and restore
+        run: bash scripts/hosted-native-postgres.sh legacy-upgrade
+      - name: Stop isolated database
+        if: always()
+        run: bash scripts/hosted-native-postgres.sh stop

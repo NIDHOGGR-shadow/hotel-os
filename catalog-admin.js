@@ -2,6 +2,7 @@
 (()=>{
   let menus=[],stocks=[],recipes=[],sequence=0,pendingMovement=null;
   const allowed=()=>session&&['owner','manager'].includes(currentRole);
+  const selected=input=>window.HotelMediaSources?.files(input)[0]||input?.files?.[0];
   const amount=value=>new Intl.NumberFormat('en-NG',{maximumFractionDigits:3}).format(Number(value));
   function field(form,name){return form.elements.namedItem(name);}
   function input(label,value,name,type='text'){
@@ -34,19 +35,21 @@
       form.append(name.wrap,price.wrap,category.wrap,desc,photo,checkbox('Published on guest menu',item.active,'active'),checkbox('Deduct recipe ingredients when sold',item.tracks_ingredients,'tracked'),button,status);
       form.addEventListener('submit',async event=>{
         event.preventDefault();if(!allowed()||!form.reportValidity())return;
+        if(window.HotelMediaSources?.pending(file)){status.textContent='Finish the media import first.';return;}
+        const photoFile=selected(file);if(photoFile&&!window.confirm('Confirm this photo accurately shows the dish and may be published.'))return;
         button.disabled=true;status.textContent='Saving…';
         try{
           await saveDish(form,item.id);
           let photoWarning='';
-          if(file.files?.[0]){
-            try{await window.HotelMedia.upload(file.files[0],'menu-items',item.id);}
+          if(photoFile){
+            try{await window.HotelMedia.upload(photoFile,'menu-items',item.id);}
             catch(error){photoWarning=error.message||'Photo failed';}
           }
           await load();announceRateUpdate();
           msg('menuStatus',photoWarning?'Dish saved, but photo upload failed: '+photoWarning:'Dish and optional photo updated.',!photoWarning);
         }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
       });
-      card.append(form);if(window.HotelGalleryAdmin)card.append(window.HotelGalleryAdmin.editor('menu-items',item));menuRoot.append(card);
+      card.append(form);if(window.HotelGalleryAdmin)card.append(window.HotelGalleryAdmin.editor('menu-items',item));menuRoot.append(card);const mediaScope=staffScope();window.HotelMediaSources?.attach(file,{available:()=>staffCurrent(mediaScope)&&allowed()&&!button.disabled});
     }
     const stockRoot=el('stockAdminList'),overview=maybeEl('stockOverview');
     stockRoot.replaceChildren();
@@ -107,19 +110,22 @@
     const price=validPrice(field(form,'price').value);if(!price)throw Error('Enter a positive price with up to two decimal places.');
     await operations('save_menu_item',{p_property:config.propertyId,p_item:id,p_name:field(form,'name').value.trim(),p_price_minor:price,p_category:field(form,'category').value.trim(),p_description:field(form,'description').value.trim(),p_tracks_ingredients:field(form,'tracked').checked,p_active:field(form,'active')?.checked??true});
   }
+  const newMenu=el('newMenuForm');window.HotelMediaSources?.attach(field(newMenu,'image'),{available:()=>allowed()&&!newMenu.querySelector('button[type=submit]').disabled});
   el('newMenuForm').addEventListener('submit',async event=>{
     event.preventDefault();const form=event.currentTarget;if(!allowed()||!form.reportValidity())return;
-    const button=form.querySelector('button[type=submit]');button.disabled=true;msg('menuStatus','Adding dish…',true);
+    const button=form.querySelector('button[type=submit]'),input=field(form,'image');
+    if(window.HotelMediaSources?.pending(input)){msg('menuStatus','Finish the media import first.');return;}
+    const image=selected(input);if(image&&!window.confirm('Confirm this photo accurately shows the dish and may be published.'))return;
+    button.disabled=true;msg('menuStatus','Adding dish…',true);
     const id=form.dataset.itemId||crypto.randomUUID();form.dataset.itemId=id;
     try{
       await saveDish(form,id);
-      const image=field(form,'image')?.files?.[0];
       let photoWarning='';
       if(image){
         try{await window.HotelMedia.upload(image,'menu-items',id);}
         catch(error){photoWarning=error.message||'Photo failed';}
       }
-      form.reset();delete form.dataset.itemId;await load();announceRateUpdate();
+      window.HotelMediaSources?.clear(input);form.reset();delete form.dataset.itemId;await load();announceRateUpdate();
       msg('menuStatus',photoWarning?'Dish saved, but its photo could not be uploaded: '+photoWarning:'Dish and optional photo published on the guest menu.',!photoWarning);
     }catch(error){msg('menuStatus',error.message);}finally{button.disabled=false;}
   });
