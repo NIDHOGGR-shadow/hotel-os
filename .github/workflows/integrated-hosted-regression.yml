@@ -2,7 +2,7 @@ name: Integrated candidate hosted regression (free Linux)
 on:
   push:
     branches: ['release/integrated-candidate']
-    paths: ['.github/workflows/integrated-hosted-regression.yml']
+    paths: ['.github/workflows/integrated-hosted-regression.yml', 'appearance-init.js', 'site-shell.css', 'site-shell.js', 'index.html', 'tests/navigation-modes.test.mjs', 'tests/guest-appearance.browser.mjs']
 permissions:
   contents: read
 concurrency:
@@ -64,3 +64,13 @@ jobs:
             test -s "$RUNNER_TEMP/hotel-acceptance-$suite.sql"
             echo "COMPILED $suite"
           done < "$RUNNER_TEMP/hotel-suites.txt"
+
+      - name: Verify guest appearance interactions in real Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/hotel-appearance-browser" --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.57.0
+          export HOTEL_QA_PLAYWRIGHT="$RUNNER_TEMP/hotel-appearance-browser/node_modules/playwright-core"
+          export HOTEL_QA_CHROME="$(command -v google-chrome || command -v chromium)"
+          test -x "$HOTEL_QA_CHROME"
+          node tests/guest-appearance.browser.mjs

@@ -2,7 +2,7 @@ name: Integrated native PostgreSQL acceptance (free Linux)
 on:
   push:
     branches: ['release/integrated-candidate']
-    paths: ['.github/workflows/integrated-native-postgres.yml']
+    paths: ['.github/workflows/integrated-native-postgres.yml', 'tests/sql/rpc-authorization-boundary.sql']
 permissions:
   contents: read
 concurrency:

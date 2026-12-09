@@ -437,3 +437,69 @@ body[data-guest-layout] .support-intro h1{font-family:var(--serif);font-weight:4
 
 /* Linen accent text must remain legible on the darker editorial surfaces. */
 html[data-hotel-theme=linen] :is(body:has(.masthead),#publicView) :is(.section.soft,.cta-section,.intro-strip) .eyebrow{color:#6F512B}
+
+
+/* Guest interaction colors follow the chosen appearance. Success/error
+   messages retain their separate semantic states. No legacy green hover. */
+html[data-hotel-theme=linen] {
+ --hotel-action-bg:#302820;--hotel-action-hover:#443A30;--hotel-action-active:#211B16;--hotel-action-ink:#FFFFFF;
+ --hotel-interaction-accent:#896638;--hotel-selection-hover:#EDE8DF;--hotel-selection-active:#DED5C8;--hotel-selection-ink:#24221E;
+}
+html[data-hotel-theme=graphite] {
+ --hotel-action-bg:#D6B58A;--hotel-action-hover:#E7CBA8;--hotel-action-active:#C4A176;--hotel-action-ink:#24201B;
+ --hotel-interaction-accent:#D6B58A;--hotel-selection-hover:#2B2926;--hotel-selection-active:#40382E;--hotel-selection-ink:#F5F1EA;
+}
+html[data-hotel-theme=pearl] {
+ --hotel-action-bg:#315F73;--hotel-action-hover:#244D5F;--hotel-action-active:#1C3F4F;--hotel-action-ink:#FFFFFF;
+ --hotel-interaction-accent:#315F73;--hotel-selection-hover:#E7EDF0;--hotel-selection-active:#D7E2E8;--hotel-selection-ink:#263440;
+}
+html[data-hotel-theme] :is(body:has(.masthead),#publicView) :is(button,a,input,select,textarea,summary){
+ -webkit-tap-highlight-color:color-mix(in srgb,var(--hotel-interaction-accent) 25%,transparent);
+}
+html[data-hotel-theme] :is(body:has(.masthead),#publicView) :is(input[type=checkbox],input[type=radio],input[type=range]){
+ accent-color:var(--hotel-interaction-accent);
+}
+html[data-hotel-theme] :is(body:has(.masthead),#publicView) :is(button,a,input,select,textarea,summary):focus-visible{
+ outline-color:var(--hotel-interaction-accent);
+}
+/* Main booking CTAs (including formerly light-styled home buttons). */
+html[data-hotel-theme] #publicView :is(.hero-ctas,.site-header .nav-actions) .btn.light,
+html[data-hotel-theme] .hotel-bottom-nav a.hotel-book-action{
+ background:var(--hotel-action-bg);color:var(--hotel-action-ink);border-color:var(--hotel-action-bg);
+}
+html[data-hotel-theme=pearl] :is(body:has(.masthead),#publicView) :is(.button,.nav-cta,.btn):not(.outline):not(.secondary):not(.ghost):not(.light){
+ background:var(--hotel-action-bg);color:var(--hotel-action-ink);
+}
+html[data-hotel-theme] :is(body:has(.masthead),#publicView) :is(.button,.nav-cta,.btn):not(.outline):not(.secondary):not(.ghost):not(:disabled):hover,
+html[data-hotel-theme] .hotel-bottom-nav a.hotel-book-action:is(:hover,[aria-current=page]){
+ background:var(--hotel-action-hover);color:var(--hotel-action-ink);border-color:var(--hotel-action-hover);box-shadow:none;
+}
+html[data-hotel-theme] :is(body:has(.masthead),#publicView) :is(.button,.nav-cta,.btn):not(.outline):not(.secondary):not(.ghost):not(:disabled):active,
+html[data-hotel-theme] .hotel-bottom-nav a.hotel-book-action:active{
+ background:var(--hotel-action-active);color:var(--hotel-action-ink);border-color:var(--hotel-action-active);box-shadow:none;transform:none;
+}
+/* Outline and ghost actions keep readable text on theme-specific surfaces. */
+html[data-hotel-theme] :is(body:has(.masthead),#publicView) :is(.button.outline,.button.secondary,.btn.secondary,.btn.ghost):not(:disabled):hover{
+ background:var(--hotel-selection-hover);color:var(--hotel-selection-ink);box-shadow:none;
+}
+html[data-hotel-theme] :is(body:has(.masthead),#publicView) :is(.button.outline,.button.secondary,.btn.secondary,.btn.ghost):not(:disabled):active{
+ background:var(--hotel-selection-active);color:var(--hotel-selection-ink);box-shadow:none;transform:none;
+}
+html[data-hotel-theme] :is(.hotel-theme-choice,.hotel-drawer-link,.hotel-bottom-link:not(.hotel-book-action)):not(:disabled):is(:hover,[aria-pressed=true],[aria-current=page],[aria-expanded=true]){
+ background:var(--hotel-selection-hover);color:var(--hotel-selection-ink);
+}
+html[data-hotel-theme] :is(.hotel-theme-choice,.hotel-drawer-link,.hotel-bottom-link:not(.hotel-book-action)):not(:disabled):active{
+ background:var(--hotel-selection-active);color:var(--hotel-selection-ink);
+}
+html[data-hotel-theme] :is(.hotel-theme-toggle,.hotel-close):not(:disabled):active{
+ background:var(--hotel-selection-active);color:var(--hotel-selection-ink);
+}
+html[data-hotel-theme] .menu-filters button[aria-pressed=true]{
+ background:var(--hotel-action-bg);color:var(--hotel-action-ink);border-color:var(--hotel-action-bg);
+}
+html[data-hotel-theme] .menu-filters button:not(:disabled):active{
+ background:var(--hotel-action-active);color:var(--hotel-action-ink);border-color:var(--hotel-action-active);
+}
+@media(forced-colors:active){
+ html[data-hotel-theme] :is(body:has(.masthead),#publicView) :is(button,a,input,select,textarea,summary):focus-visible{outline-color:Highlight}
+}
