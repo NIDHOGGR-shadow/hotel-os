@@ -37,7 +37,7 @@ begin
    v_state:='http_error';
    if r.timed_out then v_state:='timeout';
    elsif r.status_code=200 and r.error_msg is null then
-    begin v_state:=r.content::jsonb->>'state';exception when others then v_state:='invalid_response';end;
+    begin v_state:=cast(r.content as jsonb)->>'state';exception when others then v_state:='invalid_response';end;
     if v_state is null or v_state not in ('accepted','queued','queued_or_already_sent','review','waiting_for_configuration') then v_state:='invalid_response';end if;
    end if;
    update hotel_private.notification_scheduler_state set request_id=null,last_http_status=r.status_code,last_state=v_state,last_checked_at=v_now where singleton;
@@ -57,13 +57,12 @@ begin
  -- No idle requests more often than 15 minutes. A due job is checked each
  -- minute; the worker's admission gate prevents lease consumption.
  if not v_due and s.requested_at is not null and s.requested_at>v_now-interval '15 minutes' then return 'idle';end if;
- v_id:=net.http_post(url:=p_origin||'/api/notification-worker',
-   body:jsonb_build_object('source','supabase-cron'),
-   headers:jsonb_build_object('Content-Type','application/json','Authorization','Bearer '||v_token),
-   timeout_milliseconds:=30000);
+ select net.http_post(p_origin||'/api/notification-worker',
+   jsonb_build_object('source','supabase-cron'), '{}'::jsonb,
+   jsonb_build_object('Content-Type','application/json','Authorization','Bearer '||v_token), 30000) into v_id;
  update hotel_private.notification_scheduler_state set request_id=v_id,requested_at=v_now,last_checked_at=v_now where singleton;
  return 'pending';
-end $fn$;
+end; $fn$;
 revoke all on function hotel_private.tick_notification_scheduler(uuid,text) from public,anon,authenticated,service_role;
 -- Schedule using the exact property UUID and the approved origin. The token
 -- is read inside the function from Vault, never placed in cron.job.command.
