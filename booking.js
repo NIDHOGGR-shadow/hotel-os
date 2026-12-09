@@ -225,7 +225,7 @@ form.addEventListener('submit',async(event)=>{
    const entry=catalog?.propertyId===query.propertyId?catalog.roomTypes?.find(item=>item.id===room.id):null;
    const ui=window.HotelCatalogUI;
    const cover=entry&&ui&&(ui.photoUrl(catalog,'room-types',room.id,entry.imageUrl)||(Array.isArray(entry.gallery)?entry.gallery.map(photo=>ui.photoUrl(catalog,'room-types',room.id,photo?.url)).find(Boolean):null));
-   if(cover){const media=document.createElement('div');media.className='room-option-media';const photo=document.createElement('img');photo.alt=room.name;photo.loading='lazy';photo.decoding='async';photo.addEventListener('error',()=>{media.remove();card.classList.remove('room-option-with-photo');},{once:true});photo.src=cover;media.append(photo);card.append(media);card.classList.add('room-option-with-photo');}
+   if(cover){const media=document.createElement('div');media.className='room-option-media';const photo=document.createElement('img');photo.alt=room.name;photo.addEventListener('error',()=>{media.remove();card.classList.remove('room-option-with-photo');},{once:true});media.append(photo);ui.loadPhoto(photo,cover);card.append(media);card.classList.add('room-option-with-photo');}
    const button=document.createElement('button');
    button.className='button';
    button.type='button';

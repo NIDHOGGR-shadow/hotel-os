@@ -22,16 +22,68 @@
   }catch{return null;}
  }
  function room(room){return !!room&&uuid.test(room.id||'')&&typeof room.name==='string'&&room.name.trim().length>0&&room.name.trim().length<=140&&Number.isSafeInteger(room.nightlyRateMinor)&&room.nightlyRateMinor>0&&Number.isSafeInteger(room.capacity)&&room.capacity>=1&&room.capacity<=30;}
- function photoPreview(url,caption){
+ // The browser's native lazy-loading distance is implementation-dependent.
+ // Delay assigning the URL itself until the image is within 300 CSS pixels
+ // of the viewport (100px for data-saving connections). Critical covers stay eager.
+ const photoStates=new WeakMap(),waiting=new Set();
+ let photoObserver=null,removalObserver=null;
+ function photoSource(image){return photoStates.get(image)?.url||null;}
+ function clearPhoto(image){
+  const old=photoStates.get(image);
+  if(old){image.removeEventListener('load',old.loaded);image.removeEventListener('error',old.failed);photoStates.delete(image);}
+  waiting.delete(image);photoObserver?.unobserve(image);
+  image.removeAttribute('src');image.removeAttribute('data-hotel-photo');
+ }
+ function photoStart(image,state){
+  if(photoStates.get(image)!==state||state.started)return;
+  waiting.delete(image);photoObserver?.unobserve(image);state.started=true;
+  image.setAttribute('data-hotel-photo','loading');image.src=state.url;
+ }
+ function observer(){
+  if(typeof IntersectionObserver!=='function')return null;
+  if(!photoObserver){
+   const connection=typeof navigator==='undefined'?null:navigator.connection;
+   const margin=connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType)?100:300;
+   photoObserver=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+     const image=entry.target,state=photoStates.get(image);
+     if(!image.isConnected||!state){waiting.delete(image);photoObserver.unobserve(image);continue;}
+     if(entry.isIntersecting)photoStart(image,state);
+    }
+   },{rootMargin:margin+'px 0px',threshold:0});
+   if(typeof MutationObserver==='function'&&typeof document!=='undefined'&&document.documentElement){
+    removalObserver=new MutationObserver(records=>{
+     if(!waiting.size||!records.some(r=>r.removedNodes.length))return;
+     for(const image of waiting)if(!image.isConnected)clearPhoto(image);
+    });
+    removalObserver.observe(document.documentElement,{childList:true,subtree:true});
+   }
+  }
+  return photoObserver;
+ }
+ function loadPhoto(image,url,{priority=false}={}){
+  if(!image||typeof url!=='string'||!url)return;
+  if(photoSource(image)===url&&photoStates.get(image)?.status!=='failed')return;
+  clearPhoto(image);
+  const state={url,started:false,status:'pending'};
+  state.loaded=()=>{if(photoStates.get(image)!==state)return;state.status='loaded';image.setAttribute('data-hotel-photo','loaded');};
+  state.failed=()=>{if(photoStates.get(image)!==state)return;state.status='failed';image.setAttribute('data-hotel-photo','failed');};
+  photoStates.set(image,state);
+  image.addEventListener('load',state.loaded,{once:true});image.addEventListener('error',state.failed,{once:true});
+  image.decoding='async';image.setAttribute('data-hotel-photo','pending');
+  const io=priority?null:observer();
+  image.loading=priority||io?'eager':'lazy';
+  image.fetchPriority=priority?'high':'auto';
+  if(io){waiting.add(image);io.observe(image);}
+  else photoStart(image,state);
+ }
+ function photoPreview(url,caption,{priority=false}={}){
   const link=document.createElement('a');
   link.href=url;
   link.className='catalog-photo-preview';
   link.setAttribute('aria-label','Enlarge photo: '+caption);
   const image=document.createElement('img');
-  image.src=url;
   image.alt=caption;
-  image.loading='lazy';
-  image.decoding='async';
   image.addEventListener('error',()=>{
    const message=document.createElement('p');
    message.className='room-detail-no-photo';
@@ -39,6 +91,7 @@
    link.replaceWith(message);
   },{once:true});
   link.append(image);
+  loadPhoto(image,url,{priority});
   link.addEventListener('click',event=>{
    if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
    const dialog=document.createElement('dialog');
@@ -53,7 +106,7 @@
    close.addEventListener('click',()=>dialog.close());
    const fullImage=document.createElement('img');
    fullImage.alt=caption;
-   fullImage.src=url;
+   fullImage.decoding='async';fullImage.loading='eager';fullImage.src=url;
    dialog.append(close,fullImage);
    dialog.addEventListener('close',()=>{dialog.remove();link.focus();},{once:true});
    document.body.append(dialog);
@@ -62,7 +115,7 @@
   });
   return link;
  }
- window.HotelCatalogUI=Object.freeze({currency,validCatalog,money,photoUrl,room,photoPreview});
+ window.HotelCatalogUI=Object.freeze({currency,validCatalog,money,photoUrl,room,photoPreview,loadPhoto,clearPhoto,photoSource});
 })();
 
 
@@ -104,13 +157,13 @@
   const a=document.createElement('a');a.href=base+'credits.html#'+encodeURIComponent(id);
   a.className='reference-photo-credit';a.textContent=label;return a;
  }
- function figure(photo,enlarge=false){
+ function figure(photo,enlarge=false,priority=false){
   const fig=document.createElement('figure');fig.className='reference-photo';
   const caption=document.createElement('figcaption');caption.append(credit(photo.id));
-  if(enlarge)fig.append(window.HotelCatalogUI.photoPreview(photo.url,'Illustrative photograph: '+photo.caption));
+  if(enlarge)fig.append(window.HotelCatalogUI.photoPreview(photo.url,'Illustrative photograph: '+photo.caption,{priority}));
   else{
-   const img=document.createElement('img');img.alt='Illustrative photograph: '+photo.caption;img.loading='lazy';img.decoding='async';img.src=photo.url;
-   img.addEventListener('error',()=>{const p=document.createElement('p');p.className='room-detail-no-photo';p.textContent='Photo unavailable';img.replaceWith(p);},{once:true});fig.append(img);
+   const img=document.createElement('img');img.alt='Illustrative photograph: '+photo.caption;
+   img.addEventListener('error',()=>{const p=document.createElement('p');p.className='room-detail-no-photo';p.textContent='Photo unavailable';img.replaceWith(p);},{once:true});fig.append(img);window.HotelCatalogUI.loadPhoto(img,photo.url,{priority});
   }
   fig.append(caption);return fig;
  }

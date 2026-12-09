@@ -97,7 +97,13 @@ async function bookingCase(width,theme){
   if(await page.locator('#availableRooms .room-option').count()===0)await page.locator('#availabilityForm button[type=submit]').click();
   await page.locator('#availableRooms .room-option').first().waitFor({timeout:10000});
   assert.equal(await page.locator('#availableRooms .room-option').count(),2);
-  await page.waitForFunction(()=>[...document.querySelectorAll('#availableRooms img')].length===2&&[...document.querySelectorAll('#availableRooms img')].every(img=>img.complete&&img.naturalWidth>0));
+  assert.equal(await page.locator('#availableRooms img').count(),2);
+  for(const image of await page.locator('#availableRooms img').all()){
+   await image.scrollIntoViewIfNeeded();
+   await image.evaluate(img=>img.decode());
+   assert.ok(await image.evaluate(img=>img.naturalWidth>0));
+  }
+  await page.locator('#availableRooms .room-option').first().scrollIntoViewIfNeeded();
   assert.equal(await page.locator('#availableRooms .room-option button').first().innerText(),'Book now');
   await inspect(page,errors,{case:key+'-rooms',path:'/book.html',width,theme,kind:'guest',mode:'controlled-catalog-fixture'},{screenshot:true,axe:width===390});
   await page.locator('#availableRooms .room-option button').first().click();await page.locator('#payForm').waitFor({state:'visible'});

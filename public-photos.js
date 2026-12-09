@@ -35,21 +35,23 @@
     image.onload = null;
     image.onerror = null;
     image.hidden = true;
-    image.removeAttribute('src');
+    ui.clearPhoto(image);
     image.alt = '';
   };
-  function setImage(image, photo) {
+  function setImage(image, photo, priority=false) {
     if (!image) return;
+    if(photo&&ui.photoSource(image)===photo.url)return;
     clearImage(image);
     if (!photo) return;
     image.alt = photo.caption;
-    image.onload = () => { if (image.getAttribute('src') === photo.url) image.hidden = false; };
-    image.onerror = () => { if (image.getAttribute('src') === photo.url) clearImage(image); };
-    image.src = photo.url;
+    // Reserve the media panel before loading, rather than revealing it after decode.
+    image.hidden=false;
+    image.onerror = () => { if (ui.photoSource(image) === photo.url) clearImage(image); };
+    ui.loadPhoto(image,photo.url,{priority});
   }
   function renderHome(data) {
     const profile=window.HotelPropertyUI?.profile(data);
-    setImage(hero, profile?.heroUrl?{url:profile.heroUrl,caption:profile.name}:photosFor(data, 'room-types', data?.roomTypes)[0]);
+    setImage(hero, profile?.heroUrl?{url:profile.heroUrl,caption:profile.name}:photosFor(data, 'room-types', data?.roomTypes)[0],true);
     if (dining && diningPhoto) {
       // Published menu data proves a menu exists; it does not prove other amenities.
       dining.hidden = (Object.hasOwn(data||{},'publicProfile')&&!profile?.listedServices.includes('dining')) || !uuid.test(data?.propertyId || '') || !Array.isArray(data?.menu) || !data.menu.some(item =>

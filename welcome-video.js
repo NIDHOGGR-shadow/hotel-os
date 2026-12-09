@@ -3,10 +3,10 @@
  const wrap=document.getElementById('welcomeBackdrop'),poster=document.getElementById('welcomePoster'),video=document.getElementById('welcomeVideo'),controls=document.getElementById('welcomeMediaControls'),button=document.getElementById('welcomeVideoToggle'),api=window.HotelReferenceMedia;
  if(!wrap||!poster||!video||!controls||!button||!api)return;
  const credit=controls.querySelector('a'),hero=wrap.parentElement,motion=window.matchMedia('(prefers-reduced-motion: reduce)'),connection=navigator.connection;
- let active=null,visible=true,userPaused=false,manual=false,failed=false,generation=0,playAttempt=0;
+ let active=null,visible=false,initialReady=false,userPaused=false,manual=false,failed=false,generation=0,playAttempt=0;
  function buttonState(){const playing=!!active&&!video.paused&&!video.ended&&!video.hidden;button.textContent=playing?'Pause video':failed?'Retry video':'Play video';button.setAttribute('aria-label',playing?'Pause background video':failed?'Retry background video':'Play background video');}
  function pause(){++playAttempt;video.pause();video.hidden=true;buttonState();}
- function allowed(){return !!active&&visible&&!document.hidden&&!userPaused&&(manual||(!motion.matches&&!connection?.saveData));}
+ function allowed(){return !!active&&visible&&!document.hidden&&!userPaused&&(manual||(initialReady&&!motion.matches&&!connection?.saveData&&!['slow-2g','2g'].includes(connection?.effectiveType)));}
  async function reconcile(){
   if(!allowed()||failed){pause();return;}
   const turn=++playAttempt,version=generation;
@@ -52,7 +52,24 @@
  video.addEventListener('playing',()=>{if(active&&allowed()){video.hidden=false;buttonState();}});
  video.addEventListener('pause',buttonState);
  video.addEventListener('error',()=>{if(active&&video.getAttribute('src')){failed=true;video.hidden=true;pause();}});
- if(typeof IntersectionObserver==='function')new IntersectionObserver(entries=>{visible=entries.some(e=>e.isIntersecting);void reconcile();},{threshold:.05}).observe(hero);
+ // Do not compete with the initial page and hero still for bandwidth. The
+ // user may explicitly start the clip sooner. No source is set offscreen.
+ function afterPageLoad(){
+  const ready=()=>{initialReady=true;void reconcile();};
+  if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(ready,{timeout:1200});
+  else setTimeout(ready,250);
+ }
+ if(document.readyState==='complete')afterPageLoad();
+ else window.addEventListener('load',afterPageLoad,{once:true});
+ if(typeof IntersectionObserver==='function')new IntersectionObserver(entries=>{
+  visible=entries.some(e=>e.isIntersecting&&e.intersectionRatio>=.05);void reconcile();
+ },{threshold:.05}).observe(hero);
+ else{
+  let frame=0;
+  function measure(){frame=0;const r=hero.getBoundingClientRect();visible=r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;void reconcile();}
+  function schedule(){if(!frame)frame=requestAnimationFrame(measure);}
+  window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule,{passive:true});schedule();
+ }
  document.addEventListener('visibilitychange',()=>{void reconcile();});
  const preference=()=>{manual=false;void reconcile();};
  motion.addEventListener?.('change',preference);connection?.addEventListener?.('change',preference);
