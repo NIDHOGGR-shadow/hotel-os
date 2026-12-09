@@ -8,12 +8,29 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const schema=readFileSync(resolve(root,'supabase/migrations/20261111010000_schema.sql'),'utf8');
 const procedures=readFileSync(resolve(root,'supabase/migrations/20261111011000_operations.sql'),'utf8');
 const allMigrations=readdirSync(resolve(root,'supabase/migrations')).filter(n=>n.endsWith('.sql')).map(n=>readFileSync(resolve(root,'supabase/migrations',n),'utf8')).join('\n').toLowerCase();
+const rateLimitMigration=readFileSync(resolve(root,'supabase/migrations/20261207183748_public_room_rate_limits.sql'),'utf8').toLowerCase();
 test('Every allowed mutation is implemented as an explicit role-protected RPC',()=>{
  for(const {fn} of Object.values(actions)){
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
  assert.equal(Object.keys(actions).length,56);
+});
+test('property creation cannot grant an owner through public signup',()=>{
+ assert.match(allMigrations,/drop function public\.create_hotel_property\(text,text\)/);
+ assert.match(allMigrations,/create function public\.hotel_provision_property\(/);
+ assert.match(allMigrations,/grant execute on function public\.hotel_provision_property\(text,text,text,uuid\) to service_role/);
+ assert.match(allMigrations,/hotel_private\.owner_invites\(property_id,email\)/);
+ assert.match(allMigrations,/hotel_claim_initial_owner/);
+});
+test('anonymous room reads and checkout initialization use a private atomic rate-limit RPC',()=>{
+ assert.match(rateLimitMigration,/create table hotel_private\.public_room_rate_limits/);
+ assert.match(rateLimitMigration,/alter table hotel_private\.public_room_rate_limits enable row level security/);
+ assert.match(rateLimitMigration,/create function public\.hotel_consume_public_room_rate_limit\(/);
+ assert.match(rateLimitMigration,/p_property uuid,p_scope text,p_subject_key text/);
+ assert.match(rateLimitMigration,/values\(p_property,p_scope,p_subject_key,v_bucket,1\)/);
+ assert.match(rateLimitMigration,/where quota\.bucket_start<excluded\.bucket_start or quota\.hits<v_limit/);
+ assert.match(rateLimitMigration,/grant execute on function public\.hotel_consume_public_room_rate_limit\(uuid,text,text\) to service_role/);
 });
 test('Pending staff invitations can only be listed or withdrawn by their property owner',()=>{
  assert.match(allMigrations,/add column revoked_at timestamptz/);
@@ -44,6 +61,38 @@ test('Food delivery exceptions are separate from payment and only receipt redemp
  assert.match(migration,/create trigger record_food_handoff_redemption after insert on public\.hotel_receipt_redemptions/);
  assert.match(migration,/set handoff_status='delivered',handoff_version=handoff_version\+1/);
  assert.match(migration,/payment\.refund\.dispatch_claimed/);
+});
+test('Online food preparation posts recipe stock once and flags unverifiable legacy orders',()=>{
+ const migration=allMigrations;
+ assert.match(migration,/add column inventory_status text not null default 'pending'/);
+ assert.match(migration,/set inventory_tracked=m\.tracks_ingredients,[\s\S]*'legacy_review'/);
+ assert.match(migration,/create unique index online_food_purchase_stock_line_once/);
+ assert.match(migration,/create or replace function public\.hotel_update_food_preparation\(/);
+ assert.match(migration,/create function public\.hotel_review_food_inventory\(/);
+ assert.match(migration,/public\.has_staff_role\(p_property,array\['owner','manager'\]\)/);
+ assert.match(migration,/food order inventory requires manager review/);
+ assert.match(migration,/capture_food_inventory_snapshot before insert on public\.hotel_food_purchases/);
+ assert.match(migration,/lock_recipe_menu_item before insert or update or delete on public\.recipe_ingredients/);
+ assert.match(migration,/select \* into v_charge from public\.paystack_verified_charges/);
+ assert.match(migration,/v_charge\.amount_minor<>v_order\.amount_minor/);
+ assert.match(migration,/quantity_per_serving[^;]*v_order\.quantity/);
+ assert.match(migration,/source_type,source_id,request_key,created_by\)/);
+ assert.match(migration,/v_inventory_status:='deducted'/);
+ assert.match(migration,/grant execute on function public\.hotel_update_food_preparation\(uuid,text,text\) to authenticated/);
+});
+test('Reservation email outbox is idempotent, leased, staff-safe, and service-role only',()=>{
+ const migration=readFileSync(resolve(root,'supabase/migrations/20261207180000_reservation_email_outbox.sql'),'utf8').toLowerCase();
+ const api=readFileSync(resolve(root,'server/api-core.ts'),'utf8');
+ assert.match(migration,/after update of status on public\.hotel_checkout_sessions/);
+ assert.match(migration,/where r\.property_id=new\.property_id[\s\S]*and r\.status='confirmed' and g\.email is not null/);
+ assert.match(migration,/reservation_confirmation_notification_once/);
+ assert.match(migration,/for update skip locked/);
+ assert.match(migration,/claimed_until=now\(\)\+interval '2 minutes'/);
+ assert.match(migration,/attempt_count between 0 and 5/);
+ assert.match(migration,/hotel_finish_notification_job/);
+ assert.match(migration,/grant execute on function public\.hotel_claim_notification_jobs\(integer,text\) to service_role/);
+ assert.match(migration,/grant select\(id,property_id,guest_id,channel,template_key,status,scheduled_at,sent_at\)\s+on public\.notification_jobs to authenticated/);
+ assert.match(api,/notification_jobs:'id,property_id,guest_id,channel,template_key,status,scheduled_at,sent_at'/);
 });
 test('Concierge role invitation and service enquiry access are property scoped',()=>{
  const migration=allMigrations;

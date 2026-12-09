@@ -1,4 +1,6 @@
-# Target production architecture (planned, not yet implemented)
+# Initial target architecture (historical proposal)
+
+This document predates the current implementation. Hotel OS now uses static HTML/CSS/JavaScript pages, Vercel serverless API adapters, TypeScript/JavaScript domain handlers, Supabase Auth, PostgreSQL, and Supabase Storage. Read [ENGINEERING_HANDOFF.md](ENGINEERING_HANDOFF.md) for the current architecture, evidence, decisions, and open gaps. Keep this initial proposal for historical context; do not use it as a statement that these parts are missing or as a reason to replace the current stack.
 
 ## Applications
 - Public website: room browsing, booking request, restaurant enquiries and guest services.

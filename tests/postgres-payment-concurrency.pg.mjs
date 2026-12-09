@@ -34,6 +34,52 @@ test('PostgreSQL fixture is isolated; anonymous role cannot call privileged paym
  assert.equal(await run("select has_function_privilege('anon','public.hotel_create_quoted_checkout(uuid,uuid,date,date,integer,text,text,text,text,bigint)','EXECUTE')"),'f');
  assert.equal(await run("select has_function_privilege('authenticated','public.hotel_complete_checkout(text,bigint,text)','EXECUTE')"),'f');
  assert.equal(await run("select has_function_privilege('service_role','public.hotel_complete_checkout(text,bigint,text)','EXECUTE')"),'t');
+ assert.equal(await run("select has_function_privilege('anon','public.hotel_claim_notification_jobs(integer,text)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('authenticated','public.hotel_finish_notification_job(uuid,uuid,boolean,text)','EXECUTE')"),'f');
+ assert.equal(await run("select has_column_privilege('authenticated','public.notification_jobs','claim_token','SELECT')"),'f');
+ assert.equal(await run("select has_column_privilege('authenticated','public.notification_jobs','status','SELECT')"),'t');
+ assert.equal(await run("select has_function_privilege('service_role','public.hotel_claim_notification_jobs(integer,text)','EXECUTE')"),'t');
+});
+test('public SECURITY DEFINER functions pin search_path and are not executable by anon',async()=>{
+ const unpinned=await run("select count(*) from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and not exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) setting where setting like 'search_path=%')");
+ const anonCallable=await run("select count(*) from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')");
+ assert.equal(unpinned,'0','Every public SECURITY DEFINER function must pin its search_path');
+ assert.equal(anonCallable,'0','Public SECURITY DEFINER functions must not be directly executable by anon');
+});
+test('property provisioning requires service role and owner invitation claim',async()=>{
+ assert.equal(await run("select (to_regprocedure('public.create_hotel_property(text,text)') is null)::text"),'true');
+ assert.equal(await run("select has_function_privilege('anon','public.hotel_provision_property(text,text,text,uuid)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('authenticated','public.hotel_provision_property(text,text,text,uuid)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('service_role','public.hotel_provision_property(text,text,text,uuid)','EXECUTE')"),'t');
+ const key=randomUUID(),email='owner-'+randomUUID()+'@example.invalid';
+ const sql="select public.hotel_provision_property('CI Provisioned Hotel','Africa/Lagos','"+email+"','"+key+"')";
+ const property=await asService(sql);
+ assert.match(property,/^[0-9a-f-]{36}$/i);
+ assert.equal(await run("select count(*) from hotel_private.owner_invites where property_id='"+property+"' and email='"+email+"'"),'1');
+ assert.equal(await run("select count(*) from public.staff_memberships where property_id='"+property+"'"),'0');
+ assert.equal(await run("select count(*) from public.property_features where property_id='"+property+"'"),'6');
+ assert.equal(await run("select count(*) from public.audit_events where property_id='"+property+"' and action='property.provisioned'"),'1');
+ assert.equal(await asService(sql),property,'same idempotency key and payload returns the existing property');
+ await assert.rejects(asService("select public.hotel_provision_property('CI Provisioned Hotel','Africa/Lagos','other@example.invalid','"+key+"')"),e=>/23505/.test(e.stderr||''));
+ const user=randomUUID();
+ await run("insert into auth.users(id,email) values ('"+user+"','"+email+"')");
+ assert.equal(await asStaff(user,"select public.hotel_claim_initial_owner('"+property+"')"),'f');
+ await run("update auth.users set email_confirmed_at=now() where id='"+user+"'");
+ assert.equal(await asStaff(user,"select public.hotel_claim_initial_owner('"+property+"')"),'t');
+ assert.equal(await run("select role from public.staff_memberships where property_id='"+property+"' and user_id='"+user+"'"),'owner');
+});
+test('public room read and checkout quotas are atomic, private, and service-only',async()=>{
+ assert.equal(await run("select has_function_privilege('anon','public.hotel_consume_public_room_rate_limit(uuid,text,text)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('authenticated','public.hotel_consume_public_room_rate_limit(uuid,text,text)','EXECUTE')"),'f');
+ assert.equal(await run("select has_function_privilege('service_role','public.hotel_consume_public_room_rate_limit(uuid,text,text)','EXECUTE')"),'t');
+ assert.equal(await run("select has_table_privilege('service_role','hotel_private.public_room_rate_limits','SELECT')"),'f');
+ const {p}=await seed(),key='a'.repeat(64);
+ const results=await Promise.allSettled(Array.from({length:20},()=>asService("select public.hotel_consume_public_room_rate_limit('"+p+"','checkout','"+key+"')")));
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,10);
+ const denied=results.filter(x=>x.status==='rejected');
+ assert.equal(denied.length,10);
+ assert.ok(denied.every(x=>/P0001/.test(x.reason.stderr||'')));
+ assert.equal(await run("select hits from hotel_private.public_room_rate_limits where property_id='"+p+"' and scope='checkout' and subject_key='"+key+"'"),'10');
 });
 test('B02 stale quote atomically rolls back allocation before creating a guest',async()=>{
  const x=await seed();
@@ -70,6 +116,27 @@ test('B08 20 concurrent verified settlement calls create exactly one payment and
  assert.equal(await run("select count(*) from public.folios where property_id='"+x.p+"'"),'1');
  assert.equal(await run("select kind||':'||count(*) from public.folio_entries where property_id='"+x.p+"' group by kind order by kind"),'payment:1\nroom_charge:1');
 });
+
+test('Confirmed paid reservations enqueue one private leased email job with bounded retries',async()=>{
+ const x=await seed(),reference=ref();await allocate(x,reference);
+ const outcomes=await Promise.all(Array.from({length:20},()=>complete(reference)));
+ assert.ok(outcomes.every(result=>result==='confirmed'));
+ assert.equal(await run("select count(*) from public.notification_jobs where source_reference='"+reference+"' and template_key='reservation_confirmation'"),'1');
+ assert.equal(await run("select status||':'||channel||':'||attempt_count from public.notification_jobs where source_reference='"+reference+"'"),'queued:email:0');
+ const claims=await Promise.all(Array.from({length:12},()=>asService("select job_id||':'||lease_token||':'||reference||':'||amount_minor||':'||currency||':'||recipient from public.hotel_claim_notification_jobs(10,'"+reference+"')")));
+ const claimed=claims.map(value=>value.split('\n').filter(Boolean)).flat();assert.equal(claimed.length,1);
+ const [jobId,lease,queuedReference,amount,currency,recipient]=claimed[0].split(':');
+ assert.equal(queuedReference,reference);assert.equal(amount,'150000');assert.equal(currency,'NGN');assert.equal(recipient,'ci@example.invalid');
+ assert.equal(await asService("select public.hotel_finish_notification_job('"+jobId+"','"+lease+"',false,'provider_failed')"),'queued');
+ assert.equal(await run("select status||':'||attempt_count||':'||last_error_code from public.notification_jobs where source_reference='"+reference+"'"),'queued:1:provider_failed');
+ assert.equal(await asService("select count(*) from public.hotel_claim_notification_jobs(10,'"+reference+"')"),'0');
+ await run("update public.notification_jobs set scheduled_at=now()-interval '1 second' where source_reference='"+reference+"'");
+ const second=await asService("select job_id||':'||lease_token from public.hotel_claim_notification_jobs(10,'"+reference+"')");
+ const [nextId,nextLease]=second.split(':');assert.notEqual(nextLease,lease);
+ assert.equal(await asService("select public.hotel_finish_notification_job('"+nextId+"','"+nextLease+"',true,null)"),'sent');
+ assert.equal(await run("select status||':'||attempt_count from public.notification_jobs where source_reference='"+reference+"'"),'sent:2');
+ assert.equal(await asService("select public.hotel_mark_notification_sent('"+reference+"')"),'t');
+});
 test('B05 late payment after expiry cannot reacquire a cancelled stay',async()=>{
  const x=await seed(),reference=ref();await allocate(x,reference);
  await run("update public.hotel_checkout_sessions set expires_at=now()-interval '1 second' where reference='"+reference+"'");
@@ -96,6 +163,42 @@ test('B08 and B09 PostgreSQL conditional paid update and unique redemption each 
  const redemptions=await Promise.all(Array.from({length:16},()=>asService("insert into public.hotel_receipt_redemptions(reference,property_id,staff_user_id) values ('"+reference+"','"+x.p+"','"+staff+"') on conflict(reference) do nothing returning reference;")));
  assert.equal(redemptions.filter(x=>x===reference).length,1);
  assert.equal(await run("select count(*) from public.hotel_receipt_redemptions where reference='"+reference+"'"),'1');
+});
+
+test('Paid website dining deducts recipe stock atomically once when kitchen marks ready',async()=>{
+ const x=await seed(),restaurant=randomUUID(),desk=randomUUID(),menu=randomUUID(),stock=randomUUID(),reference='food-'+randomUUID();
+ await run("insert into auth.users(id) values ('"+restaurant+"'),('"+desk+"'); insert into public.staff_memberships(property_id,user_id,role) values ('"+x.p+"','"+restaurant+"','restaurant'),('"+x.p+"','"+desk+"','front_desk'); insert into public.menu_items(id,property_id,name,price_minor,tracks_ingredients) values ('"+menu+"','"+x.p+"','CI tracked meal',30000,true); insert into public.stock_items(id,property_id,sku,name,unit,reorder_level) values ('"+stock+"','"+x.p+"','RICE-"+stock.slice(0,8)+"','CI rice','kg',1); insert into public.recipe_ingredients(property_id,menu_item_id,stock_item_id,quantity_per_serving) values ('"+x.p+"','"+menu+"','"+stock+"',0.200); insert into public.stock_movements(property_id,stock_item_id,quantity_delta,reason,source_type,source_id,request_key) values ('"+x.p+"','"+stock+"',10,'receipt','ci_seed','"+randomUUID()+"','"+randomUUID()+"'); insert into public.hotel_food_purchases(reference,property_id,menu_item_id,item_name,quantity,unit_minor,guest_email,delivery_kind,delivery_label) values ('"+reference+"','"+x.p+"','"+menu+"','CI tracked meal',3,30000,'ci@example.invalid','room','101'); insert into public.paystack_verified_charges(reference,paystack_transaction_id,amount_minor,currency,environment,paid_at) values ('"+reference+"','"+randomUUID()+"',90000,'NGN','live',now()); update public.hotel_food_purchases set paid_at=(select paid_at from public.paystack_verified_charges where reference='"+reference+"') where reference='"+reference+"';");
+ assert.equal(await asStaff(restaurant,"select public.hotel_update_food_preparation('"+x.p+"','"+reference+"','preparing')"),'preparing');
+ await assert.rejects(asStaff(desk,"select public.hotel_update_food_preparation('"+x.p+"','"+reference+"','ready')"),e=>/Forbidden/.test(e.stderr||''));
+ const ready=await Promise.all(Array.from({length:16},()=>asStaff(restaurant,"select public.hotel_update_food_preparation('"+x.p+"','"+reference+"','ready')")));
+ assert.ok(ready.every(result=>result==='ready'));
+ assert.equal(await run("select inventory_status||':'||preparation_status from public.hotel_food_purchases where reference='"+reference+"'"),'deducted:ready');
+ assert.equal(await run("select sum(quantity_delta) from public.stock_movements where property_id='"+x.p+"' and stock_item_id='"+stock+"'"),'9.400');
+ assert.equal(await run("select count(*) from public.stock_movements where property_id='"+x.p+"' and stock_item_id='"+stock+"' and source_type='online_food_purchase'"),'1');
+ assert.equal(await run("select count(*) from public.audit_events where property_id='"+x.p+"' and action='restaurant.online_purchase_inventory_resolved' and details->>'reference'='"+reference+"'"),'1');
+
+ const menu2=randomUUID(),badRef='food-'+randomUUID(),stockIds=[randomUUID(),randomUUID()].sort();
+ await run("insert into public.menu_items(id,property_id,name,price_minor,tracks_ingredients) values ('"+menu2+"','"+x.p+"','CI two ingredient meal',30000,true); insert into public.stock_items(id,property_id,sku,name,unit,reorder_level) values ('"+stockIds[0]+"','"+x.p+"','A-"+stockIds[0].slice(0,8)+"','CI enough','kg',0),('"+stockIds[1]+"','"+x.p+"','B-"+stockIds[1].slice(0,8)+"','CI short','kg',0); insert into public.stock_movements(property_id,stock_item_id,quantity_delta,reason,source_type,source_id,request_key) values ('"+x.p+"','"+stockIds[0]+"',2,'receipt','ci_seed','"+randomUUID()+"','"+randomUUID()+"'),('"+x.p+"','"+stockIds[1]+"',0.2,'receipt','ci_seed','"+randomUUID()+"','"+randomUUID()+"'); insert into public.recipe_ingredients(property_id,menu_item_id,stock_item_id,quantity_per_serving) values ('"+x.p+"','"+menu2+"','"+stockIds[0]+"',1),('"+x.p+"','"+menu2+"','"+stockIds[1]+"',1); insert into public.hotel_food_purchases(reference,property_id,menu_item_id,item_name,quantity,unit_minor,guest_email,delivery_kind,delivery_label) values ('"+badRef+"','"+x.p+"','"+menu2+"','CI two ingredient meal',1,30000,'ci@example.invalid','table','T1'); insert into public.paystack_verified_charges(reference,paystack_transaction_id,amount_minor,currency,environment,paid_at) values ('"+badRef+"','"+randomUUID()+"',30000,'NGN','live',now()); update public.hotel_food_purchases set paid_at=(select paid_at from public.paystack_verified_charges where reference='"+badRef+"') where reference='"+badRef+"';");
+ await asStaff(restaurant,"select public.hotel_update_food_preparation('"+x.p+"','"+badRef+"','preparing')");
+ await assert.rejects(asStaff(restaurant,"select public.hotel_update_food_preparation('"+x.p+"','"+badRef+"','ready')"),e=>/Insufficient ingredient stock/.test(e.stderr||''));
+ assert.equal(await run("select preparation_status||':'||inventory_status from public.hotel_food_purchases where reference='"+badRef+"'"),'preparing:pending');
+ assert.equal(await run("select count(*) from public.stock_movements where property_id='"+x.p+"' and source_type='online_food_purchase' and source_id=pg_catalog.md5('hotel-os:online-food-purchase:v1:'||'"+x.p+"'||':'||'"+badRef+"')::uuid"),'0');
+});
+
+test('Legacy paid dining needs manager recipe review before a new stock posting',async()=>{
+ const x=await seed(),restaurant=randomUUID(),manager=randomUUID(),desk=randomUUID(),menu=randomUUID(),stock=randomUUID(),reference='food-'+randomUUID();
+ await run("insert into auth.users(id) values ('"+restaurant+"'),('"+manager+"'),('"+desk+"'); insert into public.staff_memberships(property_id,user_id,role) values ('"+x.p+"','"+restaurant+"','restaurant'),('"+x.p+"','"+manager+"','manager'),('"+x.p+"','"+desk+"','front_desk'); insert into public.menu_items(id,property_id,name,price_minor,tracks_ingredients) values ('"+menu+"','"+x.p+"','CI legacy meal',30000,true); insert into public.stock_items(id,property_id,sku,name,unit,reorder_level) values ('"+stock+"','"+x.p+"','LEGACY-"+stock.slice(0,8)+"','CI legacy rice','kg',0); insert into public.recipe_ingredients(property_id,menu_item_id,stock_item_id,quantity_per_serving) values ('"+x.p+"','"+menu+"','"+stock+"',0.200); insert into public.stock_movements(property_id,stock_item_id,quantity_delta,reason,source_type,source_id,request_key) values ('"+x.p+"','"+stock+"',1,'receipt','ci_seed','"+randomUUID()+"','"+randomUUID()+"'); insert into public.hotel_food_purchases(reference,property_id,menu_item_id,item_name,quantity,unit_minor,guest_email,delivery_kind,delivery_label) values ('"+reference+"','"+x.p+"','"+menu+"','CI legacy meal',2,30000,'ci@example.invalid','room','102'); insert into public.paystack_verified_charges(reference,paystack_transaction_id,amount_minor,currency,environment,paid_at) values ('"+reference+"','"+randomUUID()+"',60000,'NGN','live',now()); update public.hotel_food_purchases set paid_at=(select paid_at from public.paystack_verified_charges where reference='"+reference+"'),preparation_status='preparing',inventory_status='legacy_review',ingredient_snapshot='[]'::jsonb,handoff_version=2 where reference='"+reference+"';");
+ const review=(actor,version,confirmed=true)=>asStaff(actor,"select public.hotel_review_food_inventory('"+x.p+"','"+reference+"',"+version+","+confirmed+")");
+ await assert.rejects(asStaff(restaurant,"select public.hotel_update_food_preparation('"+x.p+"','"+reference+"','ready')"),e=>/manager review/.test(e.stderr||''));
+ await assert.rejects(review(desk,2),e=>/42501/.test(e.stderr||''));
+ await assert.rejects(review(manager,2,false),e=>/Explicit manager confirmation/.test(e.stderr||''));
+ await assert.rejects(review(manager,1),e=>/40001/.test(e.stderr||''));
+ assert.equal(await review(manager,2),'pending');
+ assert.equal(await run("select inventory_status||':'||pg_catalog.jsonb_array_length(ingredient_snapshot) from public.hotel_food_purchases where reference='"+reference+"'"),'pending:1');
+ assert.equal(await asStaff(restaurant,"select public.hotel_update_food_preparation('"+x.p+"','"+reference+"','ready')"),'ready');
+ assert.equal(await run("select inventory_status||':'||preparation_status from public.hotel_food_purchases where reference='"+reference+"'"),'deducted:ready');
+ assert.equal(await run("select sum(quantity_delta) from public.stock_movements where property_id='"+x.p+"' and stock_item_id='"+stock+"'"),'0.600');
+ assert.equal(await run("select count(*) from public.audit_events where property_id='"+x.p+"' and action='restaurant.online_purchase_inventory_reviewed' and details->>'reference'='"+reference+"'"),'1');
 });
 
 test('Dining delivery handoff reports and resumes exceptions; only receipt redemption marks delivery complete',async()=>{

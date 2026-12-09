@@ -9,6 +9,7 @@
   "description": "Hotel OS public website and authenticated hospitality operations API",
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "worker-cron": "node scripts/render-workers.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

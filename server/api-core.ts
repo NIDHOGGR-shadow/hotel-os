@@ -25,7 +25,6 @@ export const resources = new Set([
   'housekeeping_tasks','housekeeping_task_inspections','room_maintenance_issues','guest_requests','guest_enquiries','hotel_service_resources','hotel_service_availability_slots','hotel_service_bookings','payment_transactions','notification_jobs','audit_events','reservation_change_policies','reservation_change_requests'
 ]);
 export const actions: Record<string,{fn:string;fields:Field[]}> = {
-  create_property:{fn:'create_hotel_property',fields:[['p_name','name'],['p_timezone','timezone',true]]},
   set_feature:{fn:'set_hotel_feature',fields:[['p_property','uuid'],['p_feature','feature'],['p_enabled','boolean']]},
   add_staff:{fn:'add_hotel_staff',fields:[['p_property','uuid'],['p_user','uuid'],['p_role','role']]},
   list_staff_access:{fn:'hotel_list_staff_access',fields:[['p_property','uuid']]},
@@ -76,6 +75,7 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   add_restaurant_item:{fn:'add_restaurant_item',fields:[['p_property','uuid'],['p_order','uuid'],['p_menu_item','uuid'],['p_quantity','quantity']]},
   create_restaurant_table:{fn:'create_hotel_restaurant_table',fields:[['p_property','uuid'],['p_label','text'],['p_seats','seats']]},
   update_food_preparation:{fn:'hotel_update_food_preparation',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_preparation']]},
+  review_food_inventory:{fn:'hotel_review_food_inventory',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_version','version'],['p_confirmed','boolean']]},
   update_food_handoff:{fn:'hotel_update_food_handoff',fields:[['p_property','uuid'],['p_reference','food_reference'],['p_status','food_handoff_status'],['p_note','food_handoff_note'],['p_version','version']]},
   update_turnover:{fn:'hotel_update_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_status','turnover_status']]},
   assign_turnover:{fn:'hotel_assign_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_assignee','uuid',true]]},
@@ -215,6 +215,7 @@ export function validateAction(action:string,input:unknown):{fn:string;params:Re
     }else if(start!=null||end!=null)throw new ApiError(422,'Replacement dates are only allowed for rescheduling');
   }
   if(action==='update_food_handoff'&&params.p_status==='exception'&&String(params.p_note).trim().length<10)throw new ApiError(422,'Describe the delivery issue in at least 10 characters');
+  if(action==='review_food_inventory'&&params.p_confirmed!==true)throw new ApiError(422,'Manager confirmation is required to review inventory');
   if(action==='create_reservation'&&String(params.p_check_out)<=String(params.p_check_in))throw new ApiError(422,'Departure must follow arrival');
   return {fn:op.fn,params};
 }
@@ -288,6 +289,7 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
       if(!Number.isInteger(limit)||limit<1||limit>100)throw new ApiError(422,'Invalid limit');
       const projection:Record<string,string>={
         suppliers:'id,name,contact',
+        notification_jobs:'id,property_id,guest_id,channel,template_key,status,scheduled_at,sent_at',
         purchase_orders:'id,supplier_id,status,created_at',
         purchase_order_lines:'purchase_order_id,stock_item_id,quantity,received_quantity,unit_cost_minor',
         purchase_order_receipts:'id,purchase_order_id,request_key,created_at',

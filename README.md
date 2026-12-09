@@ -5,11 +5,12 @@ Hotel OS is an in-progress multi-property hospitality platform: guest web journe
 ## Current engineering handoff
 
 - Repository: https://github.com/NIDHOGGR-shadow/hotel-os
-- Development branch: `chatgpt/guest-experience-20261204`
-- Current known base before this handoff: `e17afd0b126ff1d673cce673b9dfc329d1d029b4`
-- The published feature branch includes owner-managed staff access, private manager audit review, staff invitation withdrawal, clearer My Stay reservation-review guidance, and Stripe room checkout. Latest source commit: `0466f9dd967d2f813e07b3015e84dfe12fa61332`; hosted CI run `47547376104` passed 633 isolated regression tests, TypeScript typechecking, and all 41 PostgreSQL integration tests. The local suite passed 635 tests (633 passed, 0 failed, 2 production smoke tests skipped). Paystack remains the Nigerian NGN route; Stripe serves international card checkout. Payment flags remain off; no live payment or production deployment was performed.
+- Development branch: `codex/backend-infrastructure`; review PR [#40](https://github.com/NIDHOGGR-shadow/hotel-os/pull/40) against `chatgpt/guest-experience-20261204`. The branch is draft and deployment-disabled.
+- Current base commit: `3ed16738c1242258f54a6744c92c7f203fa0176c`.
+- The backend branch includes restaurant inventory settlement, a reservation email outbox and protected worker routes, plus trusted property provisioning that removes public self-service owner grants. See the [current draft PR #40](https://github.com/NIDHOGGR-shadow/hotel-os/pull/40) for its live branch head and checks. GitHub Actions have passed the full migration chain on disposable PostgreSQL along with regression and typecheck checks. Active Supabase migration reconciliation and production verification remain gated on an isolated target and separate authorization. Paystack and Stripe payment flags remain off; no active database migration or production deployment was performed.
 - Feature branch must not be merged to `main` or deployed as part of ordinary development. Do not use the production host `hotel-os-livid.vercel.app`, production database or live payment credentials for tests.
 - Full engineering status, evidence, architecture decisions and acceptance gaps: [docs/ENGINEERING_HANDOFF.md](docs/ENGINEERING_HANDOFF.md).
+- Vercel Hobby function-limit investigation and route consolidation: [docs/VERCEL_RELEASE.md](docs/VERCEL_RELEASE.md).
 - Complete 260-screen inventory and screen-to-route implementation/verification map: [docs/DESIGN_SCREEN_ROUTE_MAP.csv](docs/DESIGN_SCREEN_ROUTE_MAP.csv). The source designs and portable HTML boards are in the separate local archive `Hotel-OS-Design-Handoff-260-Screens.zip`, not this repository. Archive manifest includes source links and per-asset checksums.
 
 ## Development

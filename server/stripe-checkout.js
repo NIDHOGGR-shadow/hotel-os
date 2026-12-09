@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {checkoutAttempt,allocateCheckoutAttempt,recoveryResponse} from './checkout-attempt.js';
+import {consumePublicRoomRateLimit} from './public-rate-limits.js';
 import {hotelPaymentCallback} from './public-booking.js';
 import {stripeMode,stripeRequest,stripeCheckoutForm,validStripeCheckoutResponse} from './stripe-payments.js';
 
@@ -68,6 +69,11 @@ export async function handleStripeCheckout(req,res,env=process.env,request=fetch
  if(!input)return reply(res,422,{error:'Please check your stay dates, room and contact details.'});
  const attempt=checkoutAttempt(body,db.property,(day(input.checkOut)-day(input.checkIn))/DAY);
  if(!attempt||attempt.legacy)return reply(res,422,{error:'Refresh availability and start a secure checkout before paying.'});
+ try{
+  const quota=await consumePublicRoomRateLimit(db,req,'checkout',env,request);
+  if(quota.limited){res.setHeader('Retry-After',String(quota.retryAfter));return reply(res,429,{error:'Too many checkout requests. Please try again later.'});}
+  if(!quota.allowed)return reply(res,503,{error:'Secure checkout is temporarily unavailable. No charge has been made.'});
+ }catch{return reply(res,503,{error:'Secure checkout is temporarily unavailable. No charge has been made.'});}
  const reference=attempt.reference;
  const params={p_property:db.property,p_room_type:input.roomTypeId,p_check_in:input.checkIn,p_check_out:input.checkOut,
   p_guests:input.guests,p_name:input.guestName,p_email:input.guestEmail,p_phone:input.guestPhone,p_reference:reference};

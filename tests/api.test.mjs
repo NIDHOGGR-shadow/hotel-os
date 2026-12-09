@@ -290,6 +290,8 @@ test('kitchen preparation action cannot accept fulfillment as a transition',()=>
  assert.equal(validateAction('update_food_handoff',{p_property:property,p_reference:'food-'+key,p_status:'exception',p_note:'Guest could not be reached at room 101',p_version:3}).fn,'hotel_update_food_handoff');
  assert.throws(()=>validateAction('update_food_handoff',{p_property:property,p_reference:'food-'+key,p_status:'delivered',p_note:'',p_version:3}),/Invalid food handoff status/);
  assert.throws(()=>validateAction('update_food_handoff',{p_property:property,p_reference:'food-'+key,p_status:'exception',p_note:'No',p_version:3}),/at least 10 characters/);
+ assert.equal(validateAction('review_food_inventory',{p_property:property,p_reference:'food-'+key,p_version:3,p_confirmed:true}).fn,'hotel_review_food_inventory');
+ assert.throws(()=>validateAction('review_food_inventory',{p_property:property,p_reference:'food-'+key,p_version:3,p_confirmed:false}),/Manager confirmation/);
 });
 
 test('Department availability mutations validate hotel-local slots and explicit current-version confirmation',()=>{
