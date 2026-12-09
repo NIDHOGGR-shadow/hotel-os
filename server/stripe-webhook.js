@@ -1,6 +1,6 @@
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {stripeMode,validateStripeSignature,retrieveStripeSession,stripeChargeEvidence} from './stripe-payments.js';
-import {preserveStripeReviewEvidence,stripeCaptureIsUnadjusted,flagStripeCaptureForReview} from './stripe-settlement-evidence.js';
+import {preserveStripeReviewEvidence,stripeCaptureIsUnadjusted,flagStripeCaptureForReview,recoverStripeRoomEvidence} from './stripe-settlement-evidence.js';
 import {queueBookingReceipt} from './notification-outbox.js';
 import {handleFolioStripeEvent,handleFolioStripeAdjustmentEvent,FOLIO_REF} from './folio-payments.js';
 
@@ -71,22 +71,7 @@ export async function handleStripeWebhook(req,res,env=process.env,request=fetch,
   // acknowledge a known scoped paid checkout as unknown. Attach only once;
   // uncertain initialization must remain manual review, never auto-confirm.
   if(stored.provider_session_id===null){
-   if(!['pending','initialized','failed','expired','manual_review'].includes(stored.status))
-    throw Error('Unbound Stripe checkout requires staff review');
-   const bindQuery=new URLSearchParams({reference:'eq.'+reference,property_id:'eq.'+property,
-    payment_provider:'eq.stripe',provider_session_id:'is.null',status:'in.(pending,initialized,failed,expired,manual_review)',
-    select:'reference,property_id,payment_provider,status,amount_minor,currency,provider_session_id'});
-   const binding=await request(db.url+'/rest/v1/hotel_checkout_sessions?'+bindQuery,{
-    method:'PATCH',headers:{...headers,Prefer:'return=representation'},
-    body:JSON.stringify({provider_session_id:session.id,status:'manual_review'}),signal:AbortSignal.timeout(10000),redirect:'error'});
-   if(!binding.ok)throw Error('Stripe recovery binding unavailable');
-   const bound=await binding.json(),row=Array.isArray(bound)&&bound.length===1?bound[0]:null;
-   if(!row||row.reference!==reference||row.property_id!==property||row.payment_provider!=='stripe'||
-      row.provider_session_id!==session.id||row.status!=='manual_review'||row.amount_minor!==stored.amount_minor||row.currency!==stored.currency)
-    throw Error('Stripe recovery binding changed; retry event');
-   stored=row;
-   // Persist exact independently verified evidence before returning a response.
-   await preserveStripeReviewEvidence({base:db.url,headers,property,stored,evidence,request});
+   await recoverStripeRoomEvidence({base:db.url,headers,property,stored,evidence,request});
    return reply(res,200,{received:true,processed:false,bookingStatus:'manual_review'});
   }
   if(!stripeCaptureIsUnadjusted(session)){

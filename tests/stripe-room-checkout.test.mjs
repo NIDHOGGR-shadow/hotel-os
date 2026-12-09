@@ -4,6 +4,7 @@ import {createHmac} from 'node:crypto';
 import {handleStripeCheckout} from '../server/stripe-checkout.js';
 import {handleStripeWebhook} from '../server/stripe-webhook.js';
 import {handleStripePaymentStatus} from '../server/stripe-payment-status.js';
+import {handleStripeRoomRecovery} from '../server/stripe-room-recovery.js';
 import {checkoutReference} from '../server/checkout-attempt.js';
 import {stripeCheckoutForm,validStripeCheckoutResponse,validStripeSession,validateStripeSignature,stripeChargeEvidence} from '../server/stripe-payments.js';
 
@@ -223,5 +224,57 @@ test('Known paid but unbound Stripe room session retains evidence for manual rev
    assert.equal(res.get().status,503);assert.equal(stored,null);
    assert.equal(patches,scenario==='binding_conflict'?1:0);
   }
+ }
+});
+
+test('Finance recovery keeps missing live Stripe binding in manual review, verifies ledger and never settles or charges',async()=>{
+ const liveSessionId='cs_live_Abc123',user='00000000-0000-4000-8000-000000000004';
+ const liveEnv={...env,VERCEL_ENV:'production',HOTEL_REAL_PROPERTY_VERIFIED:'true',HOTEL_PAYMENTS_ENABLED:'false',HOTEL_STRIPE_CHECKOUT_ENABLED:'false',STRIPE_SECRET_KEY:'sk_live_fixture',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture123456789012345'};
+ const source=stripeSession(),live={...source,id:liveSessionId,livemode:true,payment_intent:{...source.payment_intent,livemode:true,latest_charge:{...source.payment_intent.latest_charge,livemode:true}}};
+ const initial={reference,property_id:property,payment_provider:'stripe',status:'pending',amount_minor:200000,currency:'NGN',provider_session_id:null};
+ const bound={...initial,status:'manual_review',provider_session_id:liveSessionId};
+ const body={reference,stripeSessionId:liveSessionId,confirm:'RECOVER '+reference+' '+liveSessionId};
+ const headers={'content-type':'application/json',authorization:'Bearer fixture-token-abcdefghijklmnopqrstuvwxyz1234567890'};
+ for(const scenario of ['owner','accountant','manager','revoked','foreign','race_same','race_other','conflicting_ledger','invalid_capture','retry','disabled']){
+  let ledger=null,roles=0,patches=0,providerReads=0,ledgerWrites=0;
+  let stored=scenario==='retry'?bound:scenario==='foreign'?{...initial,property_id:room}:initial;
+  const request=async(url,opts={})=>{
+   const u=new URL(url);
+   if(u.pathname==='/auth/v1/user')return Response.json({id:user});
+   if(u.pathname.endsWith('/staff_memberships')){
+    assert.equal(u.searchParams.get('property_id'),'eq.'+property);
+    roles++;return Response.json([{role:scenario==='manager'||(scenario==='revoked'&&roles>1)?'manager':scenario==='accountant'?'accountant':'owner'}]);
+   }
+   if(u.hostname==='api.stripe.com'){
+    assert.equal(opts.method??'GET','GET');providerReads++;
+    assert.equal(u.pathname,'/v1/checkout/sessions/'+liveSessionId);
+    return Response.json(scenario==='invalid_capture'?{...live,amount_total:1}:live);
+   }
+   if(u.pathname.endsWith('/hotel_checkout_sessions')){
+    assert.equal(u.searchParams.get('property_id'),'eq.'+property);
+    if(opts.method==='PATCH'){
+     patches++;assert.equal(u.searchParams.get('provider_session_id'),'is.null');assert.equal(u.searchParams.get('amount_minor'),'eq.200000');
+     assert.deepEqual(JSON.parse(opts.body),{provider_session_id:liveSessionId,status:'manual_review'});
+     stored=scenario==='race_other'?{...bound,provider_session_id:'cs_live_Other'}:bound;
+     return Response.json(scenario.startsWith('race_')?[]:[stored]);
+    }
+    return Response.json([stored]);
+   }
+   if(u.pathname.endsWith('/stripe_verified_charges')){
+    if(opts.method==='POST'){ledgerWrites++;ledger=JSON.parse(opts.body);assert.equal(ledger.environment,'live');assert.equal(opts.headers.Prefer,'resolution=ignore-duplicates,return=minimal');return new Response(null,{status:201});}
+    return Response.json(ledger?[scenario==='conflicting_ledger'?{...ledger,amount_minor:1}:ledger]:[]);
+   }
+   throw Error('Unexpected request '+u.pathname);
+  };
+  const out=response();await handleStripeRoomRecovery({method:'POST',headers,body},out,scenario==='disabled'?{...liveEnv,STRIPE_SECRET_KEY:undefined}:liveEnv,request);
+  const expected={owner:200,accountant:200,manager:403,revoked:403,foreign:404,race_same:200,race_other:503,conflicting_ledger:503,invalid_capture:409,retry:200,disabled:503}[scenario];
+  assert.equal(out.get().status,expected,scenario);
+  if(expected===200){assert.equal(out.get().body.bookingConfirmed,false);assert.equal(out.get().body.bookingStatus,'manual_review');assert.equal(out.get().body.evidenceRecorded,true);assert.equal(ledgerWrites,1);assert.equal(patches,scenario==='retry'?0:1)}
+  if(['manager','foreign','disabled'].includes(scenario))assert.equal(providerReads,0);
+  if(['manager','revoked','foreign','invalid_capture','disabled'].includes(scenario)){assert.equal(patches,0);assert.equal(ledgerWrites,0)}
+  if(scenario==='race_other')assert.equal(ledgerWrites,0);
+ }
+ for(const bad of [{...body,confirm:'wrong'},{...body,stripeSessionId:'cs_test_Abc123',confirm:'RECOVER '+reference+' cs_test_Abc123'}]){
+  const out=response();await handleStripeRoomRecovery({method:'POST',headers,body:bad},out,liveEnv,()=>{throw Error('Unexpected traffic')});assert.equal(out.get().status,422);
  }
 });
