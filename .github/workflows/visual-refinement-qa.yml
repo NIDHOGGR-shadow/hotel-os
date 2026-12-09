@@ -8,7 +8,7 @@ jobs:
   regression:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -33,8 +33,25 @@ jobs:
         run: npm run build
       - name: Guest appearance in Chromium
         run: |
-          npm install --prefix "$RUNNER_TEMP/hotel-appearance-browser" --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.57.0
+          npm install --prefix "$RUNNER_TEMP/hotel-appearance-browser" --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.57.0 axe-core@4.11.1
           export HOTEL_QA_PLAYWRIGHT="$RUNNER_TEMP/hotel-appearance-browser/node_modules/playwright-core"
           export HOTEL_QA_CHROME="$(command -v google-chrome || command -v chromium)"
           test -x "$HOTEL_QA_CHROME"
           node tests/guest-appearance.browser.mjs
+      - name: Every frontend route, booking and staff workspace
+        if: always()
+        run: |
+          export HOTEL_QA_PLAYWRIGHT="$RUNNER_TEMP/hotel-appearance-browser/node_modules/playwright-core"
+          export HOTEL_QA_AXE="$RUNNER_TEMP/hotel-appearance-browser/node_modules/axe-core/axe.min.js"
+          export HOTEL_QA_CHROME="$(command -v google-chrome || command -v chromium)"
+          test -x "$HOTEL_QA_CHROME"
+          test -f "$HOTEL_QA_AXE"
+          node tests/visual-screen-matrix.browser.mjs
+      - name: Save visual screen evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hotel-os-screen-evidence
+          path: visual-screen-evidence/
+          if-no-files-found: warn
+          retention-days: 7

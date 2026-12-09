@@ -50,6 +50,10 @@ html[data-hotel-theme=pearl] body{background:#f4f6f7}
 @media print{html[data-hotel-theme] body,html[data-hotel-theme] main,html[data-hotel-theme] .receipt{color:#211d1a;background:#fff!important;border-color:#ddd!important}html[data-hotel-theme] :is(p,.small,.receipt dt,.eyebrow,.top>span:last-child){color:#444!important}body{background:white;padding:0;display:block}main{box-shadow:none;border:0;width:100%;max-width:none}.actions,.note,#again{display:none!important}.receipt{break-inside:avoid}}
 
 #heading{font-family:Inter,Arial,sans-serif;font-weight:650;font-size:clamp(1.65rem,4vw,2.4rem);letter-spacing:-.035em;overflow-wrap:anywhere} .line>*{min-width:0;overflow-wrap:anywhere} [hidden]{display:none!important}
+
+.hotel-admin-icon{width:1.2em;height:1.2em;flex:none;vertical-align:-.22em;margin-inline-end:6px} .button .hotel-admin-icon,button .hotel-admin-icon{margin-inline-end:0}
+@media screen{html[data-hotel-theme=graphite] .button:not(.outline):not(.secondary):not(:disabled):hover{background:#c4a176;border-color:#c4a176;color:#24201b}html[data-hotel-theme=graphite] .button:not(.outline):not(.secondary):not(:disabled):active{background:#b18a62;border-color:#b18a62;color:#24201b}html[data-hotel-theme=graphite] :is(.button.secondary,.button.outline):is(:hover,:active){background:#40382e;color:#f5f1ea}html[data-hotel-theme=graphite] main{box-shadow:0 10px 30px #0003}}
+@media print{main{box-shadow:none!important}}
 </style>
 </head>
 <body>
@@ -59,20 +63,20 @@ html[data-hotel-theme=pearl] body{background:#f4f6f7}
     <div id="symbol" class="symbol" aria-hidden="true">…</div>
     <div class="eyebrow" id="eyebrow">Your booking</div>
     <h1 id="heading" role="status" aria-live="polite">Checking your payment…</h1>
-    <p id="description">We are checking your transaction securely. Your reservation will only be confirmed after the hotel has recorded it.</p>
+    <p id="description">Checking payment. Your booking is not yet confirmed.</p>
     <section class="receipt" id="receipt" aria-label="Payment receipt" hidden>
-      <h2>Your payment receipt</h2>
+      <h2>Payment receipt</h2>
       <dl>
         <div class="line total"><dt>Amount paid</dt><dd id="paidAmount">—</dd></div>
         <div class="line"><dt>Payment reference</dt><dd id="paidReference">—</dd></div>
         <div class="line"><dt>Payment date</dt><dd id="paidAt">—</dd></div>
         <div class="line"><dt>Reservation</dt><dd id="reservationState">—</dd></div>
       </dl>
-      <img id="roomReceiptQr" alt="Receipt ID QR code" hidden style="width:180px;height:180px;display:block;margin:15px auto"><p id="roomReceiptQrHelp" class="small" hidden>QR image temporarily unavailable. Give the payment reference to staff for verification, or check status again.</p><p class="small" style="margin:14px 0 0">Verified against the payment provider. A payment receipt alone does not guarantee a hotel room.</p>
+      <img id="roomReceiptQr" alt="Receipt ID QR code" hidden style="width:180px;height:180px;display:block;margin:15px auto"><p id="roomReceiptQrHelp" class="small" hidden>QR unavailable. Show staff the reference or check again.</p><p class="small" style="margin:14px 0 0">Payment verified. A receipt alone does not confirm a reservation.</p>
     </section>
     <div class="note">Keep your payment reference. If payment is verified but your reservation is not confirmed, please contact the hotel before making another payment.</div>
     <div class="actions">
-      <button class="button" id="again" type="button">Check status again</button>
+      <button class="button" id="again" type="button"><svg class="hotel-admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 3M18 18a8 8 0 0 1-13-3"></path></svg>Check status again</button>
       <button class="button secondary" id="print" type="button" hidden>Save as PDF / print</button>
       <button class="button secondary" id="download" type="button" hidden>Download receipt</button>
       <a class="button secondary" id="myStay" href="/stay.html" hidden>My Stay</a>
@@ -101,7 +105,7 @@ function displayReceipt(data,confirmed,demo=false){
  receipt.hidden=false;print.hidden=false;downloadButton.hidden=false;
  const qr=document.getElementById('roomReceiptQr');qr.hidden=!(confirmed&&!demo&&typeof data.qr==='string'&&data.qr.startsWith('data:image/png;base64,')&&(data.qrStatus===undefined||data.qrStatus==='ready'));if(!qr.hidden)qr.src=data.qr;else qr.removeAttribute('src');
  document.getElementById('roomReceiptQrHelp').hidden=!(confirmed&&!demo&&data.qrStatus==='unavailable'&&qr.hidden);
- document.querySelector('#receipt h2').textContent=demo?'Your test payment receipt':'Your payment receipt';
+ document.querySelector('#receipt h2').textContent=demo?'Your test payment receipt':'Payment receipt';
  document.getElementById('paidAmount').textContent=new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(data.amountMinor/100);
  document.getElementById('paidReference').textContent=data.reference;
  const date=typeof data.paidAt==='string'?new Date(data.paidAt):null;

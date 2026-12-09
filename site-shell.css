@@ -545,3 +545,28 @@ html[data-hotel-theme=graphite] :is(body:has(.masthead),#publicView) :is(.button
 .room-option-meta .hotel-ui-icon{margin-right:.35em}
 .room-option-meta>span{display:inline-flex;align-items:center}
 @media(max-width:600px){.hotel-theme-label{display:none}}
+
+/* Screen-by-screen refinement: shorter page introductions, deliberate surfaces and clear icon labels. */
+body[data-guest-layout] main .hero.small{min-height:0;padding-block:0;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--line)}
+body[data-guest-layout] main .hero.small:before{display:none}
+body[data-guest-layout] main .hero.small .wrap{padding-block:clamp(28px,5vw,68px)}
+body[data-guest-layout] main .hero.small :is(h1,p,.eyebrow,.breadcrumbs){color:var(--ink)}
+body[data-guest-layout] main .hero.small h1{font-size:clamp(2.15rem,5.5vw,4rem);line-height:1.1;margin:12px 0}
+body[data-guest-layout] main .hero.small p{max-width:54ch;color:var(--muted)}
+body[data-guest-layout] main .hero.small p:empty,body[data-guest-layout] main .section-head p:empty{display:none}
+body[data-guest-layout] main .section-head h2{margin-bottom:8px}
+body[data-guest-layout] main .section{padding-block:clamp(28px,5vw,64px)}
+body[data-guest-layout] main .feature{border-radius:12px;overflow:hidden}
+body[data-guest-layout] main .room-card-actions{align-items:center}
+body[data-guest-layout] main .room-detail-media img,#publicView .room-img img{border-radius:10px}
+body[data-guest-layout] main .priced-menu-item{border-radius:12px;padding:clamp(12px,2vw,18px);overflow:hidden}
+body[data-guest-layout] main .priced-menu-photo{border-radius:9px;object-fit:cover}
+body[data-guest-layout] main .room-option-copy .room-option-meta{display:flex;flex-wrap:wrap;gap:5px 13px}
+.hotel-field-icon{width:16px;height:16px;vertical-align:-.15em;margin-inline-end:6px;color:var(--wine)}
+#publicView .bookfield>span .hotel-ui-icon{display:block;width:22px;height:22px}
+body[data-guest-layout] footer .wrap{min-width:0}
+body[data-guest-layout] footer .hotel-icon-link{min-height:34px}
+body[data-guest-layout] footer .hotel-contact-icons{margin-top:14px}
+.support-footer .hstack{flex-wrap:wrap}
+body[data-guest-layout] main .hotel-icon-link:not(.brand){max-width:100%;white-space:normal}
+@media(max-width:600px){body[data-guest-layout] main .hero.small .wrap{padding-block:28px}body[data-guest-layout] main .hero.small h1{font-size:clamp(1.95rem,8vw,2.65rem)}body[data-guest-layout] main .hero.small .guest-hero-actions{gap:9px}body[data-guest-layout] main .hero.small .guest-hero-actions .button{flex:1 1 auto}body[data-guest-layout] footer .wrap{display:flex;flex-wrap:wrap;gap:12px}body[data-guest-layout] footer .foot-grid{width:100%}.support-footer .hstack{gap:10px}}

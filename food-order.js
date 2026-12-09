@@ -23,7 +23,7 @@
   $('foodLocationLabel').textContent=$('foodKind').value==='room'?'Room number':'Table number';
  }
  function showRecovery(reference){
-  rememberReference(reference);status.textContent='A previous payment attempt exists. Check its status before starting another order.';
+  rememberReference(reference);status.textContent='Check your previous payment before starting another order.';
   const link=document.createElement('a');link.className='button outline';link.href='/food-receipt.html?reference='+encodeURIComponent(reference);link.textContent='Check payment status';
   const separate=document.createElement('button');separate.type='button';separate.className='button outline';separate.textContent='Start a separate order';
   separate.onclick=()=>{
@@ -37,7 +37,7 @@
   const version=++readinessVersion;ready=false;readinessRetry.hidden=true;readiness.textContent='Checking online ordering availability…';sync();
   try{const response=await fetch('/api/food-checkout',{method:'GET',cache:'no-store',headers:{Accept:'application/json'},signal:AbortSignal.timeout(10000)});const data=await response.json();
    if(version!==readinessVersion||!dialog.open)return;
-   ready=response.ok&&data.checkoutAvailable===true;readiness.textContent=ready?'Secure online ordering is available.':'Online ordering is temporarily unavailable. Contact the hotel or check again.';readinessRetry.hidden=ready;
+   ready=response.ok&&data.checkoutAvailable===true;readiness.textContent=ready?'Online ordering available.':'Online ordering is temporarily unavailable. Contact the hotel or check again.';readinessRetry.hidden=ready;
   }catch{if(version===readinessVersion&&dialog.open){readiness.textContent='Could not check ordering availability. Check your connection and try again.';readinessRetry.hidden=false;}}
   finally{if(version===readinessVersion)sync();}
  }

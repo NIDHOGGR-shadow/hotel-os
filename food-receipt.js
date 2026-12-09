@@ -19,7 +19,7 @@ async function showProgress(){
 function showQrUnavailable() {
  $('receiptQr').hidden=true;
  $('receiptQr').removeAttribute('src');
- $('receiptQrHelp').textContent='QR image temporarily unavailable. Show the receipt ID above to staff for verification, or check again to recover the image. Do not pay again.';
+ $('receiptQrHelp').textContent='QR unavailable. Show staff your receipt ID or check again. Do not pay again.';
 }
 async function check() {
  if(busy)return;
@@ -31,9 +31,9 @@ async function check() {
  $('printReceipt').hidden=true;
  $('receiptQr').hidden=true;
  $('receiptQr').removeAttribute('src');
- $('receiptQrHelp').textContent='Staff must verify your payment using the receipt ID before handing over the order.';
+ $('receiptQrHelp').textContent='Staff verify your receipt before service.';
  $('receiptHeading').textContent='Checking payment…';
- $('receiptMessage').textContent='Checking the hotel payment record. Do not pay again while verification is pending.';
+ $('receiptMessage').textContent='Checking payment. Do not pay again.';
  try {
   if(!/^food-[a-f0-9-]{36}$/.test(ref||''))throw Error('Enter your receipt reference via My receipts.');
   const r=await fetch('/api/food-receipt?reference='+encodeURIComponent(ref),{cache:'no-store',signal:AbortSignal.timeout(20000)});
@@ -71,7 +71,7 @@ async function check() {
   $('receiptDate').textContent=new Date(x.paidAt).toLocaleString('en-NG');
   $('receiptReference').textContent=x.reference;
   const signedReady=x.serviceIdentityStatus==='ready'&&typeof x.serviceIdentityToken==='string'&&/^WK1\.[A-Za-z0-9_-]{138}$/.test(x.serviceIdentityToken)&&typeof x.serviceIdentityQr==='string'&&x.serviceIdentityQr.length<=131072&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(x.serviceIdentityQr);
-  if(signedReady){$('receiptQr').src=x.serviceIdentityQr;$('receiptQr').hidden=false;$('receiptQrHelp').textContent='Staff must verify the signed food identifier and payment before handing over your order. The receipt ID above remains available.';}
+  if(signedReady){$('receiptQr').src=x.serviceIdentityQr;$('receiptQr').hidden=false;$('receiptQrHelp').textContent='Staff verify your receipt and payment before service.';}
   else if(qrReady){$('receiptQr').src=x.qr;$('receiptQr').hidden=false;}else showQrUnavailable();
   $('foodReceipt').hidden=false;
   if($('refreshFoodProgress'))$('refreshFoodProgress').hidden=false;
@@ -84,7 +84,7 @@ async function check() {
   }catch{}
  }catch(e){
   $('receiptHeading').textContent='Receipt could not be verified';
-  $('receiptMessage').textContent=e.name==='TimeoutError'?'Verification took longer than expected. Check again using the same reference; do not pay again.':(e.message||'Receipt unavailable. Check again using the same reference.');
+  $('receiptMessage').textContent=e.name==='TimeoutError'?'Verification timed out. Check again with the same reference. Do not pay again.':(e.message||'Receipt unavailable. Check again using the same reference.');
  }finally{busy=false;$('retry').disabled=false;}
 }
 $('receiptQr').onerror=()=>{if(!$('foodReceipt').hidden&&!$('receiptQr').hidden)showQrUnavailable();};

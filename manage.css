@@ -394,3 +394,24 @@ html[data-staff-theme=dark] #financePanel .disclaimer{color:var(--muted,#c8c1ba)
 .admin-sidebar button[data-tab]{display:flex;align-items:center}
 .admin-body :is(.admin-card,.metric,.admin-record,.dashboard-shortcuts){border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.055)}
 html[data-staff-theme=dark] .admin-body :is(.admin-card,.metric,.admin-record,.dashboard-shortcuts){box-shadow:0 5px 20px rgba(0,0,0,.19)}
+
+/* One warm-brown interaction language across management roles; keep semantic status colors intact. */
+html[data-staff-theme=light] .admin-body{--wine:#795233;--wine2:#644127;--gold:#966d49}
+html[data-staff-theme=light] .admin-body .button:not(.outline):not(:disabled){background:#795233;border-color:#795233;color:white}
+html[data-staff-theme=light] .admin-body .button:not(.outline):not(:disabled):hover{background:#644127;border-color:#644127}
+html[data-staff-theme=light] .admin-body .button:not(.outline):not(:disabled):active{background:#50331f;border-color:#50331f}
+html[data-staff-theme=dark] .admin-body{--wine:#d6b58a;--wine2:#c4a176;--gold:#d6b58a}
+html[data-staff-theme=dark] .admin-body .button:not(.outline):not(:disabled),html[data-staff-theme=dark] .admin-body .daily-date-controls>.button:not(:disabled){background:#d6b58a;border-color:#d6b58a;color:#24201b}
+html[data-staff-theme=dark] .admin-body .button:not(.outline):not(:disabled):hover{background:#c4a176;border-color:#c4a176}
+html[data-staff-theme=dark] .admin-body .button:not(.outline):not(:disabled):active{background:#b18a62;border-color:#b18a62;transform:none}
+html[data-staff-theme=light] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-tabs button[aria-selected=true],#financePanel .tabs button[aria-selected=true]){background:#f1e8dd;color:#63452d;box-shadow:inset 3px 0 #9a7450}
+html[data-staff-theme=dark] :is(.admin-body,#dashboardSection,#staffWorkspace) :is(.admin-tabs button[aria-selected=true],#financePanel .tabs button[aria-selected=true]){background:#40382e;color:#f5e6d3;box-shadow:inset 3px 0 #d6b58a}
+html[data-staff-theme] .admin-body :is(.admin-tabs button,.button):active:not(:disabled){transform:none}
+.admin-body :is(h2,h3) .hotel-admin-icon{width:1em;height:1em;vertical-align:-.1em;color:var(--wine)}
+.admin-body .metric strong{font-variant-numeric:tabular-nums}
+.admin-body .admin-card :is(h2,h3){overflow-wrap:anywhere}
+.admin-body .admin-sidebar button[data-tab]{min-width:0;gap:7px}
+.admin-body .admin-sidebar button[data-tab] .hotel-admin-icon{margin-right:0}
+.admin-body .admin-record .admin-controls{min-width:0}
+.admin-body :is(.daily-table-wrap,.table-wrap,.finance-table-wrap){max-width:100%;overflow-x:auto}
+@media(max-width:600px){.admin-body .admin-page-heading h1{font-size:clamp(1.8rem,7vw,2.3rem)}.admin-body .admin-card h2{font-size:clamp(1.2rem,5vw,1.5rem)}.admin-body .admin-sidebar .admin-tabs button{min-height:44px}.admin-body .admin-header-actions{min-width:0;flex-wrap:wrap}.admin-body .dashboard-shortcuts .button{white-space:normal;min-height:44px}}
