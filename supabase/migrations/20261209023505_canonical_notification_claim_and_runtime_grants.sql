@@ -52,4 +52,13 @@ grant select (id,property_id,reservation_id,requested_by,kind,status,created_at)
 grant select (id,property_id,reservation_id,category,status,created_at) on public.guest_requests to service_role;
 grant select (id,property_id,folio_id,provider,provider_reference,amount_minor,currency,status,verified_at) on public.payment_transactions to service_role;
 grant select (source_id) on public.folio_entries to service_role;
+-- Existing service-only invoker routines lock folio rows and append exactly
+-- scoped journal records. PostgreSQL requires UPDATE on at least one column
+-- for SELECT FOR UPDATE; allow only the creation timestamp column for that
+-- purpose, rather than all folio identifiers or arbitrary table updates.
+grant update (created_at) on public.folios to service_role;
+grant insert (property_id,folio_id,provider,provider_reference,amount_minor,currency,status,verified_at)
+ on public.payment_transactions to service_role;
+grant insert (property_id,folio_id,kind,amount_minor,description,source_id)
+ on public.folio_entries to service_role;
 commit;

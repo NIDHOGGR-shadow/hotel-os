@@ -27,16 +27,13 @@ case "${1:-}" in
  migrate)
   shopt -s nullglob
   files=(supabase/migrations/*.sql)
-  test "${#files[@]}" -eq 72
+  test "${#files[@]}" -eq 73
   for file in "${files[@]}"; do
    printf 'APPLY %s\n' "$file"
    p "$db" -f "$file" >/dev/null
   done
   echo "FRESH_NATIVE_MIGRATIONS_PASS ${#files[@]}"
-  # Exercise the forward repair staged for CLI filename reservation.
-  # The real migration will be registered with the exact reserved filename.
-  p "$db" -f supabase/pending/canonical_notification_claim_and_runtime_grants.sql >/dev/null
-  echo STAGED_FORWARD_REPAIR_APPLIED
+  # All role grants now come from the canonical migration chain.
  ;;
  fixtures)
   failed=0; passed=0

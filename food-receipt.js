@@ -70,7 +70,9 @@ async function check() {
   $('receiptAmount').textContent=new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(x.amountMinor/100);
   $('receiptDate').textContent=new Date(x.paidAt).toLocaleString('en-NG');
   $('receiptReference').textContent=x.reference;
-  if(qrReady){$('receiptQr').src=x.qr;$('receiptQr').hidden=false;}else showQrUnavailable();
+  const signedReady=x.serviceIdentityStatus==='ready'&&typeof x.serviceIdentityToken==='string'&&/^WK1\.[A-Za-z0-9_-]{138}$/.test(x.serviceIdentityToken)&&typeof x.serviceIdentityQr==='string'&&x.serviceIdentityQr.length<=131072&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(x.serviceIdentityQr);
+  if(signedReady){$('receiptQr').src=x.serviceIdentityQr;$('receiptQr').hidden=false;$('receiptQrHelp').textContent='Staff must verify the signed food identifier and payment before handing over your order. The receipt ID above remains available.';}
+  else if(qrReady){$('receiptQr').src=x.qr;$('receiptQr').hidden=false;}else showQrUnavailable();
   $('foodReceipt').hidden=false;
   if($('refreshFoodProgress'))$('refreshFoodProgress').hidden=false;
   void showProgress();

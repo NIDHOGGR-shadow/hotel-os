@@ -243,3 +243,16 @@ test('Q1 room settlement requires durable charge evidence and atomic finance ide
  const {readFile}=await import('node:fs/promises');
  await run(await readFile(new URL('./sql/room-payment-settlement-integrity.sql',import.meta.url),'utf8'));
 });
+
+test('Actual overlapping quota transactions admit exactly one last checkout request',async()=>{
+ const x=await seed(),subject='d'.repeat(64);
+ const fn="public.hotel_consume_public_room_rate_limit('"+x.p+"','checkout','"+subject+"')";
+ await asService("do $seed$ begin for i in 1..9 loop perform "+fn+";end loop;end $seed$;");
+ const compete=()=>run("begin; set local role service_role; do $race$ declare state text; begin perform set_config('wkqa.started',clock_timestamp()::text,true); begin if not "+fn+" then raise exception 'Unexpected quota result';end if;state:='allowed';exception when raise_exception then if sqlerrm<>'Public request rate exceeded' then raise;end if;state:='limited';end;perform set_config('wkqa.outcome',state,true);perform pg_sleep(0.20);end $race$;select jsonb_build_object('pid',pg_backend_pid(),'started',current_setting('wkqa.started'),'finished',clock_timestamp(),'outcome',current_setting('wkqa.outcome'));commit;").then(JSON.parse);
+ const results=await Promise.all(Array.from({length:12},compete));
+ assert.equal(new Set(results.map(r=>r.pid)).size,12);
+ assert.ok(results.some((a,i)=>results.slice(i+1).some(b=>Math.max(Date.parse(a.started),Date.parse(b.started))<Math.min(Date.parse(a.finished),Date.parse(b.finished)))),'Database sessions must overlap');
+ assert.equal(results.filter(r=>r.outcome==='allowed').length,1);
+ assert.equal(results.filter(r=>r.outcome==='limited').length,11);
+ assert.equal(await run("select hits from hotel_private.public_room_rate_limits where property_id='"+x.p+"' and scope='checkout' and subject_key='"+subject+"'"),'10');
+});

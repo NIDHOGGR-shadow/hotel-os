@@ -45,7 +45,13 @@ test('Notification claims allow one worker, safely retry, and stop after the pro
  const claim=()=>run("set role service_role; select public.hotel_claim_notification("+[prop,job].map(q).join(',')+")").then(value=>value&&JSON.parse(value));
  const finish=(token,accepted)=>run("set role service_role; select public.hotel_finish_notification("+[prop,job,token,accepted].map(q).join(',')+")");
  await fail(user(owner,'select public.hotel_claim_notification('+[prop,job].map(q).join(',')+')'),/42501/);
- const results=await Promise.all([claim(),claim()]);
+ // Native or legacy CI uses independent psql connections; observe actual
+ // overlapping transactions rather than counting Promise.all as proof.
+ const raceClaim=()=>run("set role service_role; with started as materialized (select pg_backend_pid() pid,clock_timestamp() started), claimed as materialized (select started.*,public.hotel_claim_notification("+[prop,job].map(q).join(',')+") claim from started), held as materialized (select claimed.*,pg_sleep(0.25) from claimed) select jsonb_build_object('pid',pid,'started',started,'finished',clock_timestamp(),'claim',claim) from held;").then(JSON.parse);
+ const races=await Promise.all(Array.from({length:16},raceClaim));
+ assert.equal(new Set(races.map(x=>x.pid)).size,16);
+ assert.ok(races.some((a,i)=>races.slice(i+1).some(b=>Math.max(Date.parse(a.started),Date.parse(b.started))<Math.min(Date.parse(a.finished),Date.parse(b.finished)))),'Database sessions must overlap');
+ const results=races.map(x=>x.claim);
  const first=results.find(Boolean);
  assert.equal(results.filter(Boolean).length,1);
  assert.equal(first.id,job);
