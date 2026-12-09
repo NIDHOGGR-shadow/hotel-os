@@ -52,10 +52,13 @@ export async function handleNotificationWorker(req,res,env=process.env,request=f
  res.setHeader('Cache-Control','no-store');
  if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({error:'Method not allowed'});}
  const secret=env.HOTEL_NOTIFICATION_WORKER_TOKEN,given=req.headers?.authorization;
- if(typeof secret!=='string'||secret.length<32||!enabled(env))return res.status(503).json({error:'Notification delivery unavailable'});
+ if(typeof secret!=='string'||secret.length<32)return res.status(503).json({error:'Notification delivery unavailable'});
  const expected=Buffer.from('Bearer '+secret);
  const supplied=typeof given==='string'?Buffer.from(given):null;
  if(!supplied||supplied.length!==expected.length||!timingSafeEqual(supplied,expected))return res.status(403).json({error:'Forbidden'});
+ // A valid scheduled caller can observe the provider readiness gate without
+ // claiming a job, spending retries or treating an absent sender as delivery.
+ if(!enabled(env))return res.status(200).json({state:'waiting_for_configuration'});
  const db=supabaseAdminConfig(env);
  if(!db||!UUID.test(env.HOTEL_PROPERTY_ID||''))return res.status(503).json({error:'Notification delivery unavailable'});
  try{

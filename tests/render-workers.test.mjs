@@ -61,3 +61,8 @@ test('worker cron rejects malformed successes and unavailable endpoints', async 
   assert.ok(unavailable.workers.every(worker => worker.status === 'unavailable'));
   assert.doesNotMatch(JSON.stringify(unavailable), /private network detail/);
 });
+
+test('Scheduler distinguishes waiting for configuration from a delivered notification',async()=>{
+ const result=await runWorkerCron(env,async url=>url.endsWith('/notification-worker')?Response.json({state:'waiting_for_configuration'}):Response.json({processed:0,batchLimit:100}));
+ assert.equal(result.ok,true);assert.deepEqual(result.workers[0],{name:'notifications',state:'waiting_for_configuration',ok:true});
+});
