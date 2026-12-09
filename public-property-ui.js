@@ -66,7 +66,7 @@
   }
   for(const node of all('[data-property-required]')){
    const keys=node.dataset.propertyRequired.split(' ');const visible=keys.some(s=>listed.has(s));node.hidden=!visible;
-   const status=document.querySelector('[data-property-unavailable]');if(status){status.hidden=visible;status.querySelector('[data-property-status]').textContent=visible?'':p?'This service is not currently listed by the hotel.':'The hotel has not published this service information. Contact the hotel for assistance.';}
+   const status=document.querySelector('[data-property-unavailable]');if(status){status.hidden=visible;status.querySelector('[data-property-status]').textContent=visible?'':p?'Service not currently offered.':'Service information unavailable. Contact the hotel.';}
   }
   for(const node of all('[data-property-services-list]')){
    node.replaceChildren();for(const s of listed){const item=document.createElement('li');const a=document.createElement('a');a.textContent=services[s];a.href=s==='dining'?'/dining.html':s==='event'?'/events.html':'/services.html?topic='+encodeURIComponent(s)+'#request-service';item.append(a);node.append(item);}node.hidden=listed.size===0;

@@ -40,7 +40,7 @@ function render(){
    const provider=window.HotelReceipts.providerFor(r.provider);
    check.addEventListener('click',async()=>{
      if(check.disabled)return;
-     check.disabled=true;message.textContent='Checking the server…';
+     check.disabled=true;message.textContent='Checking payment…';
      try{
        const response=await fetch(window.HotelReceipts.statusUrl(r.reference,provider),{cache:'no-store',signal:AbortSignal.timeout(20000)});
        if(!response.ok)throw Error('Server verification unavailable');
@@ -50,11 +50,11 @@ function render(){
          if(!updated)throw Error('Receipt mismatch');
          message.textContent=data.demoPurchase?'Verified Paystack sandbox payment':data.bookingConfirmed?'Verified payment and reservation':'Payment verified; booking awaiting confirmation';
          render();
-       }else if(data.paymentStatus==='failed')message.textContent='Provider reports payment was not completed. Contact the hotel.';
-       else if(data.paymentStatus==='reversed')message.textContent='Provider reports reversal. This saved receipt is historical, not proof of current payment.';
+       }else if(data.paymentStatus==='failed')message.textContent='Payment not completed. Contact the hotel.';
+       else if(data.paymentStatus==='reversed')message.textContent='Payment reversed. This saved receipt is historical.';
        else if(['review','manual_review'].includes(data.paymentStatus))message.textContent='Payment records require staff review. Contact the hotel before paying again.';
        else message.textContent='Payment or booking confirmation still pending. Contact the hotel before paying again.';
-     }catch{message.textContent='Unable to reach the server. The saved local copy remains unverified.'}
+     }catch{message.textContent='Could not check payment. Saved copy is unverified.'}
      finally{check.disabled=false}
    });
    const ref=el('a','','Open payment status');
@@ -86,7 +86,7 @@ recoverForm.addEventListener('submit',async event=>{
  if(/^food-[a-f0-9-]{36}$/.test(reference)){location.assign('/food-receipt.html?reference='+encodeURIComponent(reference));return;}
  latestRecovered=null;recoveredDownload.hidden=true;
  if(!VALID_REF.test(reference)){
-   recoverStatus.textContent='Enter a valid Hotel OS payment reference.';
+   recoverStatus.textContent='Enter a valid payment reference.';
    return;
  }
  if(provider==='stripe'&&reference.startsWith('hoteldemo-')){recoverStatus.textContent='Choose the payment method used in the original checkout.';return;}
@@ -117,7 +117,7 @@ recoverForm.addEventListener('submit',async event=>{
      render();
    }
  }catch(error){
-   recoverStatus.textContent=error.message||'Unable to retrieve a verified receipt. No receipt has been created.';
+   recoverStatus.textContent=error.message||'Receipt unavailable. No receipt was created.';
  }finally{recoverButton.disabled=false;recoverInput.disabled=false;recoverProvider.disabled=false;}
 });
 render();

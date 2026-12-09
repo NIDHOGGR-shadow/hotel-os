@@ -12,7 +12,7 @@
   if(!ui.validCatalog(data)||!Array.isArray(data.menu)||data.menu.length>200||data.menu.some(item=>!safeItem(item))||new Set(data.menu.map(item=>item.id.toLowerCase())).size!==data.menu.length)throw Error('Invalid menu');
   for(const root of roots){
    root.replaceChildren();
-   if(!data.menu.length){root.append(make('p','No menu items are currently listed. Contact the hotel for the current menu.','muted'));continue;}
+   if(!data.menu.length){root.append(make('p','Menu unavailable. Contact the hotel.','muted'));continue;}
    const categories=[...new Set(data.menu.map(item=>item.category))];
    const filters=make('div',undefined,'menu-filters'),list=make('div',undefined,'priced-menu-grid');
    filters.setAttribute('role','group');filters.setAttribute('aria-label','Menu categories');
@@ -25,7 +25,7 @@
      for(const item of data.menu.filter(item=>item.category===category)){
       const row=make('article',undefined,'priced-menu-item'),copy=make('div',undefined,'menu-item-copy');
       copy.append(make('h4',item.name));if(typeof item.description==='string'&&item.description.trim())copy.append(make('p',item.description));
-      const url=ui.photoUrl(data,'menu-items',item.id,item.imageUrl);
+      const url=ui.photoUrl(data,'menu-items',item.id,item.imageUrl)||(Array.isArray(item.gallery)?item.gallery.map(photo=>ui.photoUrl(data,'menu-items',item.id,photo?.url)).find(Boolean):null);
       if(url){const picture=make('img',undefined,'priced-menu-photo');picture.src=url;picture.alt=item.name;picture.loading='lazy';picture.decoding='async';picture.addEventListener('error',()=>{picture.remove();row.classList.add('menu-no-photo')},{once:true});row.append(picture);}
       else row.classList.add('menu-no-photo');
       const price=ui.money(item.priceMinor,data.currency);
@@ -47,7 +47,7 @@
  }
  async function load(promise){
   const version=++generation;
-  for(const root of roots){root.setAttribute('aria-busy','true');root.replaceChildren(make('p','Checking the current menu…','muted stay-signal'));}
+  for(const root of roots){root.setAttribute('aria-busy','true');root.replaceChildren(make('p','Loading menu…','muted stay-signal'));}
   try{const data=await promise;if(version!==generation)return;render(data);}
   catch{if(version!==generation)return;for(const root of roots){const retry=make('button','Try again','button outline');retry.type='button';retry.addEventListener('click',()=>{if(!retry.disabled){retry.disabled=true;void load(guest.loadCatalog());}});const contact=make('a','Contact the hotel','button outline');contact.href='/contact.html';root.replaceChildren(make('p','The menu could not be loaded. No order has been placed.','note error'),retry,contact);}}
   finally{if(version===generation)for(const root of roots)root.setAttribute('aria-busy','false');}

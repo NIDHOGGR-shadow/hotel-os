@@ -23,18 +23,18 @@
    if(home){
     card.className='room-card';body.className='room-body';actions.className='room-bottom home-room-actions';
     const media=el('div',null,'room-img');media.append(cover?image(cover,r.name):el('p','No room photo published','room-detail-no-photo'));
-    actions.append(href('Room details','/room-details.html?roomTypeId='+encodeURIComponent(r.id),'linkbtn'),href('Check availability',booking(r),'btn'));
+    actions.append(href('Room details','/room-details.html?roomTypeId='+encodeURIComponent(r.id),'linkbtn'),href('Book now',booking(r),'btn'));
     body.append(el('h3',r.name),el('p','Up to '+r.capacity+' guests','meta'),el('p',ui.money(r.nightlyRateMinor,data.currency)+' / night','price'),actions);card.append(media,body);root.append(card);continue;
    }
    card.append(cover?image(cover,r.name):el('p','No room photo published','room-detail-no-photo'));
-   actions.append(href('Check availability',booking(r)),href('Room details','/room-details.html?roomTypeId='+encodeURIComponent(r.id),'button outline'));
+   actions.append(href('Book now',booking(r)),href('Room details','/room-details.html?roomTypeId='+encodeURIComponent(r.id),'button outline'));
    body.append(el('h3',r.name),el('p','Up to '+r.capacity+' guests'),el('p',ui.money(r.nightlyRateMinor,data.currency)+' / night','rooms-price'),actions);
    card.append(body);root.append(card);
   }
  }
  function renderDetail(room,data){
   root.replaceChildren();
-  if(!room){root.append(el('h1','Room not found'),el('p','This room is not in the current hotel catalog. It may no longer be offered.'),href('Browse rooms','/rooms.html'));return}
+  if(!room){root.append(el('h1','Room not found'),el('p','This room is no longer listed.'),href('Browse rooms','/rooms.html'));return}
   const layout=el('div',null,'room-detail-layout'),media=el('div',null,'room-detail-media'),copy=el('div',null,'room-detail-copy');
   const photos=[],seen=new Set();
   for(const item of [{url:room.imageUrl,caption:room.name},...(Array.isArray(room.gallery)?room.gallery:[])]){
@@ -42,7 +42,7 @@
   }
   if(photos.length){media.append(ui.photoPreview(photos[0].url,photos[0].caption));const gallery=el('div',null,'room-detail-gallery');for(const photo of photos.slice(1)){const figure=el('figure');figure.append(ui.photoPreview(photo.url,photo.caption),el('figcaption',photo.caption));gallery.append(figure)}if(gallery.children.length)media.append(gallery)}else media.append(el('p','No room photos have been published.','room-detail-no-photo'));
   const facts=el('div',null,'facts');facts.append(el('span','Capacity: up to '+room.capacity+' guests'));
-  copy.append(el('p','Rooms & suites','eyebrow'),el('h1',room.name),el('p',ui.money(room.nightlyRateMinor,data.currency)+' / night','rooms-price'),facts,el('p','Choose your dates to confirm availability and the total for your stay. Rates and room availability are verified again before checkout.','muted'),href('Check availability',booking(room)),href('All rooms','/rooms.html','button outline'));
+  copy.append(el('p','Rooms & suites','eyebrow'),el('h1',room.name),el('p',ui.money(room.nightlyRateMinor,data.currency)+' / night','rooms-price'),facts,el('p','Choose dates to check availability and your total. Rates are rechecked before payment.','muted'),href('Book now',booking(room)),href('All rooms','/rooms.html','button outline'));
   layout.append(media,copy);root.append(layout);document.title=room.name+' | '+(window.HotelPropertyUI?.profile(data)?.name||'Hotel');
  }
  let version=0;

@@ -18,7 +18,7 @@ test('staff privacy actions are strictly shaped',()=>{
 
 test('guest privacy UI keeps identity off transferred access and exposes accessible statuses',()=>{
  const html=readFileSync(resolve(root,'stay.html'),'utf8'),ui=readFileSync(resolve(root,'guest-stay.js'),'utf8');
- assert.match(html,/This is accountless access/);
+ assert.match(html,/No account needed\. Shared codes hide personal details/);
  assert.match(html,/id="stay-profile-status" role="status" aria-live="polite"/);
  assert.match(html,/id="stay-consent-status" role="status" aria-live="polite"/);
  assert.match(html,/id="stay-contact-status" role="status" aria-live="polite"/);

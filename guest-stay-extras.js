@@ -106,12 +106,12 @@ function begin(){
  const due=quoted.amountMinor,known=pending;
  if(!amount(due)||known&&known.amount!==due)return;
  if(!confirm('Continue to Stripe for '+money(due)+'?'))return;
- if(!known){let id;try{id=crypto.randomUUID();}catch{}if(!UUID.test(id||'')||!persist({booking:scope.attempt,id,amount:due,reference:null})){quoted=null;message.textContent='Payment recovery storage unavailable. No payment was started.';updateControls();return;}}
+ if(!known){let id;try{id=crypto.randomUUID();}catch{}if(!UUID.test(id||'')||!persist({booking:scope.attempt,id,amount:due,reference:null})){quoted=null;message.textContent='Payment cannot be started safely. Contact front desk. No charge was initiated.';updateControls();return;}}
  const attempt=pending;quoted=null;balance.textContent='';message.textContent='Opening secure checkout…';
  void run('start',{paymentAttemptId:attempt.id,amountMinor:attempt.amount},r=>{
   if(paymentRecord(r.data,attempt.reference)&&r.data.amountMinor===attempt.amount){
    reference=r.data.reference;
-   if(!persist({...attempt,reference})){message.textContent='Checkout recovery could not be saved. Check payment status; do not start another payment.';return;}
+   if(!persist({...attempt,reference})){message.textContent='Check payment status. Do not start another payment.';return;}
    if(r.ok&&r.data.status==='initialized'){
     const url=stripeUrl(r.data.authorizationUrl);
     if(url){message.textContent='Continuing to secure Stripe checkout.';location.assign(url);return;}
@@ -131,7 +131,7 @@ async function loadIdentity(){
   if(!isCurrent(s,g,c))return;
   if(!r.ok||d?.serviceIdentityStatus!=='ready'||d.identityPurpose!=='stay_identifier'||!RECORD.test(d.reservationId||'')||!SIGNED.test(d.serviceIdentityToken||'')||typeof d.serviceIdentityQr!=='string'||d.serviceIdentityQr.length>131072||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.serviceIdentityQr))throw Error('Unavailable');
   identityToken.value=d.serviceIdentityToken;qr.src=d.serviceIdentityQr;identityResult.hidden=false;
-  identityMessage.textContent='Stay identifier ready. This is not proof of payment or permission to fulfill a service.';
+  identityMessage.textContent='Stay identifier ready. Staff must verify payment and service eligibility.';
  }catch{if(scope===s&&generation===g&&valid()){clearIdentity();identityMessage.textContent='Stay identifier unavailable. Use your booking receipt or contact front desk.';}}
  finally{clearTimeout(timer);if(scope===s&&generation===g&&identityTask===c){identityTask=null;identityButton.disabled=false;}}
 }
