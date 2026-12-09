@@ -9,7 +9,7 @@ test('Housekeeping dispatch is visible only to managers and owners, and clearly 
  const html=readFileSync(resolve(root,'manage.html'),'utf8'),js=readFileSync(resolve(root,'manage.js'),'utf8');
  assert.match(html,/id="housekeepingDispatch" hidden/);
  assert.match(html,/Assign pending checkout cleaning/);
- assert.match(html,/Assignment does not mark a room clean or change its readiness/);
+ assert.match(html,/Assignment does not mark rooms clean or ready/);
  assert.match(js,/section\.hidden=!\['owner','manager'\]\.includes\(currentRole\)/);
  assert.match(js,/operations\('assign_turnover'/);
  assert.match(js,/row\.active&&row\.role==='housekeeping'/);

@@ -32,6 +32,7 @@ jobs:
       - if: always()
         run: npm run build
       - name: Guest appearance in Chromium
+        if: always()
         run: |
           npm install --prefix "$RUNNER_TEMP/hotel-appearance-browser" --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.57.0 axe-core@4.11.1
           export HOTEL_QA_PLAYWRIGHT="$RUNNER_TEMP/hotel-appearance-browser/node_modules/playwright-core"

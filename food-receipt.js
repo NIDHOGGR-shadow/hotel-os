@@ -19,7 +19,7 @@ async function showProgress(){
 function showQrUnavailable() {
  $('receiptQr').hidden=true;
  $('receiptQr').removeAttribute('src');
- $('receiptQrHelp').textContent='QR unavailable. Show staff your receipt ID or check again. Do not pay again.';
+ $('receiptQrHelp').textContent='QR unavailable. Show the receipt ID to staff or check again. Do not pay again.';
 }
 async function check() {
  if(busy)return;
