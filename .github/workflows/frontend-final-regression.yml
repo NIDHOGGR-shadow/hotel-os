@@ -2,7 +2,7 @@ name: Frontend final contract regression (free Linux)
 on:
   push:
     branches: ['release/frontend-completion']
-    paths: ['.github/workflows/frontend-final-regression.yml', 'appearance-init.js', 'site-shell.js', 'tests/navigation-modes.test.mjs']
+    paths: ['.github/workflows/frontend-final-regression.yml', 'appearance-init.js', 'site-shell.js', 'index.html', 'tests/navigation-modes.test.mjs', 'tests/guest-appearance.browser.mjs']
 permissions:
   contents: read
 jobs:
@@ -38,3 +38,13 @@ jobs:
       - name: Build
         if: always()
         run: npm run build
+
+      - name: Verify actual guest theme interactions in Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/hotel-appearance-browser" --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.57.0
+          export HOTEL_QA_PLAYWRIGHT="$RUNNER_TEMP/hotel-appearance-browser/node_modules/playwright-core"
+          export HOTEL_QA_CHROME="$(command -v google-chrome || command -v chromium)"
+          test -x "$HOTEL_QA_CHROME"
+          node tests/guest-appearance.browser.mjs
