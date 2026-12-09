@@ -2,7 +2,7 @@ name: Verified welcome media import and browser acceptance
 on:
   push:
     branches: ['refine/hotel-os-welcome-media-20261209']
-    paths-ignore: ['reference-media/**']
+    paths: ['media-source-picker.js','welcome-video.js','tests/welcome-video.browser.mjs','.github/workflows/welcome-media-import.yml']
 permissions:
   contents: write
   actions: read

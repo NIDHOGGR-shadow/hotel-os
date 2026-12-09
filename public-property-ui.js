@@ -23,6 +23,14 @@
   if(value===null)return null;if(!UUID.test(property||'')||typeof value!=='string')return null;
   try{const u=new URL(value),prefix='/storage/v1/object/public/hotel-media/'+property+'/property-media/';const file=u.pathname.slice(prefix.length),parts=file.split('.');if(u.protocol!=='https:'||u.username||u.password||u.port||u.search||u.hash||!(/^[a-z0-9-]+\.supabase\.co$/.test(u.hostname))||!u.pathname.startsWith(prefix)||parts.length!==2||!UUID.test(parts[0])||!['jpg','jpeg','png','webp'].includes(parts[1]))return null;return u.href;}catch{return null;}
  }
+ function videoMedia(property,value){
+  if(value===null)return null;
+  if(!UUID.test(property||'')||typeof value!=='string')return null;
+  try{const u=new URL(value),prefix='/storage/v1/object/public/hotel-promo-video/'+property+'/property-video/';const parts=u.pathname.slice(prefix.length).split('.');
+   if(u.protocol!=='https:'||u.username||u.password||u.port||u.search||u.hash||!(/^[a-z0-9-]+\.supabase\.co$/.test(u.hostname))||!u.pathname.startsWith(prefix)||parts.length!==2||!UUID.test(parts[0])||!['mp4','webm'].includes(parts[1]))return null;
+   return u.href;
+  }catch{return null;}
+ }
  function profile(data){
   const p=data?.publicProfile;if(!UUID.test(data?.propertyId||'')||!p||typeof p!=='object'||!Number.isSafeInteger(p.version)||p.version<1)return null;
   const limits={name:140,description:1600,address:300,email:254,phone:25};
@@ -31,7 +39,9 @@
   if(!Array.isArray(p.listedServices)||new Set(p.listedServices).size!==p.listedServices.length||p.listedServices.some(s=>!Object.hasOwn(services,s)))return null;
   const logoUrl=media(data.propertyId,p.logoUrl),heroUrl=media(data.propertyId,p.heroUrl);
   if(p.logoUrl!==null&&!logoUrl||p.heroUrl!==null&&!heroUrl)return null;
-  return Object.freeze({version:p.version,name:p.name,description:p.description,address:p.address,email:p.email,phone:p.phone,logoUrl,heroUrl,listedServices:Object.freeze([...p.listedServices])});
+  const heroVideoUrl=videoMedia(data.propertyId,p.heroVideoUrl);
+  if(Object.hasOwn(p,'heroVideoUrl')&&p.heroVideoUrl!==null&&!heroVideoUrl)return null;
+  return Object.freeze({version:p.version,name:p.name,description:p.description,address:p.address,email:p.email,phone:p.phone,logoUrl,heroUrl,...(Object.hasOwn(p,'heroVideoUrl')?{heroVideoUrl}:{}),listedServices:Object.freeze([...p.listedServices])});
  }
  let hotelClock=null,currentProfile=null,currentCatalog=null,bookingMetadata=null,inFlight=null;
  const validCurrency=value=>typeof value==='string'&&Intl.supportedValuesOf('currency').includes(value);
@@ -91,7 +101,7 @@
   })();return inFlight;
  }
 
- const api={profile,media,clock,day,localDate,date,shift,today,bookingContext,get current(){return currentProfile;},get catalogData(){return currentCatalog;}};
+ const api={profile,media,videoMedia,clock,day,localDate,date,shift,today,bookingContext,get current(){return currentProfile;},get catalogData(){return currentCatalog;}};
  window.HotelPropertyUI=Object.freeze(api);
  // Pure helpers are also exercised independently by regression tests.
  if(typeof document==='undefined'||!document.documentElement)return;

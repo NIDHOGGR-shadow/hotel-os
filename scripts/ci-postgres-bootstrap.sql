@@ -14,7 +14,7 @@ grant execute on function auth.uid() to anon,authenticated,service_role;
 -- Storage catalog compatibility only: no file service or production storage.
 create schema storage;
 create table storage.buckets(id text primary key,name text not null,public boolean,file_size_limit bigint,allowed_mime_types text[]);
-create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text);
+create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,metadata jsonb);
 alter table storage.objects enable row level security;
 
 -- Storage RLS tests require the same object INSERT privilege as managed Supabase.

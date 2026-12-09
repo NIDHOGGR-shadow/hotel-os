@@ -111,9 +111,10 @@ function check(type:ParamType,value:unknown):unknown {
   }
   if(type==='public_profile'){
     const max:Record<string,number>={name:140,description:1600,address:300,email:254,phone:25,logoPath:160,heroPath:160};
-    const keys=[...Object.keys(max),'services'];
     if(!value||typeof value!=='object'||Array.isArray(value))throw new ApiError(422,'Invalid public property profile');
     const row=value as Record<string,unknown>;
+    if(Object.hasOwn(row,'heroVideoPath'))max.heroVideoPath=160;
+    const keys=[...Object.keys(max),'services'];
     if(Object.keys(row).length!==keys.length||keys.some(k=>!Object.hasOwn(row,k)))throw new ApiError(422,'Invalid public property profile');
     for(const [k,n] of Object.entries(max)){
       const v=row[k];if(typeof v!=='string'||v!==v.trim()||v.length>n||/[\u0000-\u001f\u007f]/u.test(v))throw new ApiError(422,'Invalid public property profile');
@@ -260,6 +261,10 @@ export function validateAction(action:string,input:unknown):{fn:string;params:Re
     for(const field of ['logoPath','heroPath']){
       const path=String(content[field]);
       if(path!==''&&(!path.startsWith(prefix)||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(jpg|jpeg|png|webp)$/.test(path.slice(prefix.length))))throw new ApiError(422,'Invalid property image reference');
+    }
+    if(Object.hasOwn(content,'heroVideoPath')){
+      const path=String(content.heroVideoPath),videoPrefix=String(params.p_property).toLowerCase()+'/property-video/';
+      if(path!==''&&(!path.startsWith(videoPrefix)||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(mp4|webm)$/.test(path.slice(videoPrefix.length))))throw new ApiError(422,'Invalid property video reference');
     }
   }
   if(action==='stock_adjustment' &&((params.p_reason==='waste'&&Number(params.p_delta)>=0)||(['receipt','return'].includes(String(params.p_reason))&&Number(params.p_delta)<=0)))throw new ApiError(422,'Movement quantity has the wrong sign');

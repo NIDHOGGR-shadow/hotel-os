@@ -45,3 +45,17 @@ test('catalog uses authoritative property metadata and rejects missing or ambigu
   assert.equal(out.result().status,status);if(status===200){assert.equal(out.result().body.currency,'USD');assert.equal(out.result().body.timeZone,'Pacific/Kiritimati');}
  }
 });
+
+test('Published video reference is optional, property-scoped and never an arbitrary URL',()=>{
+ const file=property+'/property-video/'+other+'.mp4',v={...content,heroVideoPath:file};
+ const request={...params,p_content:v};
+ assert.equal(validateAction('save_public_profile',request).params.p_content.heroVideoPath,file);
+ const result=projectPublicProfile([{...row,content:v}],base,property,[]);
+ assert.equal(result.heroVideoUrl,base+'/storage/v1/object/public/hotel-promo-video/'+file);
+ assert.equal(Object.hasOwn(projectPublicProfile([row],base,property,[]),'heroVideoUrl'),false);
+ assert.equal(projectPublicProfile([{...row,content:{...content,heroVideoPath:''}}],base,property,[]).heroVideoUrl,null);
+ for(const x of [file.replace(property,other),file.replace('.mp4','.html'),'https://example.org/movie.mp4','../movie.mp4',null]){
+  assert.throws(()=>validateAction('save_public_profile',{...params,p_content:{...content,heroVideoPath:x}}));
+  assert.equal(projectPublicProfile([{...row,content:{...content,heroVideoPath:x}}],base,property,[]),null);
+ }
+});
