@@ -27,7 +27,7 @@ case "${1:-}" in
  migrate)
   shopt -s nullglob
   files=(supabase/migrations/*.sql)
-  test "${#files[@]}" -eq 73
+  test "${#files[@]}" -eq 74
   for file in "${files[@]}"; do
    printf 'APPLY %s\n' "$file"
    p "$db" -f "$file" >/dev/null
