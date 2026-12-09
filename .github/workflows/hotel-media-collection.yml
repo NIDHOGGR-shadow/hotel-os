@@ -1,0 +1,31 @@
+name: Hotel OS sourced media collection (free Linux)
+on:
+  push:
+    branches: ['refine/hotel-os-media-20261209']
+    paths: ['docs/media/commons-candidates.json','scripts/collect-open-hotel-media.py','.github/workflows/hotel-media-collection.yml']
+permissions:
+  contents: read
+jobs:
+  collect:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install media inspection dependency
+        run: python3 -m venv "$RUNNER_TEMP/media" && "$RUNNER_TEMP/media/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+      - name: Download and verify explicitly named open licensed media
+        run: |
+          command -v ffmpeg
+          command -v ffprobe
+          "$RUNNER_TEMP/media/bin/python" scripts/collect-open-hotel-media.py
+      - name: Save media and individual attribution evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hotel-os-open-media
+          path: hotel-media-evidence/
+          if-no-files-found: error
+          retention-days: 7
