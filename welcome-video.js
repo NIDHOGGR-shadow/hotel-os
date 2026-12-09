@@ -3,10 +3,10 @@
  const wrap=document.getElementById('welcomeBackdrop'),poster=document.getElementById('welcomePoster'),video=document.getElementById('welcomeVideo'),controls=document.getElementById('welcomeMediaControls'),button=document.getElementById('welcomeVideoToggle'),api=window.HotelReferenceMedia;
  if(!wrap||!poster||!video||!controls||!button||!api)return;
  const credit=controls.querySelector('a'),hero=wrap.parentElement,motion=window.matchMedia('(prefers-reduced-motion: reduce)'),connection=navigator.connection;
- let active=null,visible=false,initialReady=false,userPaused=false,manual=false,failed=false,generation=0,playAttempt=0;
+ let active=null,visible=false,initialReady=false,posterReady=false,userPaused=false,manual=false,failed=false,generation=0,playAttempt=0;
  function buttonState(){const playing=!!active&&!video.paused&&!video.ended&&!video.hidden;button.textContent=playing?'Pause video':failed?'Retry video':'Play video';button.setAttribute('aria-label',playing?'Pause background video':failed?'Retry background video':'Play background video');}
  function pause(){++playAttempt;video.pause();video.hidden=true;buttonState();}
- function allowed(){return !!active&&visible&&!document.hidden&&!userPaused&&(manual||(initialReady&&!motion.matches&&!connection?.saveData&&!['slow-2g','2g'].includes(connection?.effectiveType)));}
+ function allowed(){return !!active&&visible&&!document.hidden&&!userPaused&&(manual||(initialReady&&posterReady&&!motion.matches&&!connection?.saveData&&!['slow-2g','2g'].includes(connection?.effectiveType)));}
  async function reconcile(){
   if(!allowed()||failed){pause();return;}
   const turn=++playAttempt,version=generation;
@@ -18,7 +18,7 @@
   }catch{if(turn===playAttempt&&version===generation){video.hidden=true;buttonState();}}
  }
  function clear(){
-  generation++;active=null;manual=false;userPaused=false;failed=false;pause();video.hidden=true;video.removeAttribute('src');video.removeAttribute('poster');video.load();
+  generation++;active=null;posterReady=false;manual=false;userPaused=false;failed=false;pause();video.hidden=true;video.removeAttribute('src');video.removeAttribute('poster');video.load();
   poster.hidden=true;poster.removeAttribute('src');controls.hidden=true;wrap.hidden=true;if(credit)credit.hidden=true;delete hero.dataset.referenceHero;
  }
  function source(data){
@@ -38,10 +38,12 @@
   if(!next){if(active)clear();return;}
   if(active?.url===next.url&&active?.poster===next.poster)return;
   clear();active=next;hero.dataset.referenceHero='true';wrap.hidden=false;controls.hidden=false;if(credit)credit.hidden=!next.illustrative;
-  if(next.poster){poster.src=next.poster;poster.hidden=false;video.poster=next.poster;}
+  posterReady=!next.poster;
+  if(next.poster){poster.hidden=false;poster.src=next.poster;}
   buttonState();void reconcile();
  }
- poster.addEventListener('error',()=>{poster.hidden=true;});
+ poster.addEventListener('load',()=>{if(active?.poster&&poster.getAttribute('src')===active.poster){posterReady=true;void reconcile();}});
+ poster.addEventListener('error',()=>{if(active?.poster&&poster.getAttribute('src')===active.poster){poster.hidden=true;posterReady=true;void reconcile();}});
  button.addEventListener('click',()=>{
   if(!active)return;
   if(!video.paused&&!video.hidden){userPaused=true;manual=false;pause();return;}
