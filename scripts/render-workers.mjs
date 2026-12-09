@@ -32,7 +32,7 @@ function count(value) {
 function summary(name, body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   if (name === 'notifications') {
-    const allowed = new Set(['accepted','queued','queued_or_already_sent','review']);
+    const allowed = new Set(['accepted','queued','queued_or_already_sent','review','waiting_for_configuration']);
     return allowed.has(body.state) ? { name, state: body.state } : null;
   }
   const processed = count(body.processed), batchLimit = count(body.batchLimit);

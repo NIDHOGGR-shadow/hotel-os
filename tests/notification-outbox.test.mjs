@@ -47,7 +47,7 @@ test('Missing or malformed sender configuration does not consume a durable notif
   assert.equal(candidate.HOTEL_NOTIFICATIONS_ENABLED,'true');
   assert.equal(await queueBookingReceipt({base:db,headers,env:candidate,request},{reference,isDemo:false}),'not_configured');
   const res=response();await handleNotificationWorker({method:'POST',headers:{authorization:'Bearer '+env.HOTEL_NOTIFICATION_WORKER_TOKEN}},res,candidate,request);
-  assert.equal(res.result().status,503);
+  assert.deepEqual(res.result(),{status:200,body:{state:'waiting_for_configuration'}});
   assert.equal(calls,0,'No job claim or email request with unusable configuration');
  }
 });
@@ -62,8 +62,19 @@ test('Corrected configuration permits the existing queued receipt to be dispatch
  };
  const req={method:'POST',headers:{authorization:'Bearer '+env.HOTEL_NOTIFICATION_WORKER_TOKEN}};
  const first=response();await handleNotificationWorker(req,first,pending,request);
- assert.equal(first.result().status,503);assert.equal(claims,0);
+ assert.deepEqual(first.result(),{status:200,body:{state:'waiting_for_configuration'}});assert.equal(claims,0);
  const second=response();await handleNotificationWorker(req,second,{...pending,HOTEL_BOOKING_EMAIL_FROM:env.HOTEL_BOOKING_EMAIL_FROM},request);
  assert.deepEqual(second.result(),{status:200,body:{state:'accepted'}});
  assert.equal(claims,1);assert.equal(deliveries,1);assert.equal(finishes,1);
+});
+
+test('Scheduler readiness is authenticated, even before provider configuration',async()=>{
+ const candidate={...env,RESEND_API_KEY:undefined,HOTEL_BOOKING_EMAIL_FROM:undefined};
+ let calls=0;const request=async()=>{calls++;throw Error('Must not call database or provider')};
+ for(const authorization of [undefined,'Bearer wrong']){
+  const res=response();await handleNotificationWorker({method:'POST',headers:{authorization}},res,candidate,request);
+  assert.equal(res.result().status,403);
+ }
+ const res=response();await handleNotificationWorker({method:'POST',headers:{authorization:'Bearer '+env.HOTEL_NOTIFICATION_WORKER_TOKEN}},res,candidate,request);
+ assert.deepEqual(res.result(),{status:200,body:{state:'waiting_for_configuration'}});assert.equal(calls,0);
 });
