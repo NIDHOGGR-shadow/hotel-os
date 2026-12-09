@@ -27,6 +27,24 @@ jobs:
         run: |
           git rev-parse HEAD
           /usr/lib/postgresql/16/bin/postgres --version
+      - name: Reserve forward migration using checksum-verified Supabase CLI
+        run: |
+          set -euo pipefail
+          cli="$RUNNER_TEMP/supabase-cli"
+          mkdir -p "$cli" "$RUNNER_TEMP/wk-migration-reservation"
+          curl --fail --silent --show-error --location --retry 2 'https://github.com/supabase/cli/releases/download/v2.81.3/supabase_linux_amd64.tar.gz' -o "$cli/cli.tar.gz"
+          echo "2938de97c4ee1d15de4affe9bfdac3dd665bc57d264f69101482133798f40e0a  $cli/cli.tar.gz" | sha256sum --check
+          tar -xzf "$cli/cli.tar.gz" -C "$cli" supabase
+          "$cli/supabase" --version
+          "$cli/supabase" migration new --help >/dev/null
+          source="$GITHUB_WORKSPACE/supabase/pending/canonical_notification_claim_and_runtime_grants.sql"
+          cd "$RUNNER_TEMP/wk-migration-reservation"
+          "$cli/supabase" migration new canonical_notification_claim_and_runtime_grants
+          shopt -s nullglob
+          files=(supabase/migrations/*_canonical_notification_claim_and_runtime_grants.sql)
+          test "${#files[@]}" -eq 1
+          cp "$source" "${files[0]}"
+          echo "MIGRATION_RESERVATION ${files[0]} $(git hash-object --no-filters "$PWD/${files[0]}")"
       - name: Start isolated native database
         run: bash scripts/hosted-native-postgres.sh start
       - name: Apply every canonical migration in order

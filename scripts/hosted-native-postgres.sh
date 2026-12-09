@@ -33,19 +33,21 @@ case "${1:-}" in
    p "$db" -f "$file" >/dev/null
   done
   echo "FRESH_NATIVE_MIGRATIONS_PASS ${#files[@]}"
-  # Same CI compatibility grants as the existing managed-role SQL fixture
-  # harness. No migration is altered and no grant is applied to Supabase.
-  p "$db" -c "grant select on public.paystack_verified_charges to service_role; grant select,insert on public.audit_events to service_role" >/dev/null
+  # Exercise the forward repair staged for CLI filename reservation.
+  # The real migration will be registered with the exact reserved filename.
+  p "$db" -f supabase/pending/canonical_notification_claim_and_runtime_grants.sql >/dev/null
+  echo STAGED_FORWARD_REPAIR_APPLIED
  ;;
  fixtures)
   failed=0; passed=0
   for file in tests/sql/*.sql; do
-   if p "$db" -f "$file" >/dev/null; then
+   if p "$db" -c BEGIN -f "$file" -c ROLLBACK >/dev/null; then
     echo "FIXTURE_PASS $file"; passed=$((passed+1))
    else
     echo "FIXTURE_FAIL $file"; failed=$((failed+1))
    fi
   done
+  test "$(p "$db" -qAtc "select (select count(*) from public.properties)+(select count(*) from auth.users)+(select count(*) from public.reservations)+(select count(*) from public.stripe_webhook_events)")" = 0
   echo "FIXTURES passed=$passed failed=$failed"
   test "$failed" -eq 0
  ;;
