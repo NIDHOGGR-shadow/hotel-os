@@ -1,6 +1,7 @@
 -- Test-only compatibility schema for an ephemeral PostgreSQL CI container.
 -- This is not a Supabase Auth implementation and must never be deployed.
 create role anon nologin;
+create role authenticator nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
 create schema auth;

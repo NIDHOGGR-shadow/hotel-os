@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {createHmac} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {queueBookingReceipt,handleNotificationWorker} from '../server/notification-outbox.js';
 const property='22222222-2222-4222-8222-222222222222',job='33333333-3333-4333-8333-333333333333',token='44444444-4444-4444-8444-444444444444',reference='hotel-55555555-5555-4555-8555-555555555555';
@@ -66,4 +67,41 @@ test('Corrected configuration permits the existing queued receipt to be dispatch
  const second=response();await handleNotificationWorker(req,second,{...pending,HOTEL_BOOKING_EMAIL_FROM:env.HOTEL_BOOKING_EMAIL_FROM},request);
  assert.deepEqual(second.result(),{status:200,body:{state:'accepted'}});
  assert.equal(claims,1);assert.equal(deliveries,1);assert.equal(finishes,1);
+});
+
+test('Native cron authenticates a property-bound signed nonce and consumes it before dispatch',async()=>{
+ const nonce='66666666-6666-4666-8666-666666666666';
+ const signature=createHmac('sha256',env.HOTEL_NOTIFICATION_WORKER_TOKEN).update('hotel-os-notification-v1:'+property+':'+nonce,'utf8').digest('hex');
+ const req={method:'POST',headers:{authorization:'HotelCron '+signature,'x-hotel-cron-nonce':nonce}};
+ const calls=[];let consumed=false;
+ const request=async(url,opts)=>{
+  const rpc=String(url).split('/').at(-1);calls.push(rpc);
+  if(rpc==='hotel_consume_notification_cron_nonce'){
+   assert.deepEqual(JSON.parse(opts.body),{p_property:property,p_nonce:nonce});
+   if(consumed)return Response.json(false);
+   consumed=true;return Response.json(true);
+  }
+  if(rpc==='hotel_claim_notification')return Response.json(null);
+  throw Error('Unexpected outbound call');
+ };
+ const accepted=response();await handleNotificationWorker(req,accepted,env,request);
+ assert.deepEqual(accepted.result(),{status:200,body:{state:'queued_or_already_sent'}});
+ const replay=response();await handleNotificationWorker(req,replay,env,request);
+ assert.equal(replay.result().status,403);
+ assert.deepEqual(calls,['hotel_consume_notification_cron_nonce','hotel_claim_notification','hotel_consume_notification_cron_nonce']);
+});
+test('Native cron rejects tampered signatures, wrong property, invalid nonce and unready sender without claims',async()=>{
+ const nonce='66666666-6666-4666-8666-666666666666';
+ const signature=createHmac('sha256',env.HOTEL_NOTIFICATION_WORKER_TOKEN).update('hotel-os-notification-v1:'+property+':'+nonce).digest('hex');
+ const req={method:'POST',headers:{authorization:'HotelCron '+signature,'x-hotel-cron-nonce':nonce}};
+ let calls=0;const request=async()=>{calls++;throw Error('Unexpected call')};
+ for(const [candidate,config,status] of [
+  [{...req,headers:{...req.headers,authorization:'HotelCron '+'0'.repeat(64)}},env,403],
+  [req,{...env,HOTEL_PROPERTY_ID:'77777777-7777-4777-8777-777777777777'},403],
+  [{...req,headers:{...req.headers,'x-hotel-cron-nonce':'bad'}},env,403],
+  [req,{...env,RESEND_API_KEY:undefined},503]
+ ]){
+  const res=response();await handleNotificationWorker(candidate,res,config,request);assert.equal(res.result().status,status);
+ }
+ assert.equal(calls,0);
 });

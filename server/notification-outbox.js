@@ -1,4 +1,4 @@
-import {timingSafeEqual} from 'node:crypto';
+import {createHmac,timingSafeEqual} from 'node:crypto';
 import {deliverEmail,sendBookingReceipt,emailDeliveryConfigured} from './booking-email.js';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 
@@ -55,11 +55,26 @@ export async function handleNotificationWorker(req,res,env=process.env,request=f
  if(typeof secret!=='string'||secret.length<32||!enabled(env))return res.status(503).json({error:'Notification delivery unavailable'});
  const expected=Buffer.from('Bearer '+secret);
  const supplied=typeof given==='string'?Buffer.from(given):null;
- if(!supplied||supplied.length!==expected.length||!timingSafeEqual(supplied,expected))return res.status(403).json({error:'Forbidden'});
+ const bearer=Boolean(supplied&&supplied.length===expected.length&&timingSafeEqual(supplied,expected));
+ const nonce=req.headers?.['x-hotel-cron-nonce'];
+ const signed=typeof given==='string'&&/^HotelCron [a-f0-9]{64}$/.test(given)&&typeof nonce==='string'&&UUID.test(nonce);
+ const property=env.HOTEL_PROPERTY_ID;
+ if(!bearer&&!signed)return res.status(403).json({error:'Forbidden'});
+ if(!UUID.test(property||''))return res.status(503).json({error:'Notification delivery unavailable'});
+ if(!bearer){
+  const signature=createHmac('sha256',secret).update('hotel-os-notification-v1:'+property.toLowerCase()+':'+nonce.toLowerCase(),'utf8').digest();
+  const provided=Buffer.from(given.slice('HotelCron '.length),'hex');
+  if(provided.length!==signature.length||!timingSafeEqual(provided,signature))return res.status(403).json({error:'Forbidden'});
+ }
  const db=supabaseAdminConfig(env);
- if(!db||!UUID.test(env.HOTEL_PROPERTY_ID||''))return res.status(503).json({error:'Notification delivery unavailable'});
+ if(!db)return res.status(503).json({error:'Notification delivery unavailable'});
  try{
-  const state=await dispatch({base:db.url,headers:supabaseAdminHeaders(db),env,request},null);
+  const ctx={base:db.url,headers:supabaseAdminHeaders(db),env,request};
+  if(!bearer){
+   const accepted=await rpc(ctx,'hotel_consume_notification_cron_nonce',{p_property:property,p_nonce:nonce.toLowerCase()});
+   if(accepted!==true)return res.status(403).json({error:'Forbidden'});
+  }
+  const state=await dispatch(ctx,null);
   return res.status(200).json({state});
  }catch{return res.status(503).json({error:'Notification delivery unavailable'});}
 }
