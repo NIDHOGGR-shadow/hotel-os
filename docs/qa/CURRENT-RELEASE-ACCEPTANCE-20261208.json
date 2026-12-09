@@ -1,6 +1,6 @@
 {
-  "source": "6838ffa8f79a177366b01f2c016fe8e0c42cafb3",
-  "sourceTree": "1598375aa902b429d4ecccaa7abf23ccc88f6a2f",
+  "source": "85a8f8db9b6ee341710bf5faa26e8acf730efbab",
+  "sourceTree": "38ba6ff5865fbd82bb68bf04d453ea2bf57776d5",
   "branches": [
     {
       "name": "release/backend-completion",
@@ -8,15 +8,15 @@
     },
     {
       "name": "release/frontend-completion",
-      "sha": "f0f6b6d44fca2189c51a7f16866808ca45dc92ad"
+      "sha": "4daeacd4309f2b270d14edc14ca2fa40ab99f0e5"
     },
     {
       "name": "release/integrated-candidate",
-      "sha": "6838ffa8f79a177366b01f2c016fe8e0c42cafb3"
+      "sha": "85a8f8db9b6ee341710bf5faa26e8acf730efbab"
     },
     {
       "name": "release/payments-identity-completion",
-      "sha": "962b982656ae809cbcabc74af1d83bd7b2e82210"
+      "sha": "898b2e77fb294a7217bb31d28caf56cf7d48c169"
     }
   ],
   "canonicalMigrations": [
@@ -400,15 +400,32 @@
     },
     {
       "id": "DB-FRESH",
-      "status": "NOT RUN",
-      "reason": "no approved clean hosted database; existing active QA baseline shared, prior disposable project inactive"
+      "status": "BLOCKED",
+      "reason": "Free Hotel organization already has active production and shared historical QA; previous disposable inactive. No approved empty managed project or authorization to reset shared data. No new potentially billable infrastructure created."
     },
     {
       "id": "SOURCE-REGRESSION",
-      "status": "NOT RUN",
-      "reason": "latest source not covered by previous successful free run; approved backend runner workflow must target exact candidate",
-      "lastSuccessfulSource": "3f0ea5683d3ecc5c3d18c4b09ec932d027a09ee8",
-      "lastSuccessfulRun": 48110630633
+      "status": "PASS",
+      "reason": "Exact immutable source tested on public standard free Linux runner; live smoke explicitly excluded.",
+      "lastSuccessfulSource": "85a8f8db9b6ee341710bf5faa26e8acf730efbab",
+      "lastSuccessfulRun": 48211706468,
+      "testedSource": "85a8f8db9b6ee341710bf5faa26e8acf730efbab",
+      "runId": 48211706468,
+      "jobId": 147989301738,
+      "tests": 901,
+      "passed": 901,
+      "failed": 0,
+      "skipped": 0,
+      "typecheck": "PASS",
+      "build": "PASS",
+      "independentQr": {
+        "tested": 130,
+        "passed": 130
+      },
+      "sqlCompile": {
+        "tested": 15,
+        "passed": 15
+      }
     },
     {
       "id": "AUTH-HTTP",
@@ -416,7 +433,22 @@
     },
     {
       "id": "CONCURRENCY",
-      "status": "NOT RUN"
+      "status": "NOT RUN",
+      "reason": "Two distinct managed database sessions returned one allowed and one limited at quota boundary, but connector serialized calls and no overlap was observed. Actual concurrent booking/payment/QR sessions still unverified.",
+      "quotaBoundary": {
+        "status": "PASS_SEQUENTIAL",
+        "initialHits": 9,
+        "finalHits": 10,
+        "outcomes": [
+          "allowed",
+          "limited"
+        ],
+        "distinctBackendPids": true,
+        "overlap": false,
+        "fixturePropertiesAfter": 0,
+        "fixtureQuotaRowsAfter": 0,
+        "migrationsAfter": 45
+      }
     },
     {
       "id": "QR-CAMERA-PHYSICAL",
@@ -436,7 +468,7 @@
     {
       "id": "UI-FOLIO-IDENTITY",
       "status": "IMPLEMENTED",
-      "scope": "API only; new guest/staff UI consumption outstanding"
+      "scope": "API only; feature flags remain disabled; customer UI consumption outstanding and excluded from initial commercial claims"
     },
     {
       "id": "NOTIFICATION-LIVE",
@@ -451,7 +483,19 @@
     {
       "id": "BACKUP-RESTORE",
       "status": "NOT RUN"
+    },
+    {
+      "id": "STRIPE-ROOM-RECOVERY",
+      "status": "PASS",
+      "scope": "Exact integrated automated handler regression; controlled dependencies, no provider transaction or actual finance session",
+      "runId": 48211706468
+    },
+    {
+      "id": "FRONTEND-BROWSER",
+      "status": "PASS",
+      "scope": "Upstream source-specific 144 layout cases, final 36 automated mobile accessibility checks, controlled browser camera; not latest integrated authenticated browser acceptance",
+      "evidence": "docs/handoff/FRONTEND_COMMERCIAL_HANDOFF_20261208.md"
     }
   ],
-  "decision": "NO GO"
+  "decision": "NO GO FOR PRODUCTION PROMOTION; COMMERCIAL DISCUSSIONS MAY PROCEED WITHOUT CLAIMING UNVERIFIED FEATURES"
 }
