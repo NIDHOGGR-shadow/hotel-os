@@ -11,14 +11,14 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'review_decision' | 'public_profile' | 'profile_version' | 'service_department' | 'party_limit' | 'slot_count' | 'service_booking_status' | 'service_booking_note' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'privacy_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
+type ParamType = 'review_decision' | 'public_profile' | 'profile_version' | 'service_department' | 'party_limit' | 'slot_count' | 'service_booking_status' | 'service_booking_note' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'gallery_action' | 'photo_caption' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'privacy_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
 const keyRe = /^[a-z][a-z_]*$/;
 
 export const resources = new Set([
-  'properties','hotel_guest_reviews','hotel_public_profiles','staff_memberships','property_features','room_types','rooms','guests',
+  'properties','catalog_photos','hotel_guest_reviews','hotel_public_profiles','staff_memberships','property_features','room_types','rooms','guests',
   'reservations','folios','folio_entries','restaurant_tables','menu_items','stock_items',
   'stock_balances','recipe_ingredients','restaurant_orders','restaurant_order_lines',
   'stock_movements','stock_counts','suppliers','purchase_orders','purchase_order_lines','purchase_order_receipts','purchase_order_receipt_lines',
@@ -47,6 +47,7 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   publish_reservation_policy:{fn:'hotel_publish_reservation_policy',fields:[['p_property','uuid'],['p_expected_version','policy_version'],['p_arrival_time','clock_time'],['p_cancellation_notice_minutes','notice_minutes'],['p_reschedule_notice_minutes','notice_minutes'],['p_response_minutes','response_minutes'],['p_cancellation_refund_bps','refund_bps']]},
   request_reservation_change:{fn:'hotel_request_reservation_change',fields:[['p_property','uuid'],['p_reservation','uuid'],['p_request_key','uuid'],['p_kind','change_kind'],['p_reason','close_reason'],['p_replacement_check_in','date',true],['p_replacement_check_out','date',true]]},
   decide_reservation_change:{fn:'hotel_decide_reservation_change',fields:[['p_property','uuid'],['p_request','uuid'],['p_approve','boolean'],['p_note','close_reason']]},
+  manage_catalog_photo:{fn:'hotel_manage_catalog_photo',fields:[['p_property','uuid'],['p_kind','catalog_kind'],['p_entity','uuid'],['p_action','gallery_action'],['p_photo','uuid',true],['p_path','image_path',true],['p_caption','photo_caption',true]]},
   set_catalog_image:{fn:'hotel_set_catalog_image',fields:[['p_property','uuid'],['p_kind','catalog_kind'],['p_entity','uuid'],['p_path','image_path']]},
   daily_reconciliation:{fn:'hotel_daily_reconciliation',fields:[['p_property','uuid'],['p_day','date']]},
   daily_close_state:{fn:'hotel_daily_close_state',fields:[['p_property','uuid'],['p_day','date']]},
@@ -100,6 +101,10 @@ export class ApiError extends Error {
 }
 function onlyString(v: string | string[] | undefined): string | undefined {return Array.isArray(v)?undefined:v;}
 function check(type:ParamType,value:unknown):unknown {
+  if(type==='photo_caption'){
+    if(typeof value!=='string'||value.length>120||/[\u0000-\u001f\u007f]/u.test(value))throw new ApiError(422,'Invalid photo caption');
+    return value.trim();
+  }
   if(type==='profile_version'){
     if(!Number.isSafeInteger(value)||Number(value)<0||Number(value)>=2147483646)throw new ApiError(422,'Invalid public profile version');
     return value;
@@ -201,6 +206,7 @@ function check(type:ParamType,value:unknown):unknown {
   if(type==='clock_time'&&!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(s))throw new ApiError(422,'Invalid arrival time');
   if(type==='change_kind'&&!['cancel','reschedule','no_show'].includes(s))throw new ApiError(422,'Invalid reservation change type');
   if(type==='close_status'&&!['cancelled','no_show'].includes(s))throw new ApiError(422,'Invalid closure status');
+  if(type==='gallery_action'&&!['add','cover','remove','caption','move_up','move_down'].includes(s))throw new ApiError(422,'Invalid gallery operation');
   if(type==='catalog_kind'&&!['room-types','menu-items'].includes(s))throw new ApiError(422,'Invalid image category');
   if(type==='image_path'&&(s.length>240||!/^[0-9a-f-]{36}\/(?:room-types|menu-items)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/.test(s)))throw new ApiError(422,'Invalid image reference');
   if(type==='food_reference'&&!/^food-[a-f0-9-]{36}$/.test(s))throw new ApiError(422,'Invalid food order reference');
@@ -236,6 +242,17 @@ export function validateAction(action:string,input:unknown):{fn:string;params:Re
       continue;
     }
     params[field]=check(type,body[field]);
+  }
+  if(action==='manage_catalog_photo'){
+    const operation=params.p_action;
+    if(operation==='add'){
+      const prefix=String(params.p_property).toLowerCase()+'/'+params.p_kind+'/'+String(params.p_entity).toLowerCase()+'/';
+      if(typeof params.p_path!=='string'||!params.p_path.startsWith(prefix)||params.p_photo!=null)throw new ApiError(422,'Invalid photo destination');
+    }else{
+      if(!params.p_photo||params.p_path!=null)throw new ApiError(422,'Photo identifier required');
+      if(operation==='caption'&&typeof params.p_caption!=='string')throw new ApiError(422,'Photo caption required');
+      if(operation!=='caption'&&params.p_caption!=null)throw new ApiError(422,'Unexpected caption');
+    }
   }
   if(action==='save_public_profile'){
     const content=params.p_content as Record<string,unknown>;
@@ -328,6 +345,7 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
       const limit=limitRaw===undefined?50:Number(limitRaw);
       if(!Number.isInteger(limit)||limit<1||limit>100)throw new ApiError(422,'Invalid limit');
       const projection:Record<string,string>={
+        catalog_photos:'id,property_id,kind,entity_id,path,caption,position',
         hotel_guest_reviews:'id,property_id,rating,comment,status,version,created_at,published_at',
         suppliers:'id,name,contact',
         purchase_orders:'id,supplier_id,status,created_at,version,closure_reason,closed_at',
@@ -344,6 +362,11 @@ export async function handleOperations(req:Incoming,res:Outgoing,env:Record<stri
       if(req.query?.item!==undefined){const item=onlyString(req.query.item);if(!['stock_movements','stock_counts'].includes(resource)||!item||!uuid.test(item))throw new ApiError(422,'Invalid stock item filter');params.set('stock_item_id','eq.'+item);}
 
       if(resource!=='properties')params.set('property_id','eq.'+property);
+      if(resource==='catalog_photos'){
+        const kind=onlyString(req.query?.catalog_kind),entity=onlyString(req.query?.entity_id);
+        if(!kind||!['room-types','menu-items'].includes(kind)||!entity||!uuid.test(entity))throw new ApiError(422,'Select a catalog item');
+        params.set('kind','eq.'+kind);params.set('entity_id','eq.'+entity);params.set('order','position.asc,id.asc');params.set('limit','8');
+      }
       if(resource==='hotel_guest_reviews'){
         const state=onlyString(req.query?.state)??'pending';
         if(!['pending','published','rejected','hidden','withdrawn'].includes(state))throw new ApiError(422,'Choose a review state');

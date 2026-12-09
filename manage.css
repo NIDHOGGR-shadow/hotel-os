@@ -419,3 +419,13 @@ html[data-staff-theme] .admin-body :is(.admin-tabs button,.button):active:not(:d
 /* The onboarding guide belongs to Overview, not each departmental workspace. */
 #dashboardSection[data-active-management-tab]:not([data-active-management-tab=daily])>#publishGuide{display:none}
 .admin-body :is(.table-wrap,.daily-table-wrap)[tabindex="0"]:focus-visible{outline:2px solid #9a7956;outline-offset:2px}
+
+.catalog-gallery-editor{grid-column:1/-1;width:100%;margin-top:12px;border-top:1px solid var(--line,#d7cdc1);padding-top:12px}
+.catalog-gallery-editor>summary{cursor:pointer;font-weight:600;padding:8px 0}
+.catalog-gallery-content{display:grid;gap:12px;min-width:0}
+.catalog-gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.catalog-gallery-item{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border:1px solid var(--line,#d7cdc1);border-radius:8px;min-width:0}
+.catalog-gallery-item img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:5px}
+.catalog-gallery-item input{width:100%;min-width:0}
+.catalog-gallery-item button{min-height:40px;padding:6px 10px;font-size:12px}
+.catalog-gallery-item button[data-cover=true]{opacity:1;background:#8b6c4a;color:#fff}

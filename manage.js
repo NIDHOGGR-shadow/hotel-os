@@ -64,7 +64,7 @@ async function operations(resourceOrAction,body,query={}){
   requireSession(scope);
   const post=body!==undefined;
   const url=post?'/api/operations?action='+encodeURIComponent(resourceOrAction):
-    '/api/operations?'+new URLSearchParams({resource:resourceOrAction,property_id:scope.property,limit:'100',...(['reservation_change_requests','hotel_guest_reviews'].includes(resourceOrAction)&&query.state?{state:query.state}:{}),...(resourceOrAction==='guest_enquiries'&&query.reference?{reference:query.reference}:{}),...(resourceOrAction==='stock_counts'&&query.state?{state:query.state}:{}),...(query.offset!==undefined?{offset:String(query.offset)}:{}),...(query.item?{item:query.item}:{}),...(['guest_requests','housekeeping_tasks'].includes(resourceOrAction)&&query.lane?{lane:query.lane}:{})});
+    '/api/operations?'+new URLSearchParams({resource:resourceOrAction,property_id:scope.property,limit:'100',...(['reservation_change_requests','hotel_guest_reviews'].includes(resourceOrAction)&&query.state?{state:query.state}:{}),...(resourceOrAction==='guest_enquiries'&&query.reference?{reference:query.reference}:{}),...(resourceOrAction==='stock_counts'&&query.state?{state:query.state}:{}),...(query.offset!==undefined?{offset:String(query.offset)}:{}),...(query.item?{item:query.item}:{}),...(resourceOrAction==='catalog_photos'?{catalog_kind:query.kind,entity_id:query.entity}:{}),...(['guest_requests','housekeeping_tasks'].includes(resourceOrAction)&&query.lane?{lane:query.lane}:{})});
   try{
     // Only bounded reads and versioned writes with explicit recovery may time out here.
     const recoverableWrite=['save_public_profile','moderate_guest_review','assign_food_order','update_food_preparation','update_food_handoff','review_food_inventory'].includes(resourceOrAction);
@@ -185,7 +185,7 @@ function renderRates(){
       try{await window.HotelMedia.upload(picker.files[0],'room-types',item.id);await loadData();msg('actionStatus','Room photo published.',true);}
       catch(error){msg('actionStatus',error.message||'Image upload failed.');}finally{upload.disabled=false;}
     });
-    photoBox.append(photoLabel,upload);card.append(details,controls,photoBox);root.append(card);
+    photoBox.append(photoLabel,upload);if(window.HotelGalleryAdmin)photoBox.append(window.HotelGalleryAdmin.editor('room-types',item));card.append(details,controls,photoBox);root.append(card);
   }
 }
 const expandedRoomGroups=new Map();

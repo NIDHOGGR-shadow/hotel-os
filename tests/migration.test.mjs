@@ -13,7 +13,8 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,67);
+ assert.equal(Object.keys(actions).length,68);
+ assert.equal(actions.manage_catalog_photo.fn,'hotel_manage_catalog_photo');
  assert.equal(actions.save_public_profile.fn,'hotel_save_public_profile');
 });
 test('Public profile publication remains versioned, property scoped, audited and management only',()=>{
