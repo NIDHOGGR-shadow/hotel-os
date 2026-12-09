@@ -2,7 +2,7 @@ name: Hotel OS sourced media collection (free Linux)
 on:
   push:
     branches: ['refine/hotel-os-media-20261209']
-    paths: ['docs/media/commons-candidates.json','scripts/collect-open-hotel-media.py','.github/workflows/hotel-media-collection.yml']
+    paths: ['docs/media/commons-candidates.json','scripts/collect-open-hotel-media.py','.github/workflows/hotel-media-collection.yml','hotel-media.js','public-profile-admin.js','manage.html','tests/hotel-media-preparation.test.mjs']
 permissions:
   contents: read
 jobs:
@@ -29,3 +29,27 @@ jobs:
           path: hotel-media-evidence/
           if-no-files-found: error
           retention-days: 7
+
+  regression:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Isolated media and existing regression tests
+        run: |
+          node --check hotel-media.js
+          node --check public-profile-admin.js
+          tests=()
+          for file in tests/*.test.mjs; do
+            if [[ "$file" != "tests/live-production-smoke.test.mjs" ]]; then tests+=("$file"); fi
+          done
+          node --experimental-strip-types --test "${tests[@]}"
+      - run: npm run typecheck
+      - run: npm run build
