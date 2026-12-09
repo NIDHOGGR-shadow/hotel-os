@@ -47,7 +47,7 @@
    photoObserver=new IntersectionObserver(entries=>{
     for(const entry of entries){
      const image=entry.target,state=photoStates.get(image);
-     if(!image.isConnected||!state){waiting.delete(image);photoObserver.unobserve(image);continue;}
+     if(!image.isConnected||!state){clearPhoto(image);continue;}
      if(entry.isIntersecting)photoStart(image,state);
     }
    },{rootMargin:margin+'px 0px',threshold:0});

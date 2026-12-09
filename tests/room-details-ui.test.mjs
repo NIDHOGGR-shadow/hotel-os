@@ -10,7 +10,7 @@ const gallery=`https://example.supabase.co/storage/v1/object/public/hotel-media/
 const room={id,name:'Hotel King',capacity:2,nightlyRateMinor:1250500,imageUrl:cover,gallery:[{url:cover,caption:'Duplicate cover'},{url:gallery,caption:'Window view'}]};
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
 function harness({detail=false,roomId=id}={}){
- const make=tag=>({tag,children:[],attrs:{},listeners:{},textContent:'',className:'',append(...c){this.children.push(...c)},replaceChildren(...c){this.children=c},setAttribute(k,v){this.attrs[k]=String(v)},addEventListener(k,fn){this.listeners[k]=fn},replaceWith(n){this.replaced=n}});
+ const make=tag=>({tag,children:[],attrs:{},listeners:{},textContent:'',className:'',append(...c){this.children.push(...c)},replaceChildren(...c){this.children=c},setAttribute(k,v){this.attrs[k]=String(v)},removeAttribute(k){delete this.attrs[k];if(k==='src')delete this.src;},getAttribute(k){return this.attrs[k]??null},removeEventListener(k,fn){if(this.listeners[k]===fn)delete this.listeners[k]},addEventListener(k,fn){this.listeners[k]=fn},replaceWith(n){this.replaced=n}});
  const root=make('section'),status=make('div'),initial=deferred(),retry=deferred();let reloads=0;
  const document={title:'Room details | Hotel',getElementById:k=>k==='roomCatalogStatus'?status:(k===(detail?'roomDetail':'roomsGrid')?root:null),createElement:make};
  const guest={catalog:initial.promise,loadCatalog(){reloads++;return retry.promise},price:n=>'NGN '+(n/100).toFixed(2)};

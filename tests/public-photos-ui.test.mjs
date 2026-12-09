@@ -9,7 +9,7 @@ const path=(kind,id)=>`https://demo.supabase.co/storage/v1/object/public/hotel-m
 const cover=path('room-types',room),food=path('menu-items',meal);
 const catalog={propertyId:property,currency:'NGN',roomTypes:[{id:room,name:'Room',imageUrl:cover,gallery:[{url:cover,caption:'Duplicate'},{url:cover.replace(property,meal),caption:'Other property'}]}],menu:[{id:meal,name:'Meal',priceMinor:100,imageUrl:food}]};
 function fixture({gallery=false,data=catalog}={}){
- const make=tag=>({tag,hidden:true,children:[],attrs:{},listeners:{},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},setAttribute(k,v){this.attrs[k]=String(v);},getAttribute(k){return this.attrs[k]??null;},removeAttribute(k){delete this.attrs[k];},set src(v){this.attrs.src=v;},get src(){return this.attrs.src;},addEventListener(k,fn){this.listeners[k]=fn;},replaceWith(n){this.replaced=n;}});
+ const make=tag=>({tag,hidden:true,children:[],attrs:{},listeners:{},handlers:{},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},setAttribute(k,v){this.attrs[k]=String(v);},getAttribute(k){return this.attrs[k]??null;},removeAttribute(k){delete this.attrs[k];},set src(v){this.attrs.src=v;},get src(){return this.attrs.src;},addEventListener(k,fn){(this.handlers[k]??=[]).push(fn);this.listeners[k]=()=>{for(const listener of [...this.handlers[k]])listener();};},removeEventListener(k,fn){this.handlers[k]=(this.handlers[k]||[]).filter(v=>v!==fn);},replaceWith(n){this.replaced=n;}});
  const nodes=gallery?{propertyGallery:make('section')}:{publishedHeroPhoto:make('img'),dining:make('section'),publishedDiningPhoto:make('img')};
  const events={};let reloads=0;
  const guest={catalog:Promise.resolve(data),loadCatalog(){reloads++;return Promise.resolve(catalog);}};
@@ -17,10 +17,10 @@ function fixture({gallery=false,data=catalog}={}){
  vm.runInNewContext(source,{document:{getElementById:id=>nodes[id]??null,createElement:make},window,URL});
  return {nodes,emit:(name,detail)=>events[name]({detail}),ready:async()=>{for(let i=0;i<10;i++)await Promise.resolve();},reloads:()=>reloads};
 }
-test('Homepage photos only become visible after loading and never expose cross-property assets',()=>{
+test('Homepage reserves photo space before decoding and never exposes cross-property assets',()=>{
  const h=fixture(),hero=h.nodes.publishedHeroPhoto;
- h.emit('hotel:catalog-updated',catalog);assert.equal(hero.src,cover);assert.equal(hero.hidden,true);
- hero.onload();assert.equal(hero.hidden,false);assert.equal(h.nodes.dining.hidden,false);assert.equal(h.nodes.publishedDiningPhoto.src,food);
+ h.emit('hotel:catalog-updated',catalog);assert.equal(hero.src,cover);assert.equal(hero.hidden,false);assert.equal(hero.attrs['data-hotel-photo'],'loading');
+ hero.listeners.load();assert.equal(hero.attrs['data-hotel-photo'],'loaded');assert.equal(hero.hidden,false);assert.equal(h.nodes.dining.hidden,false);assert.equal(h.nodes.publishedDiningPhoto.src,food);
  hero.onerror();assert.equal(hero.hidden,true);assert.equal(hero.src,undefined);
  h.emit('hotel:catalog-updated',{...catalog,roomTypes:[{...catalog.roomTypes[0],imageUrl:cover.replace(property,meal),gallery:[]}]});
  assert.equal(hero.src,undefined);assert.equal(hero.hidden,true);

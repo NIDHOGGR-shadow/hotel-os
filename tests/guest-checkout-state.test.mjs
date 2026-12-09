@@ -13,7 +13,7 @@ function harness(execute,stripeEnabled=false,paystackEnabled=true,query="",metad
   tag,children:[],listeners:{},attrs:{},hidden:false,disabled:false,value:'',textContent:'',
   classList:{add(){},remove(){}},append(...children){this.children.push(...children)},appendChild(child){this.children.push(child)},
   replaceChildren(...children){this.children=children},reportValidity(){return true},scrollIntoView(){},focus(){focused=this},
-  setAttribute(k,v){this.attrs[k]=String(v)},addEventListener(k,fn){(this.listeners[k]??=[]).push(fn)},
+  setAttribute(k,v){this.attrs[k]=String(v)},removeAttribute(k){delete this.attrs[k];if(k==='src')delete this.src;},getAttribute(k){return this.attrs[k]??null},removeEventListener(k,fn){this.listeners[k]=(this.listeners[k]||[]).filter(v=>v!==fn)},addEventListener(k,fn){(this.listeners[k]??=[]).push(fn)},
   querySelectorAll(selector){return this.children.flatMap(n=>[...(selector.split(',').includes(n.tag)?[n]:[]),...n.querySelectorAll(selector)])}
  });
  const get=id=>ids[id]??=make();

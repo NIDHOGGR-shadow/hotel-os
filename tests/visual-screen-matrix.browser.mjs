@@ -100,7 +100,11 @@ async function bookingCase(width,theme){
   assert.equal(await page.locator('#availableRooms img').count(),2);
   for(const image of await page.locator('#availableRooms img').all()){
    await image.scrollIntoViewIfNeeded();
-   await image.evaluate(img=>img.decode());
+   await image.evaluate(img=>new Promise((resolve,reject)=>{
+    if(img.complete&&img.naturalWidth>0){resolve();return;}
+    const timer=setTimeout(()=>reject(Error('Photo did not load after scrolling')),10000);
+    img.addEventListener('load',()=>{clearTimeout(timer);resolve()},{once:true});img.addEventListener('error',()=>{clearTimeout(timer);reject(Error('Photo failed'))},{once:true});
+   }));
    assert.ok(await image.evaluate(img=>img.naturalWidth>0));
   }
   await page.locator('#availableRooms .room-option').first().scrollIntoViewIfNeeded();
