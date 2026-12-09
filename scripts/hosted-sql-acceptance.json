@@ -726,6 +726,32 @@
         "sha": "8d7f52f01985cdcead4a44c56612bb72c479bffc",
         "kind": "fixture"
       }
+    ],
+    "notification-claim-runtime-grants": [
+      {
+        "ref": "845d4bb71beedd5a5624773106b06047509edfce",
+        "path": "supabase/migrations/20261206143000_notification_outbox.sql",
+        "sha": "822712b82074b4103e04ee731ae2ec9bb0482153",
+        "kind": "migration"
+      },
+      {
+        "ref": "845d4bb71beedd5a5624773106b06047509edfce",
+        "path": "supabase/migrations/20261209023505_canonical_notification_claim_and_runtime_grants.sql",
+        "sha": "ebff81dacc64c280143782bfbf050458ae82eee5",
+        "kind": "migration"
+      },
+      {
+        "ref": "845d4bb71beedd5a5624773106b06047509edfce",
+        "path": "tests/sql/service_role_runtime_grants.sql",
+        "sha": "d73ff56aa7f900bf818937c55f028db5ed9a6524",
+        "kind": "fixture"
+      },
+      {
+        "ref": "845d4bb71beedd5a5624773106b06047509edfce",
+        "path": "tests/sql/canonical-notification-lease.sql",
+        "sha": "7dbeb27294f5c2c7d1dc39b0755cf51959e2d3f4",
+        "kind": "fixture"
+      }
     ]
   }
 }

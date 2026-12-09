@@ -2,7 +2,7 @@
   "base": "ffff0fbdcc44b30ed876130f7174ea08329b1112",
   "registrationSource": "6469fbe7cd1d0b9d390a03138aa353b256254905",
   "paymentsSource": "80b38601c75b92366d2183cbc0f228fdbb14c861",
-  "activeMigrationCount": 72,
+  "activeMigrationCount": 73,
   "scope": "source-only; not applied",
   "registered": [
     {
@@ -39,8 +39,15 @@
       "filename": "20261208163258_legacy_notification_outbox_cutover.sql",
       "blob": "9f2e107d135c95b56c3142d1a13386596d1070f7",
       "state": "included_in_canonical_source"
+    },
+    {
+      "filename": "20261209023505_canonical_notification_claim_and_runtime_grants.sql",
+      "blob": "ebff81dacc64c280143782bfbf050458ae82eee5",
+      "state": "included_in_canonical_source",
+      "reservationRun": 48214220543,
+      "initialStagedBlob": "87ed82ff4b8add60b7ba181e88217c76a5817967"
     }
   ],
   "remainingPrerequisites": [],
-  "latestIntegratedBase": "16bf8ee48618a8905502b0668c87a97897e278c7"
+  "latestIntegratedBase": "845d4bb71beedd5a5624773106b06047509edfce"
 }

@@ -49,7 +49,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/hotel-qr-qa"
           "$RUNNER_TEMP/hotel-qr-qa/bin/python" -m pip install --disable-pip-version-check -r scripts/requirements-qr-verification.txt
           "$RUNNER_TEMP/hotel-qr-qa/bin/python" scripts/verify-receipt-qr.py
-      - name: Compile all pinned hosted SQL suites
+      - name: Compile all pinned hosted SQL suites (including notification lease repair)
         if: always()
         shell: bash
         run: |
