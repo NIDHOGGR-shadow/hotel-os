@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'self'">
   <title>My stay | Hotel</title>
   <link rel="stylesheet" href="/hotel.css">
   <script src="/appearance-init.js"></script>
   <link rel="stylesheet" href="/site-shell.css">
   <script src="/site-shell.js" defer></script><script src="/public-property-ui.js" defer></script>
+  <script src="/guest-stay-extras.js" defer></script>
   <script src="/guest-stay.js?v=guest-privacy-20261206" defer></script>
 </head>
 <body data-guest-layout="stay"><a class="hotel-skip-link" href="#main-content">Skip to main content</a>
@@ -62,6 +63,22 @@
           <p id="stay-statement-status" role="status" aria-live="polite"></p>
           <p id="stay-folio-status" role="status" aria-live="polite"></p>
           <ul id="stay-folio-entries"></ul>
+          <section id="stay-online-folio" aria-labelledby="stay-online-folio-title" hidden>
+            <h4 id="stay-online-folio-title">Current balance</h4>
+            <button id="stay-online-quote" type="button" class="button outline">Check balance</button>
+            <p id="stay-online-folio-status" role="status" aria-live="polite"></p>
+            <p id="stay-online-folio-amount"></p>
+            <button id="stay-online-pay" type="button" class="button" hidden>Continue to secure checkout</button>
+            <button id="stay-online-status" type="button" class="button outline" hidden>Check payment status</button>
+            <p id="stay-online-reference" class="note"></p>
+          </section>
+        </section>
+        <section id="stay-identity" aria-labelledby="stay-identity-title" hidden>
+          <h3 id="stay-identity-title">Stay identifier</h3>
+          <p>Show this identifier to staff when requested. Staff must still verify your reservation and service eligibility.</p>
+          <button id="stay-identity-load" type="button" class="button outline">Show stay identifier</button>
+          <p id="stay-identity-status" role="status" aria-live="polite"></p>
+          <div id="stay-identity-result" hidden><img id="stay-identity-qr" width="220" height="220" alt="Signed stay identifier QR code"><div class="field"><label for="stay-identity-token">Stay identifier</label><input id="stay-identity-token" readonly autocomplete="off" spellcheck="false"></div></div>
         </section>
         <section id="stay-profile" aria-labelledby="stay-profile-title" hidden>
           <h3 id="stay-profile-title">Profile and privacy</h3>

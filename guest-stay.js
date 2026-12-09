@@ -259,6 +259,7 @@
  document.getElementById('stay-data-erasure')?.addEventListener('click',()=>requestData('data_erasure'));
  endAccess?.addEventListener('click',()=>{
   accessEpoch++;loadEpoch++;folioRequest++;statementRequest++;
+  globalThis.HotelStayExtras?.clear(true);
   try{sessionStorage.removeItem('hotel-os.room-checkout-attempt.v1');sessionStorage.removeItem(activityKey);sessionStorage.removeItem(transferKey);}catch{}
   attempt=null;transferCode=null;createdTransferCode=null;contactAttempt=null;dataRequestKeys.clear();
   transferInput.value='';if(accessMode){accessMode.hidden=true;accessMode.textContent='';}
@@ -374,7 +375,7 @@
  });
  async function load(){
   if(!attempt&&!transferCode)return;
-  const epoch=accessEpoch,view=++loadEpoch;clearQuote();
+  const epoch=accessEpoch,view=++loadEpoch;clearQuote();globalThis.HotelStayExtras?.clear();
   if(accessMode){accessMode.hidden=true;accessMode.textContent='';}
   handoffCategory=null;
   retry.hidden=false;
@@ -407,7 +408,9 @@
    document.getElementById('stay-check-in').textContent=displayDate(stay.checkIn);
    document.getElementById('stay-check-out').textContent=displayDate(stay.checkOut);
    status.textContent=labels[stay.status];
-   dates.hidden=false;folio.hidden=!attempt;if(profile)profile.hidden=!attempt;if(reviewPanel)reviewPanel.hidden=!attempt||stay.status!=='checked_out';
+   dates.hidden=false;folio.hidden=!attempt;
+   if(attempt){const original=attempt;globalThis.HotelStayExtras?.open({attempt:original,status:stay.status,current:()=>attempt===original&&epoch===accessEpoch&&view===loadEpoch&&!expired()&&!folio.hidden});}
+   if(profile)profile.hidden=!attempt;if(reviewPanel)reviewPanel.hidden=!attempt||stay.status!=='checked_out';
    if(accessMode){accessMode.hidden=!!attempt;accessMode.textContent=attempt?'':'Read-only access: stay dates and status only. Open the original booking tab for payment records, personal details or requests.';}
    if(endAccess)endAccess.hidden=false;
    transferCreate.hidden=!attempt;
