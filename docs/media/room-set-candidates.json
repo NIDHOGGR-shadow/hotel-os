@@ -1,0 +1,250 @@
+[
+  {
+    "category": "Welcome Videos",
+    "id": "lobby-welcome",
+    "title": "File:Six Senses London - entrance, lobby and spa.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:Six_Senses_London_-_entrance%2C_lobby_and_spa.webm",
+    "kind": "video",
+    "group": "six-senses-london"
+  },
+  {
+    "category": "Room Sets",
+    "id": "bungalow-bedroom-1",
+    "title": "File:Bavaro — Iberostar — bungalow inside (main room).JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:Bavaro_%E2%80%94_Iberostar_%E2%80%94_bungalow_inside_(main_room).JPG",
+    "kind": "image",
+    "group": "iberostar-bavaro-bungalow"
+  },
+  {
+    "category": "Room Sets",
+    "id": "bungalow-bedroom-2",
+    "title": "File:Bavaro — Iberostar — bungalow inside (main room 2).JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:Bavaro_%E2%80%94_Iberostar_%E2%80%94_bungalow_inside_(main_room_2).JPG",
+    "kind": "image",
+    "group": "iberostar-bavaro-bungalow"
+  },
+  {
+    "category": "Room Sets",
+    "id": "bungalow-bathroom",
+    "title": "File:Bavaro — Iberostar — bungalow inside (bathroom 2).JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:Bavaro_%E2%80%94_Iberostar_%E2%80%94_bungalow_inside_(bathroom_2).JPG",
+    "kind": "image",
+    "group": "iberostar-bavaro-bungalow"
+  },
+  {
+    "category": "Room Sets",
+    "id": "bungalow-balcony",
+    "title": "File:Bavaro — Iberostar — balcony.JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:Bavaro_%E2%80%94_Iberostar_%E2%80%94_balcony.JPG",
+    "kind": "image",
+    "group": "iberostar-bavaro-bungalow"
+  },
+  {
+    "category": "Room Sets",
+    "id": "california-room-a-1",
+    "title": "File:Hotel Room Interior 2026-10-13 1.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Hotel_Room_Interior_2026-10-13_1.jpg",
+    "kind": "image",
+    "group": "california-room-2026-10-13-morning"
+  },
+  {
+    "category": "Room Sets",
+    "id": "california-room-a-2",
+    "title": "File:Hotel Room Interior 2026-10-13 2.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Hotel_Room_Interior_2026-10-13_2.jpg",
+    "kind": "image",
+    "group": "california-room-2026-10-13-morning"
+  },
+  {
+    "category": "Room Sets",
+    "id": "california-room-b-1",
+    "title": "File:Hotel Room Interior 2026-10-13 1.jpeg",
+    "source": "https://commons.wikimedia.org/wiki/File:Hotel_Room_Interior_2026-10-13_1.jpeg",
+    "kind": "image",
+    "group": "california-room-2026-10-13-evening"
+  },
+  {
+    "category": "Room Sets",
+    "id": "california-room-b-2",
+    "title": "File:Hotel Room Interior 2026-10-13 3.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Hotel_Room_Interior_2026-10-13_3.jpg",
+    "kind": "image",
+    "group": "california-room-2026-10-13-evening"
+  },
+  {
+    "category": "Food and Drinks",
+    "id": "nigerian-jollof-chicken",
+    "title": "File:Jollof rice served with grilled chicken.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Jollof_rice_served_with_grilled_chicken.jpg",
+    "kind": "image",
+    "group": "food"
+  },
+  {
+    "category": "Food and Drinks",
+    "id": "grilled-fish",
+    "title": "File:Plated grilled fish.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Plated_grilled_fish.jpg",
+    "kind": "image",
+    "group": "food"
+  },
+  {
+    "category": "Room Sets",
+    "id": "suite-living-room-1",
+    "title": "File:Hotel Suite - Living Room 1.JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:Hotel_Suite_-_Living_Room_1.JPG",
+    "kind": "image",
+    "group": "suite-living-room"
+  },
+  {
+    "category": "Room Sets",
+    "id": "suite-living-room-2",
+    "title": "File:Hotel Suite - Living Room 2.JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:Hotel_Suite_-_Living_Room_2.JPG",
+    "kind": "image",
+    "group": "suite-living-room"
+  },
+  {
+    "category": "Facilities and Services",
+    "id": "hotel-main-building",
+    "title": "File:Bavaro — Iberostar — main building.JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:Bavaro_%E2%80%94_Iberostar_%E2%80%94_main_building.JPG",
+    "kind": "image",
+    "group": "iberostar-bavaro"
+  },
+  {
+    "category": "Facilities and Services",
+    "id": "hotel-pool-bar",
+    "title": "File:Bavaro — Iberostar — pool bar.JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:Bavaro_%E2%80%94_Iberostar_%E2%80%94_pool_bar.JPG",
+    "kind": "image",
+    "group": "iberostar-bavaro"
+  },
+  {
+    "category": "Food and Drinks",
+    "id": "jollof-chicken",
+    "title": "File:Jollof Rice and Chicken.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Jollof_Rice_and_Chicken.jpg",
+    "kind": "image",
+    "group": "Food and Drinks"
+  },
+  {
+    "category": "Food and Drinks",
+    "id": "jollof-plantain",
+    "title": "File:Jollof rice and plantain.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Jollof_rice_and_plantain.jpg",
+    "kind": "image",
+    "group": "Food and Drinks"
+  },
+  {
+    "category": "Food and Drinks",
+    "id": "fried-rice-and-chicken",
+    "title": "File:Fried Rice, Jolof Rice with Plantain and Chicken.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Fried_Rice%2C_Jolof_Rice_with_Plantain_and_Chicken.jpg",
+    "kind": "image",
+    "group": "Food and Drinks"
+  },
+  {
+    "category": "Food and Drinks",
+    "id": "grilled-chicken",
+    "title": "File:Grilled chicken placed on a plate with herbs and citrus fruit.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Grilled_chicken_placed_on_a_plate_with_herbs_and_citrus_fruit.jpg",
+    "kind": "image",
+    "group": "Food and Drinks"
+  },
+  {
+    "category": "Food and Drinks",
+    "id": "breakfast",
+    "title": "File:Fresh breakfast served with eggs, sausage, vegetables, and toast in a cafe.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Fresh_breakfast_served_with_eggs%2C_sausage%2C_vegetables%2C_and_toast_in_a_cafe.jpg",
+    "kind": "image",
+    "group": "Food and Drinks"
+  },
+  {
+    "category": "Food and Drinks",
+    "id": "breakfast-table",
+    "title": "File:Hard boiled egg on breakfast table.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Hard_boiled_egg_on_breakfast_table.jpg",
+    "kind": "image",
+    "group": "Food and Drinks"
+  },
+  {
+    "category": "Food and Drinks",
+    "id": "in-room-breakfast",
+    "title": "File:Enjoying breakfast at the Ritz Paris.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Enjoying_breakfast_at_the_Ritz_Paris.jpg",
+    "kind": "image",
+    "group": "Food and Drinks"
+  },
+  {
+    "category": "Food and Drinks",
+    "id": "chocolate-cake",
+    "title": "File:Slice of chocolate cake at the office.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Slice_of_chocolate_cake_at_the_office.jpg",
+    "kind": "image",
+    "group": "Food and Drinks"
+  },
+  {
+    "category": "Food and Drinks",
+    "id": "orange-juice",
+    "title": "File:Glass of orange juice.jpeg",
+    "source": "https://commons.wikimedia.org/wiki/File:Glass_of_orange_juice.jpeg",
+    "kind": "image",
+    "group": "Food and Drinks"
+  },
+  {
+    "category": "Welcome Videos",
+    "id": "suite-and-hotel",
+    "title": "File:Suite Hotel Eden Mar - Porto Mare - The Residence Portobay Hotels (Funchal, Madeira) -edenmar.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:Suite_Hotel_Eden_Mar_-_Porto_Mare_-_The_Residence_Portobay_Hotels_(Funchal%2C_Madeira)_-edenmar.webm",
+    "kind": "video",
+    "group": "Welcome Videos"
+  },
+  {
+    "category": "Welcome Videos",
+    "id": "hotel-tour",
+    "title": "File:PESTANA CARLTON, ILHA DA MADEIRA, FUNCHAL, PORTUGAL.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:PESTANA_CARLTON%2C_ILHA_DA_MADEIRA%2C_FUNCHAL%2C_PORTUGAL.webm",
+    "kind": "video",
+    "group": "Welcome Videos"
+  },
+  {
+    "category": "Welcome Videos",
+    "id": "boutique-hotel",
+    "title": "File:Little River Inn - March 2024 - Stierch 01.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:Little_River_Inn_-_March_2024_-_Stierch_01.webm",
+    "kind": "video",
+    "group": "Welcome Videos"
+  },
+  {
+    "category": "Welcome Videos",
+    "id": "restaurant",
+    "title": "File:Restaurant IL GALLO D'ORO - Madeira -- Portugal.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:Restaurant_IL_GALLO_D'ORO_-_Madeira_--_Portugal.webm",
+    "kind": "video",
+    "group": "Welcome Videos"
+  },
+  {
+    "category": "Welcome Videos",
+    "id": "dining-experience",
+    "title": "File:Rota das Estrelas -- restaurante IL GALLO D'ORO -- PortoBay Experiences -- Madeira.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:Rota_das_Estrelas_--_restaurante_IL_GALLO_D'ORO_--_PortoBay_Experiences_--_Madeira.webm",
+    "kind": "video",
+    "group": "Welcome Videos"
+  },
+  {
+    "category": "Welcome Videos",
+    "id": "chef-preparation",
+    "title": "File:2026-0120 Hiden sushi making Seijun Okano.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:2026-0120_Hiden_sushi_making_Seijun_Okano.webm",
+    "kind": "video",
+    "group": "Welcome Videos"
+  },
+  {
+    "category": "Welcome Videos",
+    "id": "rice-preparation",
+    "title": "File:Garnish fried rice.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:Garnish_fried_rice.webm",
+    "kind": "video",
+    "group": "Welcome Videos"
+  }
+]

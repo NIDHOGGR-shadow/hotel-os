@@ -28,3 +28,30 @@ jobs:
           node --experimental-strip-types --test "${tests[@]}"
       - run: npm run typecheck
       - run: npm run build
+
+  collect:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install media validation utilities
+        run: |
+          python3 -m venv "$RUNNER_TEMP/media"
+          "$RUNNER_TEMP/media/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Collect licensed coherent room sets, food and welcome video
+        run: '"$RUNNER_TEMP/media/bin/python" scripts/collect-room-sets.py'
+      - name: Preserve actual retrieved files and license manifest
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hotel-os-room-set-evidence
+          path: hotel-media-evidence/
+          if-no-files-found: error
+          retention-days: 7

@@ -26,7 +26,8 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,67);
+ assert.equal(Object.keys(actions).length,68);
+ assert.equal(actions.manage_catalog_photo.fn,'hotel_manage_catalog_photo');
  assert.equal(actions.save_public_profile.fn,'hotel_save_public_profile');
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
@@ -360,3 +361,18 @@ test('Inventory quantities accept exact three decimal places despite binary floa
 });
 
 test('Public operations cannot create a privileged property owner',()=>{assert.throws(()=>validateAction('create_property',{p_name:'Sample Hotel',p_timezone:'Africa/Lagos'}),/Unknown action/)});
+
+test('Catalog gallery reads retain exact property and entity scope and use the authenticated JWT',async()=>{
+ const calls=[],result=await run({method:'GET',query:{resource:'catalog_photos',property_id:property,catalog_kind:'room-types',entity_id:roomType}},remote(calls,[]));
+ assert.equal(result.status,200);
+ const url=new URL(calls[1].url);
+ assert.equal(url.searchParams.get('property_id'),'eq.'+property);
+ assert.equal(url.searchParams.get('entity_id'),'eq.'+roomType);
+ assert.equal(url.searchParams.get('kind'),'eq.room-types');
+ assert.equal(url.searchParams.get('limit'),'8');
+ assert.equal(calls[1].options.headers.Authorization,'Bearer valid-jwt');
+ for(const q of [{catalog_kind:'foreign-table',entity_id:roomType},{catalog_kind:'room-types',entity_id:'not-a-uuid'}]){
+  const blocked=await run({method:'GET',query:{resource:'catalog_photos',property_id:property,...q}});
+  assert.equal(blocked.status,422);
+ }
+});
