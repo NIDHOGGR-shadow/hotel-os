@@ -1,18 +1,22 @@
 {
-  "source": "85a8f8db9b6ee341710bf5faa26e8acf730efbab",
-  "sourceTree": "38ba6ff5865fbd82bb68bf04d453ea2bf57776d5",
+  "source": "e743f7fe644b582caeb8d6b6fdd59e4cf2185167",
+  "sourceTree": "cad7afcec974cee8ffc393845018d5f5f53558bc",
   "branches": [
     {
+      "name": "main",
+      "sha": "0e9262d6ceb40dd6a49a14413dd23b58235b94b2"
+    },
+    {
       "name": "release/backend-completion",
-      "sha": "91ab75494ada75ed031ed84bde730ae4d405bb03"
+      "sha": "34c9e99f088d9fc224876ae62077147ff414ba55"
     },
     {
       "name": "release/frontend-completion",
-      "sha": "4daeacd4309f2b270d14edc14ca2fa40ab99f0e5"
+      "sha": "5a72b3263e4e27b0ad495ed255ce10ca7e4c5578"
     },
     {
       "name": "release/integrated-candidate",
-      "sha": "85a8f8db9b6ee341710bf5faa26e8acf730efbab"
+      "sha": "e743f7fe644b582caeb8d6b6fdd59e4cf2185167"
     },
     {
       "name": "release/payments-identity-completion",
@@ -307,12 +311,16 @@
     {
       "path": "supabase/migrations/20261208163258_legacy_notification_outbox_cutover.sql",
       "sha": "9f2e107d135c95b56c3142d1a13386596d1070f7"
+    },
+    {
+      "path": "supabase/migrations/20261209023505_canonical_notification_claim_and_runtime_grants.sql",
+      "sha": "ebff81dacc64c280143782bfbf050458ae82eee5"
     }
   ],
   "rootApiFunctions": [
     {
       "path": "api/admin-reconciliation.js",
-      "sha": "0822d932fc23386dfec7d0599e65ec679c6f2120"
+      "sha": "d87fafb96c6b4d19a2ec6e2a43c2d14720155478"
     },
     {
       "path": "api/health.ts",
@@ -379,13 +387,14 @@
     "canonical-forward-upgrade",
     "payment-complete-sql",
     "core-stay-handoff",
-    "integrated-provisioning-quota"
+    "integrated-provisioning-quota",
+    "notification-claim-runtime-grants"
   ],
   "gates": [
     {
       "id": "DB-QUOTA",
       "status": "PASS",
-      "scope": "installed body matches exact canonical source; guarded managed PostgreSQL test",
+      "scope": "Historical managed quota function and rollback acceptance; final native PostgreSQL test additionally verifies actual session overlap; managed concurrency remains separate.",
       "result": "QA-INTEGRATED-QUOTA PASS",
       "propertiesAfter": 0,
       "usersAfter": 0,
@@ -395,27 +404,31 @@
     {
       "id": "DB-UPGRADE",
       "status": "PASS",
-      "scope": "historical mixed 45-record baseline; 71-file canonical source plus installed quota",
-      "evidence": "docs/BACKEND_CANONICAL_UPGRADE_ACCEPTANCE_20261208.md"
+      "scope": "Installed isolated managed schema. Existing QA separately advanced to 74 history entries; Agent 05 applied only the guarded final forward repair. All 73 canonical stems accounted for plus two legacy-only entries; all 21 exact current SQL fixtures passed after installation, with rollback and empty-data guard."
     },
     {
       "id": "DB-FRESH",
+      "status": "PASS",
+      "scope": "Fresh PostgreSQL 16 on isolated hosted VM, 73/73 canonical migrations and 21/21 SQL fixtures. Compatibility Auth/Storage schema only, not fresh managed Supabase installation.",
+      "runId": 48214688084,
+      "jobId": 147999393446
+    },
+    {
+      "id": "MANAGED-FRESH",
       "status": "BLOCKED",
-      "reason": "Free Hotel organization already has active production and shared historical QA; previous disposable inactive. No approved empty managed project or authorization to reset shared data. No new potentially billable infrastructure created."
+      "reason": "No approved empty managed project; preserve the upgraded shared QA database and production."
     },
     {
       "id": "SOURCE-REGRESSION",
       "status": "PASS",
-      "reason": "Exact immutable source tested on public standard free Linux runner; live smoke explicitly excluded.",
-      "lastSuccessfulSource": "85a8f8db9b6ee341710bf5faa26e8acf730efbab",
-      "lastSuccessfulRun": 48211706468,
-      "testedSource": "85a8f8db9b6ee341710bf5faa26e8acf730efbab",
-      "runId": 48211706468,
-      "jobId": 147989301738,
-      "tests": 901,
-      "passed": 901,
+      "testedSource": "e743f7fe644b582caeb8d6b6fdd59e4cf2185167",
+      "runId": 48214687978,
+      "jobId": 147999392959,
+      "tests": 910,
+      "passed": 910,
       "failed": 0,
       "skipped": 0,
+      "cancelled": 0,
       "typecheck": "PASS",
       "build": "PASS",
       "independentQr": {
@@ -423,79 +436,228 @@
         "passed": 130
       },
       "sqlCompile": {
-        "tested": 15,
-        "passed": 15
-      }
-    },
-    {
-      "id": "AUTH-HTTP",
-      "status": "NOT RUN"
+        "tested": 16,
+        "passed": 16
+      },
+      "scope": "Exact immutable checkout; live production smoke excluded."
     },
     {
       "id": "CONCURRENCY",
+      "status": "PASS",
+      "scope": "65/65 native PostgreSQL real independent-session tests. Explicit distinct backend PID and measured overlapping interval assertions on notification claim (16 claimants) and quota boundary (12 claimants); only one allowed on the final quota slot.",
+      "runId": 48214688084,
+      "jobId": 147999393446
+    },
+    {
+      "id": "MANAGED-CONCURRENCY",
       "status": "NOT RUN",
-      "reason": "Two distinct managed database sessions returned one allowed and one limited at quota boundary, but connector serialized calls and no overlap was observed. Actual concurrent booking/payment/QR sessions still unverified.",
-      "quotaBoundary": {
-        "status": "PASS_SEQUENTIAL",
-        "initialHits": 9,
-        "finalHits": 10,
-        "outcomes": [
-          "allowed",
-          "limited"
-        ],
-        "distinctBackendPids": true,
-        "overlap": false,
-        "fixturePropertiesAfter": 0,
-        "fixtureQuotaRowsAfter": 0,
-        "migrationsAfter": 45
-      }
+      "reason": "Earlier managed connector calls used different backend PIDs but were serialized. No actual overlapping managed sessions established."
+    },
+    {
+      "id": "AUTH-HTTP",
+      "status": "NOT RUN",
+      "reason": "Exact integrated candidate's authenticated guest/staff/owner HTTP and Storage-byte acceptance has not been established. SQL authorization fixtures are not Auth HTTP or actual file upload."
+    },
+    {
+      "id": "BACKUP-RESTORE",
+      "status": "PASS",
+      "scope": "Actual pg_dump and pg_restore of synthetic hosted PostgreSQL database into a separate database; exact row-multiset digests across 68 tables and normalized schema dump comparison, including RLS, grants, constraints and functions.",
+      "runId": 48214688084,
+      "jobId": 147999393446,
+      "tables": 68,
+      "backupBytes": 758396
+    },
+    {
+      "id": "MANAGED-RECOVERY",
+      "status": "NOT RUN",
+      "reason": "Managed production backup retention, managed restoration, Auth and Storage recovery not certified; no production restore attempted."
     },
     {
       "id": "QR-CAMERA-PHYSICAL",
       "status": "BLOCKED",
-      "reason": "Samuel will test later"
+      "reason": "Samuel deferred actual phone-camera acceptance."
     },
     {
       "id": "PAYMENT-LIVE",
       "status": "BLOCKED",
-      "reason": "Samuel handles live transaction; Paystack deferred, Stripe merchant credentials unavailable"
+      "reason": "Samuel handles real payment acceptance; Paystack deferred and Stripe merchant credentials unavailable. Controlled SQL/API tests are not provider settlement."
     },
     {
       "id": "IDENTITY-LIVE",
       "status": "BLOCKED",
-      "reason": "service credentials and actual active verified stay unavailable"
+      "reason": "Actual service credentials and verified active stay acceptance outstanding."
     },
     {
       "id": "UI-FOLIO-IDENTITY",
       "status": "IMPLEMENTED",
-      "scope": "API only; feature flags remain disabled; customer UI consumption outstanding and excluded from initial commercial claims"
+      "scope": "Latest frontend contracts integrated and automated regression passed. Optional capabilities must remain disabled until actual credential and authenticated acceptance."
     },
     {
       "id": "NOTIFICATION-LIVE",
       "status": "BLOCKED",
-      "reason": "verified sender and real delivery acceptance outstanding"
+      "reason": "Actual verified-sender delivery outstanding. Canonical claim race and lease lifecycle fixed and tested."
     },
     {
       "id": "INTERNATIONAL",
       "status": "NOT RUN",
-      "reason": "release/international-completion branch absent; non-NGN provider/currency acceptance not established"
-    },
-    {
-      "id": "BACKUP-RESTORE",
-      "status": "NOT RUN"
+      "reason": "International completion branch absent; non-NGN currency/provider acceptance not established."
     },
     {
       "id": "STRIPE-ROOM-RECOVERY",
       "status": "PASS",
-      "scope": "Exact integrated automated handler regression; controlled dependencies, no provider transaction or actual finance session",
-      "runId": 48211706468
+      "scope": "Exact source automated controlled-dependency regression; no actual provider charge/refund.",
+      "runId": 48214687978
     },
     {
       "id": "FRONTEND-BROWSER",
       "status": "PASS",
-      "scope": "Upstream source-specific 144 layout cases, final 36 automated mobile accessibility checks, controlled browser camera; not latest integrated authenticated browser acceptance",
+      "scope": "Historical upstream 144 layouts, 36 mobile accessibility checks and controlled camera. Latest exact source authenticated browser acceptance remains open.",
       "evidence": "docs/handoff/FRONTEND_COMMERCIAL_HANDOFF_20261208.md"
+    },
+    {
+      "id": "SECURITY-ADVISOR",
+      "status": "REVIEW_REQUIRED",
+      "scope": "Managed QA advisor: 0 reported ERROR groups; 28 RLS-enabled/no-policy INFO findings, 1 public btree_gist extension WARN, 72 authenticated SECURITY DEFINER executable WARN. Includes QA-only objects and existing intentional RPC design; review individually. No blanket privilege revocation or assumption of clean security certification.",
+      "remediation": [
+        "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+        "https://supabase.com/docs/guides/database/database-linter?lint=0014_extension_in_public",
+        "https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable"
+      ]
+    },
+    {
+      "id": "PRODUCTION-PROMOTION",
+      "status": "NOT RUN",
+      "reason": "No main merge, production migration or deployment approved or performed."
     }
   ],
-  "decision": "NO GO FOR PRODUCTION PROMOTION; COMMERCIAL DISCUSSIONS MAY PROCEED WITHOUT CLAIMING UNVERIFIED FEATURES"
+  "decision": "GO FOR ENGINEERING HANDOFF; NO GO FOR PRODUCTION PROMOTION UNTIL REQUIRED ENVIRONMENT AND PROVIDER ACCEPTANCE. COMMERCIAL DISCUSSIONS MAY PROCEED WITHOUT CLAIMING UNVERIFIED FEATURES.",
+  "canonicalSqlFixtures": [
+    {
+      "path": "tests/sql/backend-department-dispatch-reporting.sql",
+      "sha": "59ece853fa9b189384ef6cd5084bf7f9fcbe7f3d"
+    },
+    {
+      "path": "tests/sql/backend-guest-privacy-replay.sql",
+      "sha": "ac879f0cdab5e88be8b9091a1978a8e9c1b448f8"
+    },
+    {
+      "path": "tests/sql/backend-operations-reconciliation.sql",
+      "sha": "c2c1818a1cd47ae360e0a8459ed9e151d2cf02e8"
+    },
+    {
+      "path": "tests/sql/backend-unpaid-hold-lifecycle.sql",
+      "sha": "03d4f1937a672b389c65df36d4b0eb2dc1e890ea"
+    },
+    {
+      "path": "tests/sql/canonical-notification-lease.sql",
+      "sha": "7dbeb27294f5c2c7d1dc39b0755cf51959e2d3f4"
+    },
+    {
+      "path": "tests/sql/catalog-media-authorization.sql",
+      "sha": "4ba11af370c4820982343779b583b7864437cda9"
+    },
+    {
+      "path": "tests/sql/core-stay-handoff.sql",
+      "sha": "8f6c7a56969af33838d88b90df088a1305b44d12"
+    },
+    {
+      "path": "tests/sql/legacy-receipt-guards.sql",
+      "sha": "5b16aab3a7e0290259a8ba0647d5b1611352ec47"
+    },
+    {
+      "path": "tests/sql/owner-lead-recovery.sql",
+      "sha": "7a819ca63bf1cce1d6192af0b154766fedbb3d53"
+    },
+    {
+      "path": "tests/sql/property-booking-dates.sql",
+      "sha": "c9c1df9bfe6b0eff05553fc2a9c1346f7938b245"
+    },
+    {
+      "path": "tests/sql/property-provisioning.sql",
+      "sha": "115eb99762cbdeaa044a03dd815bdd080c864e8a"
+    },
+    {
+      "path": "tests/sql/public-property-profile.sql",
+      "sha": "18834c7b49353447866b59e8c764baa8fdc7ae94"
+    },
+    {
+      "path": "tests/sql/room-payment-settlement-integrity.sql",
+      "sha": "c7d94e070546c1fce9c844158afaf0a1a82617bc"
+    },
+    {
+      "path": "tests/sql/service_role_runtime_grants.sql",
+      "sha": "d73ff56aa7f900bf818937c55f028db5ed9a6524"
+    },
+    {
+      "path": "tests/sql/staff-invitation-integrity.sql",
+      "sha": "6f503406f32aeb6eae5933c76e5bc782836808ab"
+    },
+    {
+      "path": "tests/sql/stripe-folio-refund-accounting.sql",
+      "sha": "71a7db2c91c85da4c9076c65e80a5493177223c1"
+    },
+    {
+      "path": "tests/sql/stripe-folio-service-payments.sql",
+      "sha": "8450f4e2d7fc957adbe3a34e823da38741158e82"
+    },
+    {
+      "path": "tests/sql/stripe_capture_ledger_permissions.sql",
+      "sha": "8c06927f64128389fe7479a9c435250817734a72"
+    },
+    {
+      "path": "tests/sql/verified-guest-reviews.sql",
+      "sha": "09b333454685fd81ca48fe210a2e77161ac86c5c"
+    },
+    {
+      "path": "tests/sql/verified-room-receipt-outbox.sql",
+      "sha": "94c1760a5c4243f7cf72c463917e567d5ba82e33"
+    },
+    {
+      "path": "tests/sql/versioned-food-inventory-reconciliation.sql",
+      "sha": "872ed1dec95852420929083464c2abd697eef552"
+    }
+  ],
+  "managedQa": {
+    "baselineHistoryBeforeRepair": 74,
+    "historyAfterRepair": 75,
+    "canonicalStemsPresent": 73,
+    "canonicalStemsMissing": [],
+    "legacyOnlyHistory": [
+      "20261207180000_reservation_email_outbox",
+      "20261208163257_notification_final_lease_recovery"
+    ],
+    "registeredRepair": {
+      "name": "20261209023505_canonical_notification_claim_and_runtime_grants",
+      "blob": "ebff81dacc64c280143782bfbf050458ae82eee5",
+      "appliedVersion": "20261209024048",
+      "sourceGuard": "74 history entries and empty property/user/reservation/storage/job/delivery baseline; inserted transaction guard before the otherwise unchanged migration"
+    },
+    "fixtureBatches": [
+      {
+        "result": "QA-INSTALLED-MANAGED-LEASE-FOLIO-PASS",
+        "passed": 5
+      },
+      {
+        "result": "QA-INSTALLED-MANAGED-BATCH-1-PASS",
+        "passed": 8
+      },
+      {
+        "result": "QA-INSTALLED-MANAGED-BATCH-2-PASS",
+        "passed": 8
+      }
+    ],
+    "fixturesPassed": 21,
+    "fixturesFailed": 0,
+    "fixtureWrites": "rolled back",
+    "remaining": {
+      "properties": 0,
+      "users": 0,
+      "reservations": 0,
+      "storageObjects": 0,
+      "notificationJobs": 0,
+      "notificationDeliveries": 0
+    },
+    "historicalCompilerBaseline": 45,
+    "warning": "Historical pinned suites are not a migration plan for the now-upgraded managed QA database. Their 45-entry guard must not be bypassed."
+  }
 }
