@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source=readFileSync(new URL('../site-shell.js',import.meta.url),'utf8');
 const css=readFileSync(new URL('../site-shell.css',import.meta.url),'utf8');
 
-function renderForWidth(width,withDesktopNav=true){
+function renderForWidth(width,withDesktopNav=true,savedTheme=null){
  const nodes=[];let active=null,currentWidth=width;const documentEvents={};const mediaEvents=[];
  const makeNode=(tag='div')=>{
    const node={
@@ -45,7 +45,7 @@ function renderForWidth(width,withDesktopNav=true){
   addEventListener(k,fn){(documentEvents[k]??=[]).push(fn)},get activeElement(){return active}
  };
  document.body.append(notice,host);
- const localStorage={getItem:()=>null,setItem(){}};
+ const writes=[];const localStorage={getItem:()=>savedTheme,setItem(key,value){writes.push({key,value});}};
  const window={};
  const matchMedia=query=>({matches:query.includes('1101')?currentWidth>=1101:currentWidth<=600,addEventListener(k,fn){if(k==='change')mediaEvents.push(fn)}});
  vm.runInNewContext(source,{document,window,localStorage,matchMedia,location:{pathname:'/book.html'}},{timeout:3000});
@@ -58,7 +58,7 @@ function renderForWidth(width,withDesktopNav=true){
  assert.equal(bar.children.at(-1).children[1].textContent,'More');
  assert.equal(bar.children.at(-1).children[0].textContent,'⋯','Phone More is not a hamburger');
  assert.ok(head.children.some(c=>c.tag==='link'&&c.href==='/site-shell.css'),'Navigation CSS must load');
- return {bar,drawer,desktopNav,header,content,preInert,notice,hamburger,bookingAction,actions,active:()=>active,fire:(node,k,e={})=>(node.listeners[k]??[]).forEach(fn=>fn({preventDefault(){},stopImmediatePropagation(){},...e})),key:key=>(documentEvents.keydown??[]).forEach(fn=>fn({key,preventDefault(){}})),resize:w=>{currentWidth=w;mediaEvents.forEach(fn=>fn())}};
+ return {bar,drawer,desktopNav,header,content,preInert,notice,hamburger,bookingAction,actions,theme:()=>document.documentElement.dataset.hotelTheme,writes,active:()=>active,fire:(node,k,e={})=>(node.listeners[k]??[]).forEach(fn=>fn({preventDefault(){},stopImmediatePropagation(){},...e})),key:key=>(documentEvents.keydown??[]).forEach(fn=>fn({key,preventDefault(){}})),resize:w=>{currentWidth=w;mediaEvents.forEach(fn=>fn())}};
 }
 
 test('shared navigation script renders on a 360px normal Android phone',()=>{
@@ -111,4 +111,33 @@ test('Tablet to desktop breakpoint closes the modal and focuses the visible book
  const h=renderForWidth(834);h.fire(h.hamburger,'click');assert.equal(h.hamburger.attributes['aria-label'],'Close guest menu');
  h.hamburger.visible=false;h.bar.children.at(-1).visible=false;h.resize(1440);
  assert.equal(h.drawer.hidden,true);assert.equal(h.active(),h.bookingAction);assert.equal(h.header.inert,false);assert.equal(h.hamburger.attributes['aria-label'],'Open guest menu');
+});
+
+const appearanceInit=readFileSync(new URL('../appearance-init.js',import.meta.url),'utf8');
+test('Guest theme defaults to Graphite without persisting an unrequested preference',()=>{
+ for(const saved of [null,'unknown']){
+  const h=renderForWidth(1440,true,saved);
+  assert.equal(h.theme(),'graphite');
+  assert.deepEqual(h.writes,[]);
+ }
+});
+test('First paint and navigation respect every saved guest appearance',()=>{
+ for(const saved of [null,'unknown','linen','graphite','pearl']){
+  const document={documentElement:{dataset:{}}};
+  vm.runInNewContext(appearanceInit,{document,window:{matchMedia:()=>({matches:false})},localStorage:{getItem:()=>saved}},{timeout:3000});
+  const expected=['linen','graphite','pearl'].includes(saved)?saved:'graphite';
+  assert.equal(document.documentElement.dataset.hotelTheme,expected);
+  assert.equal(renderForWidth(390,true,saved).theme(),expected);
+ }
+});
+test('Selecting Linen or Pearl remains available and explicitly saves the guest choice',()=>{
+ const h=renderForWidth(834),palette=h.actions.children[0].children[1];
+ for(const choice of ['linen','pearl','graphite']){
+  const button=palette.children.find(n=>n.dataset.hotelTheme===choice);
+  assert.ok(button);
+  h.fire(button,'click');
+  assert.equal(h.theme(),choice);
+  assert.equal(h.writes.at(-1).key,'hotel-os-appearance');
+  assert.equal(h.writes.at(-1).value,choice);
+ }
 });

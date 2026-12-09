@@ -24,7 +24,7 @@
     const storage = 'hotel-os-appearance';
     const stored = () => {try{return localStorage.getItem(storage)}catch{return null}};
     const setTheme = (value, save = true) => {
-      const key = choices.some(c => c.key === value) ? value : 'linen';
+      const key = choices.some(c => c.key === value) ? value : 'graphite';
       document.documentElement.dataset.hotelTheme = key;
       document.querySelectorAll('button.hotel-theme-choice[data-hotel-theme]').forEach(b => {
         b.setAttribute('aria-pressed', String(b.dataset.hotelTheme === key));
@@ -33,7 +33,7 @@
       if (meta) meta.setAttribute('content', key === 'graphite' ? '#161615' : key === 'pearl' ? '#f4f6f7' : '#F9F7F3');
       if (save) try {localStorage.setItem(storage, key)} catch {}
     };
-    setTheme(stored() || (matchMedia('(prefers-color-scheme: dark)').matches?'graphite':'linen'), false);
+    setTheme(stored(), false);
 
     const routes = [
       {url:'/', label:'Home', icon:'⌂'},

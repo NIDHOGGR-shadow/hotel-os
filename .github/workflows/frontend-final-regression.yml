@@ -2,7 +2,7 @@ name: Frontend final contract regression (free Linux)
 on:
   push:
     branches: ['release/frontend-completion']
-    paths: ['.github/workflows/frontend-final-regression.yml']
+    paths: ['.github/workflows/frontend-final-regression.yml', 'appearance-init.js', 'site-shell.js', 'tests/navigation-modes.test.mjs']
 permissions:
   contents: read
 jobs:
@@ -21,7 +21,7 @@ jobs:
       - run: git rev-parse HEAD
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Focused contract regression
-        run: node --test tests/frontend-optional-contracts.test.mjs
+        run: node --test tests/frontend-optional-contracts.test.mjs tests/navigation-modes.test.mjs
       - name: Full isolated regression
         if: always()
         shell: bash
