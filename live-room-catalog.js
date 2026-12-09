@@ -20,13 +20,15 @@
   for(const r of rooms){
    const card=el('article',null,'card'),body=el('div',null,'body'),actions=el('div',null,'room-card-actions');
    const cover=ui.photoUrl(data,'room-types',r.id,r.imageUrl)||(Array.isArray(r.gallery)?r.gallery.map(photo=>ui.photoUrl(data,'room-types',r.id,photo?.url)).find(Boolean):null);
+   const refs=cover?[]:(window.HotelReferenceMedia?.roomSet(data,r.name)||[]);
+   const coverNode=()=>cover?image(cover,r.name):refs.length?window.HotelReferenceMedia.figure(refs[0]):el('p','No room photo published','room-detail-no-photo');
    if(home){
     card.className='room-card';body.className='room-body';actions.className='room-bottom home-room-actions';
-    const media=el('div',null,'room-img');media.append(cover?image(cover,r.name):el('p','No room photo published','room-detail-no-photo'));
+    const media=el('div',null,'room-img');media.append(coverNode());
     actions.append(href('Room details','/room-details.html?roomTypeId='+encodeURIComponent(r.id),'linkbtn'),href('Book now',booking(r),'btn'));
     body.append(el('h3',r.name),el('p','Up to '+r.capacity+' guests','meta'),el('p',ui.money(r.nightlyRateMinor,data.currency)+' / night','price'),actions);card.append(media,body);root.append(card);continue;
    }
-   card.append(cover?image(cover,r.name):el('p','No room photo published','room-detail-no-photo'));
+   card.append(coverNode());
    actions.append(href('Book now',booking(r)),href('Room details','/room-details.html?roomTypeId='+encodeURIComponent(r.id),'button outline'));
    body.append(el('h3',r.name),el('p','Up to '+r.capacity+' guests'),el('p',ui.money(r.nightlyRateMinor,data.currency)+' / night','rooms-price'),actions);
    card.append(body);root.append(card);
@@ -40,7 +42,10 @@
   for(const item of [{url:room.imageUrl,caption:room.name},...(Array.isArray(room.gallery)?room.gallery:[])]){
    const url=ui.photoUrl(data,'room-types',room.id,item?.url);if(url&&!seen.has(url)){seen.add(url);photos.push({url,caption:typeof item.caption==='string'&&item.caption.trim()?item.caption:room.name})}
   }
-  if(photos.length){media.append(ui.photoPreview(photos[0].url,photos[0].caption));const gallery=el('div',null,'room-detail-gallery');for(const photo of photos.slice(1)){const figure=el('figure');figure.append(ui.photoPreview(photo.url,photo.caption),el('figcaption',photo.caption));gallery.append(figure)}if(gallery.children.length)media.append(gallery)}else media.append(el('p','No room photos have been published.','room-detail-no-photo'));
+  if(photos.length){media.append(ui.photoPreview(photos[0].url,photos[0].caption));const gallery=el('div',null,'room-detail-gallery');for(const photo of photos.slice(1)){const figure=el('figure');figure.append(ui.photoPreview(photo.url,photo.caption),el('figcaption',photo.caption));gallery.append(figure)}if(gallery.children.length)media.append(gallery)}else{
+   const refs=window.HotelReferenceMedia?.roomSet(data,room.name)||[];
+   if(refs.length){media.append(el('p','Illustrative photographs. Ask the hotel to confirm the actual room.','note'));media.append(window.HotelReferenceMedia.figure(refs[0],true));const gallery=el('div',null,'room-detail-gallery');for(const photo of refs.slice(1))gallery.append(window.HotelReferenceMedia.figure(photo,true));if(gallery.children.length)media.append(gallery);}else media.append(el('p','No room photos have been published.','room-detail-no-photo'));
+  }
   const facts=el('div',null,'facts');facts.append(el('span','Capacity: up to '+room.capacity+' guests'));
   copy.append(el('p','Rooms & suites','eyebrow'),el('h1',room.name),el('p',ui.money(room.nightlyRateMinor,data.currency)+' / night','rooms-price'),facts,el('p','Choose dates to check availability and your total. Rates are rechecked before payment.','muted'),href('Book now',booking(room)),href('All rooms','/rooms.html','button outline'));
   layout.append(media,copy);root.append(layout);document.title=room.name+' | '+(window.HotelPropertyUI?.profile(data)?.name||'Hotel');

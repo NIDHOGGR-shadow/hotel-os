@@ -64,3 +64,55 @@
  }
  window.HotelCatalogUI=Object.freeze({currency,validCatalog,money,photoUrl,room,photoPreview});
 })();
+
+
+// Licensed illustrative media is intentionally scoped to Samuel's generic Hotel OS
+// showcase at its existing hostname. It never enters the property catalog or checkout.
+(()=>{
+ const base='/reference-media/';
+ const genericHost='hotel-os-livid.vercel.app';
+ function enabled(data,hostname=window.location?.hostname){
+  if(hostname!==genericHost||!window.HotelCatalogUI.validCatalog(data))return false;
+  if(data.publicProfile===null||data.publicProfile===undefined)return true;
+  const profile=window.HotelPropertyUI?.profile(data);
+  return !!profile&&/^hotel\.?$/i.test(profile.name);
+ }
+ const sets=Object.freeze({
+  bungalow:Object.freeze([['bungalow-bedroom-1','Bedroom'],['bungalow-bedroom-2','Bedroom from another angle'],['bungalow-bathroom','Bathroom'],['bungalow-balcony','Balcony']]),
+  standard:Object.freeze([['california-room-a-2','Bedroom'],['california-room-a-1','Seating and window']]),
+  suite:Object.freeze([['suite-living-room-2','Suite bedroom'],['suite-living-room-1','Suite lounge']])
+ });
+ function roomSet(data,name,hostname){
+  if(!enabled(data,hostname)||typeof name!=='string')return [];
+  const n=name.toLowerCase().trim();
+  const key=/\bbungalow\b/.test(n)?'bungalow':/\bsuite\b/.test(n)?'suite':/\bstandard\b/.test(n)?'standard':null;
+  return key?sets[key].map(([id,caption])=>Object.freeze({id,caption,url:base+id+'.webp'})):[];
+ }
+ function dish(data,name,hostname){
+  if(!enabled(data,hostname)||typeof name!=='string')return null;
+  const n=name.toLowerCase().trim();let id=null;
+  if(/\bjollof\b/.test(n)&&/\bchicken\b/.test(n))id='nigerian-jollof-chicken';
+  else if(/\bfried rice\b/.test(n)&&/\bchicken\b/.test(n))id='fried-rice-and-chicken';
+  else if(/\bgrilled fish\b/.test(n))id='grilled-fish';
+  else if(/\bgrilled chicken\b/.test(n))id='grilled-chicken';
+  else if(/\b(?:english|continental) breakfast\b/.test(n))id='breakfast';
+  else if(/\bchocolate cake\b/.test(n))id='chocolate-cake';
+  else if(/\borange juice\b/.test(n))id='orange-juice';
+  return id?Object.freeze({id,url:base+id+'.webp',caption:'Illustrative dish photograph'}):null;
+ }
+ function credit(id,label='Illustrative photo'){
+  const a=document.createElement('a');a.href=base+'credits.html#'+encodeURIComponent(id);
+  a.className='reference-photo-credit';a.textContent=label;return a;
+ }
+ function figure(photo,enlarge=false){
+  const fig=document.createElement('figure');fig.className='reference-photo';
+  const caption=document.createElement('figcaption');caption.append(credit(photo.id));
+  if(enlarge)fig.append(window.HotelCatalogUI.photoPreview(photo.url,'Illustrative photograph: '+photo.caption));
+  else{
+   const img=document.createElement('img');img.alt='Illustrative photograph: '+photo.caption;img.loading='lazy';img.decoding='async';img.src=photo.url;
+   img.addEventListener('error',()=>{const p=document.createElement('p');p.className='room-detail-no-photo';p.textContent='Photo unavailable';img.replaceWith(p);},{once:true});fig.append(img);
+  }
+  fig.append(caption);return fig;
+ }
+ window.HotelReferenceMedia=Object.freeze({enabled,roomSet,dish,credit,figure});
+})();

@@ -1,0 +1,61 @@
+name: Verified welcome media import and browser acceptance
+on:
+  push:
+    branches: ['refine/hotel-os-welcome-media-20261209']
+    paths-ignore: ['reference-media/**']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  verify:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/refine/hotel-os-welcome-media-20261209'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Import exact previously reviewed artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --silent --show-error --location --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/NIDHOGGR-shadow/hotel-os/actions/artifacts/16311298358/zip" -o "$RUNNER_TEMP/reference-media.zip"
+          python3 scripts/import-reference-media.py "$RUNNER_TEMP/reference-media.zip"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Exact source regression
+        run: |
+          tests=()
+          for file in tests/*.test.mjs; do
+            if [[ "$file" != "tests/live-production-smoke.test.mjs" ]]; then tests+=("$file"); fi
+          done
+          node --experimental-strip-types --test "${tests[@]}"
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Actual media playback and responsive acceptance
+        run: |
+          npm install --prefix "$RUNNER_TEMP/media-browser" --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.57.0
+          export HOTEL_QA_PLAYWRIGHT="$RUNNER_TEMP/media-browser/node_modules/playwright-core"
+          export HOTEL_QA_CHROME="$(command -v google-chrome || command -v chromium)"
+          test -x "$HOTEL_QA_CHROME"
+          node tests/welcome-video.browser.mjs
+      - name: Preserve screenshots and tested assets
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-welcome-media
+          path: |
+            welcome-video-evidence/
+            reference-media/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Commit verified actual media to the isolated feature branch
+        run: |
+          test "$GITHUB_REF" = "refs/heads/refine/hotel-os-welcome-media-20261209"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git config user.name 'Hotel OS media verification'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- reference-media
+          git diff --cached --quiet && exit 0
+          git commit -m "Include verified licensed reference images and welcome video bytes"
+          git push origin HEAD:refs/heads/refine/hotel-os-welcome-media-20261209
