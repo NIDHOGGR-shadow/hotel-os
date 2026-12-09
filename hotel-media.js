@@ -55,7 +55,7 @@
     }catch(error){if(error?.message&&/^(Photo |Image resizing)/.test(error.message))throw error;throw Error('Could not read or resize this image. Select a valid smaller photo.');}
     finally{bitmap?.close();}
   }
-  async function upload(file,kind,itemId){
+  async function upload(file,kind,itemId,gallery=false,caption=''){
     if(!file)return null;
     if(!session||!['owner','manager'].includes(currentRole))throw Error('Only an owner or manager can upload catalog photos.');
     if(!['room-types','menu-items'].includes(kind)||!uuid.test(itemId)||!uuid.test(config?.propertyId||''))throw Error('Invalid image destination.');
@@ -76,7 +76,8 @@
       throw Error('Could not upload the photo. Please try again.');
     }
     if(!staffCurrent(scope))throw Error('Staff session changed before the photo could be assigned.');
-    await operations('set_catalog_image',{p_property:scope.property,p_kind:kind,p_entity:itemId,p_path:path});
+    if(gallery){const result=await operations('manage_catalog_photo',{p_property:scope.property,p_kind:kind,p_entity:itemId,p_action:'add',p_path:path,p_caption:caption});if(!uuid.test(result?.data||''))throw Error('Photo was uploaded, but gallery assignment was not confirmed. Reload before retrying.');}
+    else await operations('set_catalog_image',{p_property:scope.property,p_kind:kind,p_entity:itemId,p_path:path});
     if(!staffCurrent(scope))throw Error('Staff session changed after upload. Reload the saved records.');
     return url(path);
   }

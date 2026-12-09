@@ -46,7 +46,7 @@
           msg('menuStatus',photoWarning?'Dish saved, but photo upload failed: '+photoWarning:'Dish and optional photo updated.',!photoWarning);
         }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
       });
-      card.append(form);menuRoot.append(card);
+      card.append(form);if(window.HotelGalleryAdmin)card.append(window.HotelGalleryAdmin.editor('menu-items',item));menuRoot.append(card);
     }
     const stockRoot=el('stockAdminList'),overview=maybeEl('stockOverview');
     stockRoot.replaceChildren();
