@@ -39,14 +39,14 @@
       {url:'/', label:'Home', icon:'⌂'},
       {url:'/rooms.html', label:'Rooms', icon:'▣'},
       {url:'/book.html', label:'Book Now', icon:'▤'},
+      {url:'/stay.html', label:'My Stay'},
       {url:'/dining.html', label:'Dining', icon:'♨'},
-      {url:'/experiences.html', label:'Amenities'},
+      {url:'/experiences.html', label:'Health & Wellness'},
       {url:'/events.html', label:'Events'},
       {url:'/services.html', label:'Guest services'},
       {url:'/gallery.html', label:'Gallery'},
       {url:'/contact.html', label:'Contact'},
       {url:'/support.html', label:'Feedback & support'},
-      {url:'/stay.html', label:'My Stay'},
       {url:'/receipts.html', label:'My receipts', icon:'▤'},
       {url:'/about.html', label:'About the hotel'},
       {url:'/offers.html', label:'Offers'},
@@ -71,15 +71,15 @@
       if (currentPath === item.url) a.setAttribute('aria-current', 'page');
       return a;
     };
-    const amenities = routes.find(item=>item.url==='/experiences.html');
+    const wellness = routes.find(item=>item.url==='/experiences.html');
     const desktopNav = nav.querySelector('.nav-links, .navlinks');
     if (desktopNav) {
       desktopNav.setAttribute('aria-label','Main guest navigation');
       const link=desktopNav.querySelector('a[href="/experiences.html"]');
       if(link){
-        link.textContent=amenities.label;
-        if(currentPath===amenities.url)link.setAttribute('aria-current','page');
-      }else desktopNav.append(anchor(amenities,''));
+        link.textContent=wellness.label;
+        if(currentPath===wellness.url)link.setAttribute('aria-current','page');
+      }else desktopNav.append(anchor(wellness,''));
     }
     if (desktopNav && !desktopNav.querySelector('a[href="/"]')) desktopNav.prepend(anchor(routes[0], ''));
     if (desktopNav && !desktopNav.querySelector('a[href="/stay.html"]')) {
@@ -116,7 +116,7 @@
     const mobile = document.createElement('nav');
     mobile.className = 'hotel-bottom-nav';
     mobile.setAttribute('aria-label','Quick guest navigation');
-    [...routes.slice(0,3),routes.find(item=>item.url==='/stay.html'),amenities].forEach(item => mobile.append(anchor(item, 'hotel-bottom-link')));
+    [...routes.slice(0,4),wellness].forEach(item => mobile.append(anchor(item, 'hotel-bottom-link')));
     const more = document.createElement('button');
     more.className = 'hotel-bottom-link hotel-more';
     more.type = 'button';
@@ -247,7 +247,7 @@
     if (actions) actions.prepend(picker);
     else if (hamburger) hamburger.before(picker);
     else nav.append(picker);
-    picker.before(anchor(amenities,'hotel-tablet-amenities'));
+    picker.before(anchor(wellness,'hotel-tablet-amenities'));
     toggle.addEventListener('click', () => {
       palette.hidden = !palette.hidden;
       toggle.setAttribute('aria-expanded',String(!palette.hidden));
