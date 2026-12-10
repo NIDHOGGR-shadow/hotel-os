@@ -57,14 +57,14 @@ test('unpaid checkout holds stay visible without check-in or checkout actions',(
 });
 test('a room data failure leaves the verified owner in the management workspace',async()=>{
  const staffTab={},messages={},opened=[],views=[];
- let loadedTeam=false;
+ let loadedTeam=false,failRead;
  const context=vm.createContext({
   staffScope:()=>scope,validateStaff:async()=> 'owner',requireSession(){},sessionCurrent:()=>true,
   maybeEl:id=>id==='managementTab-staff'?staffTab:null,el:()=>({append(){}}),
   loggedIn:view=>views.push(view),openManagementTab:tab=>opened.push(tab),
   location:{search:''},URLSearchParams,msg:(id,text)=>{messages[id]=text;},
   loadEnquiries(){},loadStaffMembers(){loadedTeam=true;},loadStaffInvites(){},
-  loadData:async()=>{throw Error('Room records unavailable');}
+  loadData:()=>new Promise((resolve,reject)=>{failRead=reject;})
  });
  const enter=source.slice(source.indexOf('async function enterDashboard('),source.indexOf('async function init('));
  await vm.runInContext(enter+'\nenterDashboard()',context);
@@ -73,6 +73,8 @@ test('a room data failure leaves the verified owner in the management workspace'
  assert.equal(staffTab.hidden,false);
  assert.equal(loadedTeam,true);
  assert.equal(messages.loginStatus,'');
+ failRead(Error('Room records unavailable'));
+ await Promise.resolve();
  assert.match(messages.actionStatus,/Refresh records/);
 });
 test('directory coverage and failed lookup are visibly disclosed and both staff and owner search use the canonical guest name',()=>{

@@ -1729,10 +1729,9 @@ async function enterDashboard(){
     msg('actionStatus','',true);
     void loadEnquiries('enquiriesList');
     if(role==='owner'){void loadStaffMembers();void loadStaffInvites();}
-    try{await loadData();}
-    catch{
+    void loadData().catch(()=>{
       if(sessionCurrent(scope))msg('actionStatus','Room and reservation records could not be loaded. Use Refresh records to try again.');
-    }
+    });
   }else{
     loggedIn('staff');
     await loadStaffWorkspace();
