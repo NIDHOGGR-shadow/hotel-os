@@ -25,7 +25,7 @@ function harness({now=new Date(2030,2,9,12),checkIn='',checkOut='',guestCount='2
 test('Homepage uses an external public navigation script and real room catalog',()=>{
   assert.doesNotThrow(()=>new Script(source));
   assert.match(html,/<script src="\/home\.js" defer><\/script>/);
-  assert.match(html,/<script src="\/live-room-catalog\.js" defer><\/script>/);
+  assert.match(html,/<script src="\/live-room-catalog\.js(?:\?[^"\s]+)?" defer><\/script>/);
   assert.match(realCatalog,/fetch\('\/api\/public-catalog'/);
   assert.match(html,/id="roomGrid" aria-busy="true"/);
   assert.doesNotMatch(html+source,/id="(?:appView|appContent|navStaff|mobileStaff|footerStaff|modalBody)"|\b(?:initialState|roomInventory|renderRoomCards|availableDemoRooms|confirmReservation|activateApp|resetDemo)\s*[=(]|Sample Guest|SAMPLE DATA|New demo reservation/);

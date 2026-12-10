@@ -2,7 +2,7 @@
 (()=>{
  const wrap=document.getElementById('welcomeBackdrop'),poster=document.getElementById('welcomePoster'),video=document.getElementById('welcomeVideo'),api=window.HotelReferenceMedia;
  if(!wrap||!poster||!video||!api)return;
- const credit=document.getElementById('welcomeMediaCredit'),hero=wrap.parentElement;
+ const hero=wrap.parentElement;
  const {conserveData}=window.HotelCatalogUI;
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)'),connection=navigator.connection;
  let active=null,visible=false,initialReady=false,posterReady=false,started=false,version=0,stopTimer;
@@ -38,7 +38,6 @@
  function clear(){
   version++;active=null;posterReady=false;started=false;unloadVideo();
   poster.hidden=true;poster.removeAttribute('src');wrap.hidden=true;
-  if(credit)credit.hidden=true;
   delete hero.dataset.referenceHero;
  }
  function source(data){
@@ -46,11 +45,11 @@
   if(profile?.heroVideoUrl){
    let image=profile.heroUrl||null;
    if(!image)for(const r of (data.roomTypes||[])){image=window.HotelCatalogUI?.photoUrl(data,'room-types',r.id,r.imageUrl);if(image)break;}
-   return {url:profile.heroVideoUrl,poster:image,illustrative:false};
+   return {url:profile.heroVideoUrl,poster:image};
   }
   // An explicit removal suppresses the optional stock welcome clip.
   if(profile&&Object.hasOwn(profile,'heroVideoUrl'))return null;
-  if(api.enabled(data))return {url:'/reference-media/lobby-welcome.mp4',poster:'/reference-media/lobby-welcome.jpg',illustrative:true};
+  if(api.enabled(data))return {url:'/reference-media/lobby-welcome.mp4',poster:'/reference-media/lobby-welcome.jpg'};
   return null;
  }
  function render(data){
@@ -58,7 +57,6 @@
   if(!next){if(active)clear();return;}
   if(active?.url===next.url&&active?.poster===next.poster)return;
   clear();active=next;hero.dataset.referenceHero='true';wrap.hidden=false;
-  if(credit)credit.hidden=!next.illustrative;
   posterReady=!next.poster;
   if(next.poster){poster.hidden=false;poster.fetchPriority='high';poster.src=next.poster;}
   void reconcile();

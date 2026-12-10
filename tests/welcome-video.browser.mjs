@@ -52,7 +52,7 @@ try{
   assert.equal(await page.locator('.hero-content .hero-book-now').getAttribute('href'),'/book.html');
   assert.equal(await page.locator('#experienceCTA').getAttribute('href'),'#experiences');
   assert.equal(await page.locator('#welcomeVideoToggle, #welcomeReferenceLabel').count(),0);
-  assert.equal(await page.locator('footer #welcomeMediaCredit').isVisible(),true);
+  assert.equal(await page.locator('footer #referenceMediaCredits').isVisible(),true);
   await page.waitForFunction(()=>document.querySelector('#welcomeVideo').paused);
   assert.ok(await page.locator('#welcomeVideo').evaluate(v=>v.currentTime>0&&v.currentTime<5&&!v.hidden));
   await page.locator('#roomGrid .reference-photo').first().waitFor();assert.equal(await page.locator('#roomGrid .reference-photo').count(),2);
@@ -73,7 +73,7 @@ try{
  const actual=await contextFor(834,'no-preference','https://other-hotel.example',propertyVideo);
  const actualPage=await actual.context.newPage();await actualPage.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await actualPage.locator('#welcomeBackdrop').waitFor();
  await actualPage.waitForFunction(()=>document.querySelector('#welcomeVideo').currentTime>.15&&!document.querySelector('#welcomeVideo').hidden,{},{timeout:15000});
- assert.equal(await actualPage.locator('footer #welcomeMediaCredit').isVisible(),false);assert.ok(actual.requests()>0);
+ assert.equal(await actualPage.locator('footer #referenceMediaCredits').isVisible(),false);assert.ok(actual.requests()>0);
  await actualPage.evaluate(()=>window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:{...HotelPropertyUI.catalogData,publicProfile:{...HotelPropertyUI.catalogData.publicProfile,heroVideoUrl:null}}})));
  await actualPage.waitForFunction(()=>document.querySelector('#welcomeBackdrop').hidden&&!document.querySelector('#welcomeVideo').hasAttribute('src'));
  await actual.context.close();
