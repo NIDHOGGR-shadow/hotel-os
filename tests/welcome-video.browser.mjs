@@ -28,15 +28,29 @@ async function contextFor(width,reducedMotion,origin=host,data=catalog){
  return {context,requests:()=>videoRequests};
 }
 try{
- for(const width of [390,834,1440]){
+ for(const width of [320,390,834,1440,1920]){
   const {context,requests}=await contextFor(width,'no-preference');
   const page=await context.newPage();await page.goto(host+'/',{waitUntil:'domcontentloaded'});
   await page.locator('#welcomeMediaControls').waitFor();
   await page.waitForFunction(()=>document.querySelector('#welcomeVideo').currentTime>.15&&!document.querySelector('#welcomeVideo').hidden,{},{timeout:15000});
   assert.ok(requests()>0);assert.ok(await page.locator('#welcomeVideo').evaluate(v=>v.muted&&v.loop&&v.playsInline));
   assert.equal(await page.locator('.hero-content').evaluate(e=>e.contains(document.querySelector('#welcomeVideo'))),true);
-  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);assert.equal(overflow,false);
-  assert.ok(await page.locator('.hero-content .hero-book-now').isVisible());
+  const layout=await page.evaluate(()=>{
+   const bounds=selector=>document.querySelector(selector).getBoundingClientRect().toJSON();
+   return {width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,
+    hero:bounds('.hero-content'),video:bounds('#welcomeVideo'),title:bounds('#home-title'),
+    book:bounds('.hero-book-now'),explore:bounds('#experienceCTA'),booking:bounds('#heroBooking')};
+  });
+  const center=box=>box.left+box.width/2;
+  assert.ok(layout.scrollWidth<=layout.width+2,`Page overflows at ${width}px`);
+  assert.ok(Math.abs(layout.video.left)<=1&&Math.abs(layout.video.right-layout.width)<=1,`Video must span the viewport at ${width}px`);
+  assert.equal(layout.video.height,layout.hero.height);
+  assert.ok(Math.abs(center(layout.title)-layout.width/2)<=1);
+  assert.ok(Math.abs((layout.book.left+layout.explore.right)/2-layout.width/2)<=1);
+  assert.ok(Math.abs(layout.book.top-layout.explore.top)<=1&&layout.book.top>layout.hero.top+layout.hero.height*.55);
+  assert.ok(layout.booking.top>=layout.hero.bottom&&layout.booking.top-layout.hero.bottom<=28);
+  assert.equal(await page.locator('.hero-content .hero-book-now').getAttribute('href'),'/book.html');
+  assert.equal(await page.locator('#experienceCTA').getAttribute('href'),'#experiences');
   await page.locator('#welcomeVideoToggle').click();await page.waitForFunction(()=>document.querySelector('#welcomeVideo').paused);
   assert.equal(await page.locator('#welcomeVideoToggle').getAttribute('aria-label'),'Play background video');
   assert.equal((await page.locator('#welcomeVideoToggle').innerText()).trim(),'');
@@ -66,5 +80,5 @@ try{
  await actualPage.evaluate(()=>window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:{...HotelPropertyUI.catalogData,publicProfile:{...HotelPropertyUI.catalogData.publicProfile,heroVideoUrl:null}}})));
  await actualPage.waitForFunction(()=>document.querySelector('#welcomeMediaControls').hidden&&!document.querySelector('#welcomeVideo').hasAttribute('src'));
  await actual.context.close();
- console.log('Welcome background playback, pause, reduced-motion fallback, 3 viewports, room sets and host isolation PASS');
+ console.log('Welcome background playback, pause, reduced-motion fallback, 5 viewports, room sets and host isolation PASS');
 }finally{await browser.close();}
