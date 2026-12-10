@@ -1,0 +1,27 @@
+name: Full width homepage QA
+on:
+  push:
+    branches: ['qa/full-width-homepage']
+permissions:
+  contents: read
+jobs:
+  responsive:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Build the exact website files
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+      - name: Verify welcome video and viewport layout
+        run: |
+          npm install --prefix "$RUNNER_TEMP/media-browser" --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.57.0
+          export HOTEL_QA_PLAYWRIGHT="$RUNNER_TEMP/media-browser/node_modules/playwright-core"
+          export HOTEL_QA_CHROME="$(command -v google-chrome || command -v chromium)"
+          test -x "$HOTEL_QA_CHROME"
+          node tests/welcome-video.browser.mjs
