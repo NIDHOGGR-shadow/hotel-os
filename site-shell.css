@@ -398,7 +398,6 @@ html:not([data-hotel-dining=true]) a[href^="/dining.html"],html:not([data-hotel-
 .amenity-detail-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(22px,4vw,56px);align-items:start}
 .amenity-photo{margin:0}
 .amenity-photo img{display:block;width:100%;height:auto;aspect-ratio:14/9;object-fit:cover;border-radius:8px;background:var(--paper)}
-.amenity-photo figcaption{margin-top:6px;color:var(--muted);font-size:.82rem}
 .amenity-detail-copy{min-width:0}
 .amenity-detail-copy section{margin-bottom:20px}
 .amenity-detail-copy h2{font-size:1.15rem;margin:0 0 8px}
