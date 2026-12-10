@@ -27,7 +27,7 @@ case "${1:-}" in
  migrate)
   shopt -s nullglob
   files=(supabase/migrations/*.sql)
-  test "${#files[@]}" -eq 78
+  test "${#files[@]}" -eq 79
   for file in "${files[@]}"; do
    printf 'APPLY %s\n' "$file"
    p "$db" -f "$file" >/dev/null
@@ -47,7 +47,7 @@ case "${1:-}" in
   historical=(supabase/migrations/202611*.sql)
   forward=(supabase/migrations/202612*.sql)
   test "${#historical[@]}" -eq 16
-  test "${#forward[@]}" -eq 62
+  test "${#forward[@]}" -eq 63
   for file in "${historical[@]}"; do
    p "$upgrade" -f "$file" >/dev/null
    if [[ "$file" == supabase/migrations/20261112214500_catalog_media_reservation_actions.sql ]]; then
@@ -60,7 +60,7 @@ case "${1:-}" in
    p "$upgrade" -f "$file" >/dev/null
   done
   p "$upgrade" -f tests/fixtures/production-history/legacy-gallery-assert.sql
-  echo "LEGACY_PRODUCTION_SHAPE_UPGRADE_PASS historical=16 legacy=1 forward=62"
+  echo "LEGACY_PRODUCTION_SHAPE_UPGRADE_PASS historical=16 legacy=1 forward=63"
   dump="$RUNNER_TEMP/hotel-os-legacy-upgrade.dump"
   pg pg_dump -Fc -f "$dump" "$upgrade"
   test -s "$dump"

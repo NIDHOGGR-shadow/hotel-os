@@ -12,87 +12,127 @@
   const tracker=document.querySelector('#service-status');
   const trackingForm=tracker?.querySelector('[data-service-tracking-form]');
   const trackingKey='hotel-os-latest-service-request';
-  const trackingLabels={
-    open:'Received. The hotel team will review your request.',
-    in_progress:'In progress. The hotel team is working on your request.',
-    resolved:'The hotel team marked this request as resolved.',
-    cancelled:'The hotel team closed this request as cancelled.'
+  const referencePattern=/^HREQ-[A-F0-9]{16}$/;
+  const tokenPattern=/^[a-f0-9]{64}$/;
+  const withoutSpacing=value=>value.replace(/\s/g,'');
+  const isTrackingReceipt=receipt=>referencePattern.test(receipt?.reference||'')&&tokenPattern.test(receipt?.token||'');
+  const copiedReceipt=value=>{
+    const pair=/^(HREQ-[a-f0-9]{16})([a-f0-9]{64})$/i.exec(withoutSpacing(value));
+    return pair?{reference:pair[1].toUpperCase(),token:pair[2].toLowerCase()}:null;
   };
-  const isTrackingReceipt=receipt=>/^HREQ-[A-F0-9]{16}$/.test(receipt?.reference||'')&&
-    /^[a-f0-9]{64}$/.test(receipt?.token||'');
-  let trackingReceipt=null,trackingVersion=0;
-  if(tracker){
-    try{
-      const savedReceipt=JSON.parse(sessionStorage.getItem(trackingKey)||'null');
-      if(isTrackingReceipt(savedReceipt))trackingReceipt=savedReceipt;
-    }catch{/* Tracking can still work on this page when storage is unavailable. */}
-  }
-  function renderTracking(){
-    if(!tracker||!trackingReceipt)return;
-    trackingVersion++;
-    tracker.querySelector('[data-check-service]').disabled=false;
-    const reference=tracker.querySelector('[data-service-reference]');
-    reference.hidden=false;
-    reference.textContent='Request '+trackingReceipt.reference;
-    if(trackingForm){
-      trackingForm.elements.namedItem('reference').value=trackingReceipt.reference;
-      trackingForm.elements.namedItem('token').value=trackingReceipt.token;
-    }
-    tracker.querySelector('[data-check-service]').hidden=false;
-    const clear=tracker.querySelector('[data-clear-service]');if(clear)clear.hidden=false;
-    tracker.querySelector('[data-service-status]').textContent='Check for the latest update from the hotel.';
-  }
-  trackingForm?.addEventListener('submit',event=>{
-    event.preventDefault();
-    if(!trackingForm.reportValidity())return;
-    const values=new FormData(trackingForm);
-    const receipt={reference:String(values.get('reference')||'').trim(),token:String(values.get('token')||'').trim()};
-    if(!isTrackingReceipt(receipt))return;
-    trackingReceipt=receipt;
-    try{sessionStorage.setItem(trackingKey,JSON.stringify(receipt));}catch{}
-    renderTracking();
-    tracker.querySelector('[data-check-service]').click();
-  });
-  tracker?.querySelector('[data-check-service]').addEventListener('click',async event=>{
-    const button=event.currentTarget,receipt=trackingReceipt;
-    if(!receipt||button.disabled)return;
-    const version=++trackingVersion;
+  const rememberReceipt=trackingForm?setupTracker():null;
+  function setupTracker(){
+    const referenceField=trackingForm.elements.namedItem('reference');
+    const tokenField=trackingForm.elements.namedItem('token');
+    const submit=trackingForm.querySelector('button[type="submit"]');
+    const clear=trackingForm.querySelector('[data-clear-service]');
+    const error=trackingForm.querySelector('#service-tracking-error');
     const output=tracker.querySelector('[data-service-status]');
-    button.disabled=true;
-    output.textContent='Checking request status…';
+    const labels={
+      open:'Received. The hotel team will review your request.',
+      in_progress:'In progress. The hotel team is working on your request.',
+      resolved:'The hotel team marked this request as resolved.',
+      cancelled:'The hotel team closed this request as cancelled.'
+    };
+    let version=0;
+    function clearError(){
+      error.hidden=true;
+      error.textContent='';
+      referenceField.removeAttribute('aria-invalid');
+      tokenField.removeAttribute('aria-invalid');
+    }
+    function invalid(field,message){
+      error.hidden=false;
+      error.textContent=message;
+      field.setAttribute('aria-invalid','true');
+      field.focus();
+    }
+    function resetStatus(){
+      version++;
+      output.textContent='';
+      submit.disabled=false;
+      clearError();
+    }
+    function fill(receipt){
+      referenceField.value=receipt.reference;
+      tokenField.value=receipt.token;
+      clear.hidden=false;
+    }
+    function remember(receipt){
+      resetStatus();
+      fill(receipt);
+      try{sessionStorage.setItem(trackingKey,JSON.stringify(receipt));}catch{}
+    }
     try{
-      const response=await fetch('/api/guest-enquiries',{
-        method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},
-        body:JSON.stringify({action:'track',...receipt}),signal:AbortSignal.timeout(10000)
-      });
-      const data=await response.json();
-      if(trackingReceipt!==receipt||version!==trackingVersion)return;
-      if(response.ok&&data.reference===receipt.reference&&Object.hasOwn(trackingLabels,data.status)){
-        const booking=data.booking;
-        const bookingLabels={confirmed:'Confirmed',in_progress:'In progress',exception:'Requires hotel attention',completed:'Completed'};
-        const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
-        const valid=booking&&Object.hasOwn(bookingLabels,booking.status)&&typeof booking.resourceName==='string'&&booking.resourceName.trim()&&/^\d{4}-\d{2}-\d{2}$/.test(booking.date||'')&&time.test(booking.startsAt||'')&&time.test(booking.endsAt||'');
-        output.textContent=valid
-          ?bookingLabels[booking.status]+': '+booking.resourceName+' on '+booking.date+' from '+booking.startsAt+' to '+booking.endsAt+' (hotel local time). '+(booking.status==='exception'?'Contact the hotel for an update on your arrangement.':trackingLabels[data.status])
-          :trackingLabels[data.status];
-      }else output.textContent=response.status===404
-        ?'This request is unavailable. Contact the hotel with your reference.'
-        :'Could not check status. Please try again.';
-    }catch{
-      if(trackingReceipt===receipt&&version===trackingVersion)output.textContent='Could not check status. Please try again.';
-    }finally{if(version===trackingVersion)button.disabled=false;}
-  });
-  tracker?.querySelector('[data-clear-service]')?.addEventListener('click',()=>{
-    trackingVersion++;trackingReceipt=null;
-    try{sessionStorage.removeItem(trackingKey);}catch{}
-    trackingForm?.reset();
-    const reference=tracker.querySelector('[data-service-reference]');reference.hidden=true;reference.textContent='';
-    const check=tracker.querySelector('[data-check-service]');check.hidden=true;check.disabled=false;
-    tracker.querySelector('[data-clear-service]').hidden=true;
-    tracker.querySelector('[data-service-status]').textContent='Tracking details cleared from this tab. This does not cancel your request.';
-    trackingForm?.elements.namedItem('reference')?.focus();
-  });
-  renderTracking();
+      const saved=JSON.parse(sessionStorage.getItem(trackingKey)||'null');
+      if(isTrackingReceipt(saved))fill(saved);
+    }catch{/* Tracking still works when storage is unavailable. */}
+    trackingForm.addEventListener('input',()=>{
+      resetStatus();
+      clear.hidden=!referenceField.value&&!tokenField.value;
+    });
+    trackingForm.addEventListener('paste',event=>{
+      const receipt=copiedReceipt(event.clipboardData?.getData('text')||'');
+      if(!receipt)return;
+      event.preventDefault();
+      resetStatus();
+      fill(receipt);
+    });
+    clear.addEventListener('click',()=>{
+      resetStatus();
+      try{sessionStorage.removeItem(trackingKey);}catch{}
+      trackingForm.reset();
+      clear.hidden=true;
+      output.textContent='Tracking details cleared from this tab.';
+      referenceField.focus();
+    });
+    trackingForm.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(submit.disabled)return;
+      clearError();
+      const reference=withoutSpacing(referenceField.value).toUpperCase();
+      const pair=copiedReceipt(tokenField.value);
+      if(pair&&reference&&reference!==pair.reference){
+        invalid(tokenField,'These copied tracking details belong to a different reference. Paste both values from the same confirmation.');
+        return;
+      }
+      const receipt=pair||{reference,token:withoutSpacing(tokenField.value).toLowerCase()};
+      if(!referencePattern.test(receipt.reference)){
+        invalid(referenceField,'Enter the request reference from your confirmation. It starts with HREQ.');
+        return;
+      }
+      if(!tokenPattern.test(receipt.token)){
+        invalid(tokenField,'Paste the full 64 character private code from your confirmation.');
+        return;
+      }
+      remember(receipt);
+      const attempt=++version;
+      submit.disabled=true;
+      output.textContent='Checking request status…';
+      try{
+        const response=await fetch('/api/guest-enquiries',{
+          method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},
+          body:JSON.stringify({action:'track',...receipt}),signal:AbortSignal.timeout(10000)
+        });
+        const data=await response.json();
+        if(attempt!==version)return;
+        if(response.ok&&data.reference===receipt.reference&&Object.hasOwn(labels,data.status)){
+          const booking=data.booking;
+          const bookingLabels={confirmed:'Confirmed',in_progress:'In progress',exception:'Requires hotel attention',completed:'Completed'};
+          const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+          const valid=booking&&Object.hasOwn(bookingLabels,booking.status)&&typeof booking.resourceName==='string'&&booking.resourceName.trim()&&/^\d{4}-\d{2}-\d{2}$/.test(booking.date||'')&&time.test(booking.startsAt||'')&&time.test(booking.endsAt||'');
+          output.textContent=valid
+            ?bookingLabels[booking.status]+': '+booking.resourceName+' on '+booking.date+' from '+booking.startsAt+' to '+booking.endsAt+' (hotel local time). '+(booking.status==='exception'?'Contact the hotel for an update on your arrangement.':labels[data.status])
+            :labels[data.status];
+        }else output.textContent=response.status===404
+          ?'We couldn’t find a request with those details. Check both values or contact the hotel with your reference.'
+          :'Could not check status. Please try again.';
+      }catch{
+        if(attempt===version)output.textContent='Could not check status. Please try again.';
+      }finally{if(attempt===version)submit.disabled=false;}
+    });
+    return remember;
+  }
   for(const form of forms){
     const search=new URLSearchParams(location.search),topic=form.elements.namedItem('topic'),venue=form.elements.namedItem('venuePreference');
     if(topic&&Array.from(topic.options).some(option=>option.value===search.get('topic')))topic.value=search.get('topic');
@@ -200,29 +240,31 @@
         const area=status(form,'Request received. Your reference is ','success');
         const reference=document.createElement('strong');reference.textContent=data.reference;
         area.append(reference,document.createTextNode(support?' — Received for private staff review. Keep this reference for follow-up. Nothing was published.':' — Pending confirmation. Keep this reference for your records.'));
-        const copy=document.createElement('button');copy.type='button';copy.className='button outline copy-reference';copy.textContent='Copy reference';
-        copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(data.reference);copy.textContent='Reference copied';}catch{copy.textContent='Select and copy the reference above';}});area.append(copy);
-        if(payload.kind==='service'&&isTrackingReceipt({reference:data.reference,token:data.trackingToken})){
+        function copyButton(value,label,success,fallback){
+          const button=document.createElement('button');
+          button.type='button';button.className='button outline copy-reference';button.textContent=label;
+          button.addEventListener('click',async()=>{
+            try{await navigator.clipboard.writeText(value);button.textContent=success;}
+            catch{button.textContent=fallback;}
+          });
+          return button;
+        }
+        area.append(copyButton(data.reference,'Copy reference','Reference copied','Select and copy the reference above'));
+        const receipt={reference:data.reference,token:data.trackingToken};
+        if(payload.kind==='service'&&isTrackingReceipt(receipt)){
           const access=document.createElement('p');
           access.className='service-tracking-code';
           access.append(document.createTextNode('Private tracking code: '));
-          const code=document.createElement('strong');code.textContent=data.trackingToken;access.append(code);
-          const copyAccess=document.createElement('button');copyAccess.type='button';copyAccess.className='button outline copy-reference';copyAccess.textContent='Copy tracking details';
-          copyAccess.addEventListener('click',async()=>{
-            try{await navigator.clipboard.writeText(data.reference+'\n'+data.trackingToken);copyAccess.textContent='Tracking details copied';}
-            catch{copyAccess.textContent='Select and copy the reference and private code above';}
-          });
-          access.append(document.createElement('br'),copyAccess);
+          const code=document.createElement('strong');code.textContent=receipt.token;access.append(code);
+          access.append(copyButton(receipt.token,'Copy private code','Private code copied','Select and copy the code above'));
           const note=document.createElement('small');note.textContent='Save both values now. The private code cannot be recovered if you lose it.';access.append(document.createElement('br'),note);
           area.append(access);
-        }
-        if(tracker&&payload.kind==='service'&&isTrackingReceipt({reference:data.reference,token:data.trackingToken})){
-          trackingReceipt={reference:data.reference,token:data.trackingToken};
-          try{sessionStorage.setItem(trackingKey,JSON.stringify(trackingReceipt));}catch{/* Keep the receipt in memory. */}
-          renderTracking();
-          const link=document.createElement('a');
-          link.className='button outline';link.href='#service-status';link.textContent='Track this request';
-          area.append(link);
+          if(rememberReceipt){
+            rememberReceipt(receipt);
+            const link=document.createElement('a');
+            link.className='button outline';link.href='#service-status';link.textContent='Track this request';
+            area.append(link);
+          }
         }
         area.tabIndex=-1;area.focus();
         submit.textContent='Request received';another.hidden=false;another.disabled=false;

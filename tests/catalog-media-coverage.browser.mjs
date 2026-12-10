@@ -39,6 +39,12 @@ async function decodeAll(page,selector,count){
   el.addEventListener('load',()=>{clearTimeout(t);resolve()},{once:true});el.addEventListener('error',()=>{clearTimeout(t);reject(Error('Photo error'))},{once:true});
  }));assert.ok(await img.evaluate(el=>el.naturalWidth>0));}
 }
+async function verifyCredits(page){
+ assert.doesNotMatch(await page.locator('body').innerText(),/\billustrative\b/i);
+ const credit=page.locator('footer #referenceMediaCredits');
+ await credit.waitFor();
+ assert.equal(await credit.getAttribute('href'),'/reference-media/credits.html');
+}
 try{
  for(const width of [390,834,1440]){
   const context=await session(width),page=await context.newPage();
@@ -48,35 +54,37 @@ try{
    assert.equal(await page.locator('#roomGrid .room-card').count(),4);
    assert.equal(await page.locator('#roomGrid .reference-photo').count(),2);
    assert.equal(await page.locator('#roomGrid .room-detail-no-photo').count(),0);
-   assert.equal(await page.locator('#welcomeMediaControls a').count(),0);
-   await page.locator('#welcomeMediaControls').waitFor();assert.equal(await page.locator('footer #welcomeMediaCredit').isVisible(),true);
-   assert.equal((await page.locator('#welcomeVideoToggle').innerText()).trim(),'');
-   assert.equal(await page.locator('#welcomeVideoToggle').getAttribute('aria-label'),'Play background video');
-   assert.equal(await page.locator('#welcomeVideoToggle').evaluate(b=>b.getBoundingClientRect().width>=44),true);
+   await page.locator('#welcomeBackdrop').waitFor();
+   assert.equal(await page.locator('footer #referenceMediaCredits').isVisible(),true);
+   assert.equal(await page.locator('#welcomeVideoToggle, #welcomeReferenceLabel').count(),0);
    await page.waitForFunction(()=>document.querySelector('#publishedHeroPhoto').naturalWidth>0);
    await page.screenshot({path:'catalog-media-coverage-evidence/home-'+width+'.png'});
    await decodeAll(page,'#roomGrid .room-card img',4);
    await page.locator('#publishedDiningPhoto').scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.querySelector('#publishedDiningPhoto').naturalWidth>0);
-   assert.equal(await page.locator('#diningMediaCredit').isVisible(),true);
+   assert.equal(await page.locator('#diningMediaCredit, #roomGrid .reference-photo figcaption').count(),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);
-   await page.goto(host+'/rooms.html',{waitUntil:'domcontentloaded'});await decodeAll(page,'#roomsGrid .card img',4);
-   await page.goto(host+'/room-details.html?roomTypeId='+uid(11),{waitUntil:'domcontentloaded'});await decodeAll(page,'#roomDetail .reference-photo img',3);
+   await verifyCredits(page);
+   await page.goto(host+'/rooms.html',{waitUntil:'domcontentloaded'});await decodeAll(page,'#roomsGrid .card img',4);await verifyCredits(page);
+   await page.goto(host+'/room-details.html?roomTypeId='+uid(11),{waitUntil:'domcontentloaded'});await decodeAll(page,'#roomDetail .reference-photo img',3);await verifyCredits(page);
    await page.goto(host+'/room-details.html?roomTypeId='+uid(13),{waitUntil:'domcontentloaded'});await decodeAll(page,'#roomDetail .reference-photo img',2);
    await page.goto(host+'/dining.html',{waitUntil:'domcontentloaded'});await page.locator('#menu').waitFor({state:'visible'});await decodeAll(page,'.priced-menu-item img',13);
    assert.equal(await page.locator('#table').isVisible(),false);assert.equal(await page.locator('[data-property-unavailable]').isVisible(),false);
    assert.equal(await page.locator('.priced-menu-item.menu-no-photo').count(),0);
+   await verifyCredits(page);
    await page.goto(host+'/gallery.html',{waitUntil:'domcontentloaded'});await decodeAll(page,'#propertyGallery img',20);
    assert.equal(await page.locator('#propertyGallery .reference-photo').count(),18);
+   await verifyCredits(page);
    await page.goto(host+'/book.html?checkIn=2026-12-12&checkOut=2026-12-14&guests=2',{waitUntil:'domcontentloaded'});
    if(await page.locator('#availableRooms .room-option').count()===0)await page.locator('#availabilityForm button[type=submit]').click();
    await decodeAll(page,'#availableRooms .room-option img',4);
    assert.equal(await page.locator('#availableRooms .reference-photo').count(),2);
+   await verifyCredits(page);
    await page.getByRole('button',{name:'Select room: Deluxe Room'}).click();await page.locator('#payForm').waitFor({state:'visible'});
    assert.equal(await page.locator('#amount').innerText(),new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2,maximumFractionDigits:2}).format(50000));
-   console.log('Actual room/dish image decode and welcome control coverage '+width+'px PASS');
+   console.log('Actual room/dish image decode and welcome background coverage '+width+'px PASS');
   }finally{await context.close();}
  }
  const c=await session(390,{...catalog,referenceMediaEnabled:false,referenceMenuEnabled:false},'https://other-hotel.example'),q=await c.newPage();
- await q.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await q.locator('#roomGrid .room-card').first().waitFor();assert.equal(await q.locator('#roomGrid .reference-photo').count(),0);assert.equal(await q.locator('#roomGrid .room-img-empty').count(),2);assert.equal(await q.locator('#welcomeMediaControls').isVisible(),false);await q.goto('https://other-hotel.example/dining.html',{waitUntil:'domcontentloaded'});await q.locator('[data-property-status]').waitFor();assert.equal(await q.locator('#menu').isVisible(),false);await c.close();
+ await q.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await q.locator('#roomGrid .room-card').first().waitFor();assert.equal(await q.locator('#roomGrid .reference-photo').count(),0);assert.equal(await q.locator('#roomGrid .room-img-empty').count(),2);assert.equal(await q.locator('#welcomeBackdrop').isVisible(),false);await q.goto('https://other-hotel.example/dining.html',{waitUntil:'domcontentloaded'});await q.locator('[data-property-status]').waitFor();assert.equal(await q.locator('#menu').isVisible(),false);await c.close();
  console.log('Property media priority and non-showcase isolation PASS');
 }finally{await browser.close();}

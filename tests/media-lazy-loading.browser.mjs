@@ -58,7 +58,7 @@ try{
   const s=await session(width,{holdHero:true});const page=await s.context.newPage();
   try{
    await page.goto(host+'/',{waitUntil:'domcontentloaded'});
-   await page.locator('#welcomeMediaControls').waitFor();
+   await page.locator('#welcomeBackdrop').waitFor();
    await page.waitForFunction(()=>document.querySelector('#publishedHeroPhoto').hasAttribute('src'));
    assert.ok(s.requests.includes(hero)||await page.locator('#publishedHeroPhoto').getAttribute('src')===hero);
    assert.equal(s.requests.includes(video),false,'video must not compete with the initial image');
@@ -78,7 +78,7 @@ try{
   const s=await session(390,settings),page=await s.context.newPage();
   try{
    await page.goto(host+'/',{waitUntil:'load'});
-   await page.locator('#welcomeMediaControls').waitFor();
+   await page.locator('#welcomeBackdrop').waitFor();
    const last=page.locator('#roomGrid .room-card img').last();
    await last.evaluate(img=>{
     window.scrollBy({top:img.getBoundingClientRect().top-innerHeight-50,behavior:'instant'});
@@ -87,12 +87,11 @@ try{
    assert.ok(await last.evaluate(img=>img.getBoundingClientRect().top>innerHeight));
    assert.equal(await last.getAttribute('src'),null,'a photo just below the viewport waits on a constrained connection');
    await scrollLoad(page,last,rooms.at(-1).imageUrl,s.requests);
-   await page.locator('#welcomeVideoToggle').scrollIntoViewIfNeeded();
+   await page.locator('#welcomeBackdrop').scrollIntoViewIfNeeded();
    assert.equal(s.requests.includes(video),false);
    assert.equal(await page.locator('#welcomeVideo').getAttribute('src'),null);
-   await page.locator('#welcomeVideoToggle').click();
-   await page.waitForFunction(()=>document.querySelector('#welcomeVideo').currentTime>.1);
-   assert.ok(s.requests.includes(video));
+   assert.equal(await page.locator('#welcomeVideoToggle').count(),0);
+   assert.equal(await page.locator('#welcomePoster').isVisible(),true);
   }finally{await s.context.close();}
  }
  const fast=await session(390),fastPage=await fast.context.newPage();

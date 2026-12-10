@@ -26,9 +26,10 @@ async function run(req,fetcher=remote(),config=env){
  return res.result();
 }
 test('Mutation actions are explicitly mapped and syntactically safe',()=>{
- assert.equal(Object.keys(actions).length,68);
+ assert.equal(Object.keys(actions).length,69);
  assert.equal(actions.manage_catalog_photo.fn,'hotel_manage_catalog_photo');
  assert.equal(actions.save_public_profile.fn,'hotel_save_public_profile');
+ assert.equal(actions.save_public_profile_amenities.fn,'hotel_save_public_profile_amenities');
  for(const [name,a] of Object.entries(actions)){
   assert.match(name,/^[a-z_]+$/);
   assert.match(a.fn,/^[a-z_]+$/);

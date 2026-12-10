@@ -129,7 +129,7 @@
 })();
 
 
-// Licensed illustrative media is intentionally scoped to Samuel's generic Hotel OS
+// Licensed reference media is intentionally scoped to Samuel's generic Hotel OS
 // showcase at its existing hostname. It never enters the property catalog or checkout.
 (()=>{
  const base='/reference-media/';
@@ -172,21 +172,26 @@
   else if(/\b(?:sweets|confections|confectionery)\b/.test(n))id='assorted-sweets';
   else if(/\bchocolate cake\b/.test(n))id='chocolate-cake';
   else if(/\borange juice\b/.test(n))id='orange-juice';
-  return id?Object.freeze({id,url:base+id+'.webp',caption:'Illustrative photograph: '+name}):null;
- }
- function credit(id,label='Illustrative photo'){
-  const a=document.createElement('a');a.href=base+'credits.html#'+encodeURIComponent(id);
-  a.className='reference-photo-credit';a.textContent=label;return a;
+  return id?Object.freeze({id,url:base+id+'.webp',caption:name}):null;
  }
  function figure(photo,enlarge=false,priority=false){
   const fig=document.createElement('figure');fig.className='reference-photo';
-  const caption=document.createElement('figcaption');caption.append(credit(photo.id));
-  if(enlarge)fig.append(window.HotelCatalogUI.photoPreview(photo.url,'Illustrative photograph: '+photo.caption,{priority}));
+  const caption='Reference photo: '+photo.caption;
+  if(enlarge)fig.append(window.HotelCatalogUI.photoPreview(photo.url,caption,{priority}));
   else{
-   const img=document.createElement('img');img.alt='Illustrative photograph: '+photo.caption;
+   const img=document.createElement('img');img.alt=caption;
    img.addEventListener('error',()=>{const p=document.createElement('p');p.className='room-detail-no-photo';p.textContent='Photo unavailable';img.replaceWith(p);},{once:true});fig.append(img);window.HotelCatalogUI.loadPhoto(img,photo.url,{priority});
   }
-  fig.append(caption);return fig;
+  return fig;
  }
- window.HotelReferenceMedia=Object.freeze({enabled,roomSet,dish,credit,figure});
+ window.HotelReferenceMedia=Object.freeze({enabled,roomSet,dish,figure});
+ if(window.HotelGuest?.catalog){
+  const credits=document.getElementById('referenceMediaCredits');
+  if(credits){
+   const update=data=>{credits.hidden=!enabled(data);};
+   window.addEventListener('hotel:property-updated',event=>update(event.detail));
+   window.addEventListener('hotel:property-unavailable',()=>update(null));
+   window.HotelGuest.catalog.then(update).catch(()=>update(null));
+  }
+ }
 })();

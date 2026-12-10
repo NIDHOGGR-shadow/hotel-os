@@ -1,3 +1,5 @@
+import {validAmenityDetails} from '../amenity-details.js';
+
 /** Server-only Hotel OS HTTP boundary. Never accepts a service-role key. */
 export interface Incoming {
   method?: string;
@@ -11,7 +13,7 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'room_market' | 'room_currency' | 'room_market_price' | 'review_decision' | 'public_profile' | 'profile_version' | 'service_department' | 'party_limit' | 'slot_count' | 'service_booking_status' | 'service_booking_note' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'gallery_action' | 'photo_caption' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'privacy_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
+type ParamType = 'amenity_details' | 'room_market' | 'room_currency' | 'room_market_price' | 'review_decision' | 'public_profile' | 'profile_version' | 'service_department' | 'party_limit' | 'slot_count' | 'service_booking_status' | 'service_booking_note' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'gallery_action' | 'photo_caption' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'privacy_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
@@ -27,6 +29,7 @@ export const resources = new Set([
 export const actions: Record<string,{fn:string;fields:Field[]}> = {
   moderate_guest_review:{fn:'hotel_moderate_guest_review',fields:[['p_property','uuid'],['p_review','uuid'],['p_expected_version','version'],['p_decision','review_decision']]},
   save_public_profile:{fn:'hotel_save_public_profile',fields:[['p_property','uuid'],['p_expected_version','profile_version'],['p_content','public_profile'],['p_published','boolean']]},
+  save_public_profile_amenities:{fn:'hotel_save_public_profile_amenities',fields:[['p_property','uuid'],['p_expected_version','profile_version'],['p_content','public_profile'],['p_published','boolean'],['p_amenities','amenity_details']]},
   set_feature:{fn:'set_hotel_feature',fields:[['p_property','uuid'],['p_feature','feature'],['p_enabled','boolean']]},
   list_staff_access:{fn:'hotel_list_staff_access',fields:[['p_property','uuid']]},
   update_staff_access:{fn:'hotel_update_staff_access',fields:[['p_property','uuid'],['p_user','uuid'],['p_expected_role','staff_role'],['p_expected_active','boolean'],['p_role','staff_role'],['p_active','boolean']]},
@@ -121,6 +124,10 @@ function check(type:ParamType,value:unknown):unknown {
   }
   if(type==='profile_version'){
     if(!Number.isSafeInteger(value)||Number(value)<0||Number(value)>=2147483646)throw new ApiError(422,'Invalid public profile version');
+    return value;
+  }
+  if(type==='amenity_details'){
+    if(!validAmenityDetails(value))throw new ApiError(422,'Invalid amenity details');
     return value;
   }
   if(type==='public_profile'){
@@ -269,7 +276,7 @@ export function validateAction(action:string,input:unknown):{fn:string;params:Re
       if(operation!=='caption'&&params.p_caption!=null)throw new ApiError(422,'Unexpected caption');
     }
   }
-  if(action==='save_public_profile'){
+  if(action==='save_public_profile'||action==='save_public_profile_amenities'){
     const content=params.p_content as Record<string,unknown>;
     const prefix=String(params.p_property).toLowerCase()+'/property-media/';
     for(const field of ['logoPath','heroPath']){

@@ -8,7 +8,7 @@ test('room results use validated, property-matched published photos and retain t
  assert.match(js,/ui\.photoUrl\(catalog,'room-types',room\.id,entry\.imageUrl\)/);
  assert.match(js,/money\(room\.nightlyRateMinor\*query\.nights,query\.currency\)/);
  assert.match(html,/id="payButton"/);assert.match(html,/id="amount"/);
- assert.match(html,/src="\/public-catalog-ui\.js"/);
+ assert.match(html,/src="\/public-catalog-ui\.js(?:\?[^"\s]+)?"/);
 });
 test('direct contact actions are accessible and receipt lookup is retained',()=>{
  const js=read('site-shell.js'),html=read('receipts.html');

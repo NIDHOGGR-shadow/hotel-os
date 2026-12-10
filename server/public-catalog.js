@@ -19,6 +19,19 @@ export async function handlePublicCatalog(req,res,env=process.env,request=fetch)
   if(!base||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base)||!key||key.length<20||!UUID.test(property||''))
     return reply(res,503,{error:'Hotel inventory has not been connected to a property. Rooms cannot be booked yet.'});
   const headers=supabaseAdminHeaders(admin);
+  async function loadPublishedProfile(){
+    const url=base+'/rest/v1/hotel_public_profiles?property_id=eq.'+encodeURIComponent(property)+'&published=eq.true&limit=2&select=property_id,content,published,version';
+    const options={headers,signal:AbortSignal.timeout(10000)};
+    try{
+      const response=await request(url+',amenity_details',options);
+      if(response.ok)return await response.json();
+      if(response.status!==400)return null;
+      const error=await response.json().catch(()=>null);
+      if(error?.code!=='42703')return null;
+      const legacy=await request(url,options);
+      return legacy.ok?await legacy.json():null;
+    }catch{return null;}
+  }
   try{
     const usesMarkets=marketPricingEnabled(env);
     const requestedMarket=req.query?.market;
@@ -33,7 +46,7 @@ export async function handlePublicCatalog(req,res,env=process.env,request=fetch)
       request(base+'/rest/v1/properties?id=eq.'+encodeURIComponent(property)+'&select=id,timezone,currency&limit=2',{headers,signal:AbortSignal.timeout(10000)}).then(async response=>response.ok?response.json():[]).catch(()=>[]),
       request(base+'/rest/v1/menu_items?property_id=eq.'+encodeURIComponent(property)+'&active=eq.true&select=id,name,category,description,price_minor,image_path&order=category.asc,name.asc&limit=200',{headers,signal:AbortSignal.timeout(10000)}).then(async response=>response.ok?response.json():null).catch(()=>null),
       request(base+'/rest/v1/catalog_photos?property_id=eq.'+encodeURIComponent(property)+'&select=kind,entity_id,path,caption,position&order=position.asc&limit=1000',{headers,signal:AbortSignal.timeout(10000)}).then(async response=>response.ok?response.json():[]).catch(()=>[]),
-      request(base+'/rest/v1/hotel_public_profiles?property_id=eq.'+encodeURIComponent(property)+'&published=eq.true&select=property_id,content,published,version&limit=2',{headers,signal:AbortSignal.timeout(10000)}).then(async response=>response.ok?response.json():null).catch(()=>null),
+      loadPublishedProfile(),
       request(base+'/rest/v1/property_features?property_id=eq.'+encodeURIComponent(property)+'&feature=in.(restaurant,housekeeping)&select=property_id,feature,enabled&limit=2',{headers,signal:AbortSignal.timeout(10000)}).then(async response=>response.ok?response.json():null).catch(()=>null),
       request(base+'/rest/v1/rpc/hotel_list_public_reviews',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_property:property}),signal:AbortSignal.timeout(10000)}).then(async response=>response.ok?response.json():null).catch(()=>null),
       usesMarkets?request(base+'/rest/v1/rpc/hotel_public_room_market',{
@@ -71,6 +84,17 @@ export async function handlePublicCatalog(req,res,env=process.env,request=fetch)
     const referenceMenuEnabled=env.HOTEL_REFERENCE_MEDIA_ENABLED==='true'&&Array.isArray(profileResult)&&profileResult.length===0&&Array.isArray(featureResult)&&featureResult.filter(f=>f?.feature==='restaurant'&&f.property_id===property).length===1&&featureResult.some(f=>f?.property_id===property&&f.feature==='restaurant'&&f.enabled===true)&&Array.isArray(menu)&&menu.length>0;
     const roomPrice=room=>usesMarkets?marketResult.rates[room.id]:room[rateColumn];
     const roomMarket=usesMarkets?{key:marketResult.market,options:marketResult.options}:null;
-    return reply(res,200,{propertyId:property,reviews,referenceMenuEnabled,publicProfile:projectPublicProfile(profileResult,base,property,featureResult),referenceMediaEnabled:env.HOTEL_REFERENCE_MEDIA_ENABLED==='true'&&Array.isArray(profileResult),currency,...(roomMarket?{roomCurrency:marketResult.currency,roomMarket}:onlineCurrency==='USD'?{roomCurrency:onlineCurrency}:{}),today,timeZone,menu,roomTypes:rooms.filter(r=>UUID.test(r.id||'')&&typeof r.name==='string'&&r.name.length<=140&&Number.isSafeInteger(roomPrice(r))&&roomPrice(r)>0&&Number.isInteger(r.capacity)&&r.capacity>=1).map(r=>({id:r.id,name:r.name,capacity:r.capacity,nightlyRateMinor:roomPrice(r),roomCount:Number.isSafeInteger(r.rooms?.[0]?.count)?r.rooms[0].count:0,imageUrl:catalogImageUrl(base,property,'room-types',r.id,r.image_path),gallery:galleryFor('room-types',r.id)})).filter(r=>r.roomCount>0)});
+    const roomTypes=rooms.filter(r=>UUID.test(r.id||'')&&typeof r.name==='string'&&r.name.length<=140
+      &&Number.isSafeInteger(roomPrice(r))&&roomPrice(r)>0&&Number.isInteger(r.capacity)&&r.capacity>=1)
+      .map(r=>({id:r.id,name:r.name,capacity:r.capacity,nightlyRateMinor:roomPrice(r),
+        roomCount:Number.isSafeInteger(r.rooms?.[0]?.count)?r.rooms[0].count:0,
+        imageUrl:catalogImageUrl(base,property,'room-types',r.id,r.image_path),gallery:galleryFor('room-types',r.id)}))
+      .filter(r=>r.roomCount>0);
+    if(usesMarkets)roomTypes.sort((a,b)=>a.nightlyRateMinor-b.nightlyRateMinor||a.name.localeCompare(b.name));
+    const publicProfile=projectPublicProfile(profileResult,base,property,featureResult,new Set(roomTypes.map(room=>room.id)));
+    return reply(res,200,{propertyId:property,reviews,referenceMenuEnabled,publicProfile,
+      referenceMediaEnabled:env.HOTEL_REFERENCE_MEDIA_ENABLED==='true'&&Array.isArray(profileResult),currency,
+      ...(roomMarket?{roomCurrency:marketResult.currency,roomMarket}:onlineCurrency==='USD'?{roomCurrency:onlineCurrency}:{}),
+      today,timeZone,menu,roomTypes});
   }catch{return reply(res,503,{error:'Could not reach the hotel database.'});}
 }

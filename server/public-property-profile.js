@@ -1,3 +1,5 @@
+import {validAmenityDetails} from '../amenity-details.js';
+
 // Only published, exact-scope property data. No draft, audit or private fields.
 const UUID='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const assetName=new RegExp('^'+UUID+'\\.(jpg|jpeg|png|webp)$');
@@ -14,7 +16,7 @@ function video(base,property,path){
  if(typeof path!=='string'||!path.startsWith(prefix)||!new RegExp('^'+UUID+'\\.(mp4|webm)$').test(path.slice(prefix.length)))throw Error('Invalid property video');
  return base+'/storage/v1/object/public/hotel-promo-video/'+path.split('/').map(encodeURIComponent).join('/');
 }
-export function projectPublicProfile(rows,base,property,featureRows){
+export function projectPublicProfile(rows,base,property,featureRows,publicRoomIds=new Set()){
  if(!Array.isArray(rows)||rows.length!==1)return null;
  const row=rows[0],c=row?.content;
  if(row?.property_id!==property||row.published!==true||!Number.isSafeInteger(row.version)||row.version<1||!c||typeof c!=='object'||Array.isArray(c))return null;
@@ -25,5 +27,10 @@ export function projectPublicProfile(rows,base,property,featureRows){
  // Listing is not availability or confirmation. Existing operational flags can
  // only narrow visibility, never enable a service or change payment settings.
  const enabled=new Set(Array.isArray(featureRows)?featureRows.filter(f=>f?.property_id===property&&f.enabled===true).map(f=>f.feature):[]);
- try{return {version:row.version,name:c.name,description:c.description,address:c.address,email:c.email,phone:c.phone,logoUrl:image(base,property,c.logoPath),heroUrl:image(base,property,c.heroPath),...(Object.hasOwn(c,'heroVideoPath')?{heroVideoUrl:video(base,property,c.heroVideoPath)}:{}),listedServices:c.services.filter(s=>['dining','room_service'].includes(s)?enabled.has('restaurant'):['housekeeping','laundry'].includes(s)?enabled.has('housekeeping'):true)};}catch{return null;}
+ const amenityDetails=validAmenityDetails(row.amenity_details)
+  ?Object.fromEntries(Object.entries(row.amenity_details).flatMap(([key,detail])=>{
+   const roomTerms=detail.roomTerms.filter(term=>publicRoomIds.has(term.roomTypeId));
+   return roomTerms.length||detail.hours||detail.price||detail.accessibility||detail.rules?[[key,{...detail,roomTerms}]]:[];
+  })):null;
+ try{return {version:row.version,name:c.name,description:c.description,address:c.address,email:c.email,phone:c.phone,logoUrl:image(base,property,c.logoPath),heroUrl:image(base,property,c.heroPath),...(Object.hasOwn(c,'heroVideoPath')?{heroVideoUrl:video(base,property,c.heroVideoPath)}:{}),...(amenityDetails&&Object.keys(amenityDetails).length?{amenityDetails}:{}),listedServices:c.services.filter(s=>['dining','room_service'].includes(s)?enabled.has('restaurant'):['housekeeping','laundry'].includes(s)?enabled.has('housekeeping'):true)};}catch{return null;}
 }

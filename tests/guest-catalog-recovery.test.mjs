@@ -3,7 +3,19 @@ const env={SUPABASE_URL:'https://example.supabase.co',SUPABASE_SECRET_KEY:'sb_se
 function res(){let code,body;return {setHeader(){},status(v){code=v;return this},json(v){body=v;return this},get(){return {code,body}}}}
 test('catalog uses modern admin key and integer authoritative prices',async()=>{const out=res();const id='00000000-0000-4000-8000-000000000002';await handlePublicCatalog({method:'GET'},out,env,async(url,opts)=>{assert.equal(opts.headers.apikey,env.SUPABASE_SECRET_KEY);assert.equal(opts.headers.Authorization,undefined);if(url.includes('/properties?'))return Response.json([{id:env.HOTEL_PROPERTY_ID,currency:'NGN',timezone:'Africa/Lagos'}]);if(url.includes('/room_types?'))return Response.json([{id,name:'Standard Room',capacity:2,nightly_rate_minor:40000000,rooms:[{count:1}]}]);if(url.includes('/menu_items?'))return Response.json([{id,name:'Sweets',category:'Confections',description:'',price_minor:30000}]);return Response.json([])});assert.equal(out.get().code,200);assert.equal(out.get().body.menu[0].priceMinor,30000);assert.equal(out.get().body.roomTypes[0].nightlyRateMinor,40000000)});
 test('dining request returns a recorded reference only after RPC success',async()=>{const out=res();const requestKey='00000000-0000-4000-8000-000000000002';await handleGuestEnquiries({method:'POST',headers:{origin:'https://hotel.example','content-type':'application/json'},body:{requestKey,kind:'dining',topic:'table',guestName:'Test Guest',email:'test@example.invalid',preferredDate:'2030-12-01',preferredTime:'18:00',partySize:2,detail:'Window table'}},out,env,async(url,opts)=>{assert.match(url,/hotel_submit_enquiry$/);assert.equal(JSON.parse(opts.body).p_payload.partySize,2);return Response.json({recorded:true,reference:'HREQ-0000000000000001'})});assert.equal(out.get().code,200);assert.equal(out.get().body.status,'received')});
-test('primary guest pages load their stylesheet before paint and do not advertise sandbox checkout',()=>{for(const name of ['index.html','rooms.html','book.html','dining.html','contact.html','services.html','events.html']){const s=readFileSync(new URL('../'+name,import.meta.url),'utf8');assert.ok(s.includes('<head>')&&s.indexOf('src="/appearance-init.js"')<s.indexOf('href="/site-shell.css"')&&s.indexOf('href="/site-shell.css"')<s.indexOf('</head>'))}const book=readFileSync(new URL('../book.html',import.meta.url),'utf8');assert.ok(!book.includes('test-purchase.html'));const room=readFileSync(new URL('../rooms.html',import.meta.url),'utf8');assert.ok(room.includes('id="roomsGrid"'))});
+test('primary guest pages load their stylesheet before paint and do not advertise sandbox checkout',()=>{
+  for(const name of ['index.html','rooms.html','book.html','dining.html','contact.html','services.html','events.html']){
+    const source=readFileSync(new URL('../'+name,import.meta.url),'utf8');
+    const head=source.match(/<head>([\s\S]*?)<\/head>/)?.[1]??'';
+    const appearance=head.indexOf('src="/appearance-init.js"');
+    const stylesheet=head.search(/href="\/site-shell\.css(?:\?[^"\s]+)?"/);
+    assert.ok(appearance>=0&&stylesheet>appearance,`${name} must initialize appearance before loading the stylesheet`);
+  }
+  const book=readFileSync(new URL('../book.html',import.meta.url),'utf8');
+  assert.ok(!book.includes('test-purchase.html'));
+  const room=readFileSync(new URL('../rooms.html',import.meta.url),'utf8');
+  assert.ok(room.includes('id="roomsGrid"'));
+});
 
 test('feedback and complaint links select private topics accepted by the hotel enquiry endpoint', async () => {
   const contact = readFileSync(new URL('../contact.html', import.meta.url), 'utf8');
@@ -59,8 +71,12 @@ test('guest service form submits only listed topics and preserves availability e
     body: { ...body, topic }
   }, out, env, adapter);
 
-  for (const topic of ['housekeeping', 'room_service', 'transport']) {
-    assert.ok(services.includes(`href="/services.html?topic=${topic}#request-service"`));
+  const experiences = readFileSync(new URL('../experiences.html', import.meta.url), 'utf8');
+  const amenities = ['gym', 'spa', 'cosmetics', 'recreation', 'retail'];
+  for (const topic of amenities) {
+    assert.ok(experiences.includes(`href="/experiences.html?amenity=${topic}"`));
+  }
+  for (const topic of ['housekeeping', 'room_service', 'transport', ...amenities]) {
     assert.ok(services.includes(`<option value="${topic}">`));
     const out = res();
     await submit(out, topic, async (_url, options) => {
@@ -87,10 +103,9 @@ test('guest service form submits only listed topics and preserves availability e
 test('service tracking returns only status and requires the property-bound receipt token', async () => {
   const services = readFileSync(new URL('../services.html', import.meta.url), 'utf8');
   const guestScript = readFileSync(new URL('../guest-enquiries.js', import.meta.url), 'utf8');
-  assert.match(services, /data-service-tracking-form/);
-  assert.match(services, /name="reference"[^>]+pattern="HREQ-\[A-F0-9\]\{16\}"/);
-  assert.match(services, /name="token"[^>]+pattern="\[a-f0-9\]\{64\}"/);
-  assert.match(guestScript, /Copy tracking details/);
+  assert.match(services, /method="post" action="\/api\/guest-enquiries" novalidate data-service-tracking-form/);
+  assert.match(services, /name="token" type="password" required/);
+  assert.match(guestScript, /Copy private code/);
   assert.match(guestScript, /private code cannot be recovered/i);
   const key = '00000000-0000-4000-8000-000000000004';
   const reference = 'HREQ-0000000000000004';
