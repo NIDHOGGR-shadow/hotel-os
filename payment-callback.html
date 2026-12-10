@@ -101,12 +101,12 @@ const myStay=document.getElementById('myStay');
 const symbol=document.getElementById('symbol'),eyebrow=document.getElementById('eyebrow');
 function show(title,detail,kind='pending'){heading.textContent=title;description.textContent=detail;symbol.textContent=kind==='success'?'✓':kind==='failed'?'!':'…';eyebrow.textContent=kind==='success'?'Thank you for choosing us':kind==='failed'?'Payment update':'Your reservation';}
 function displayReceipt(data,confirmed,demo=false){
- if(!data||data.reference!==ref||data.currency!=='NGN'||!Number.isSafeInteger(data.amountMinor)||data.amountMinor<=0){receipt.hidden=true;print.hidden=true;downloadButton.hidden=true;return;}
+ if(!data||data.reference!==ref||!(data.currency==='NGN'||(data.currency==='USD'&&ref.startsWith('hotel-')&&provider==='paystack'))||!Number.isSafeInteger(data.amountMinor)||data.amountMinor<=0){receipt.hidden=true;print.hidden=true;downloadButton.hidden=true;return;}
  receipt.hidden=false;print.hidden=false;downloadButton.hidden=false;
  const qr=document.getElementById('roomReceiptQr');qr.hidden=!(confirmed&&!demo&&typeof data.qr==='string'&&data.qr.startsWith('data:image/png;base64,')&&(data.qrStatus===undefined||data.qrStatus==='ready'));if(!qr.hidden)qr.src=data.qr;else qr.removeAttribute('src');
  document.getElementById('roomReceiptQrHelp').hidden=!(confirmed&&!demo&&data.qrStatus==='unavailable'&&qr.hidden);
  document.querySelector('#receipt h2').textContent=demo?'Your test payment receipt':'Payment receipt';
- document.getElementById('paidAmount').textContent=new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(data.amountMinor/100);
+ document.getElementById('paidAmount').textContent=new Intl.NumberFormat('en-NG',{style:'currency',currency:data.currency}).format(data.amountMinor/100);
  document.getElementById('paidReference').textContent=data.reference;
  const date=typeof data.paidAt==='string'?new Date(data.paidAt):null;
  document.getElementById('paidAt').textContent=date&&!Number.isNaN(date.valueOf())?date.toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short'}):'Provider date unavailable';

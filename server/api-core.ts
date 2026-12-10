@@ -306,7 +306,7 @@ function safeDatabaseError(code:string|undefined,message:string|undefined,status
     'Reservation not found','Menu item not found','Unknown feature','Cannot finalize this order','Order has no items','Invalid report date',
     'Cannot mark no-show before check-in date','Please record a reason (at least 10 characters)',
     'Invalid image reference','Image upload not found','Catalog item not found',
-    'Invalid reservation policy','Invalid reservation change request','Only a confirmed NGN reservation can be changed',
+    'Invalid reservation policy','Invalid reservation change request','Only a confirmed reservation in a supported currency can be changed',
     'No original policy snapshot; manual review required','Outside the original reservation change window',
     'Cannot request no-show before scheduled arrival','Invalid replacement stay','Replacement quote unavailable',
     'Invalid reservation decision','Reservation change request not found','Invalid property currency',

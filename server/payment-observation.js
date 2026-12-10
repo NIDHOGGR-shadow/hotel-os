@@ -1,3 +1,4 @@
+import {supportsRoomCurrency} from './room-currency.js';
 import {paymentMode,readProviderJson,verifiedCharge,sameCharge} from './payment-integrity.js';
 
 const PROPERTY=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -36,10 +37,10 @@ async function readOne(base,headers,path,request){
 }
 // A verified checkout is historical payment evidence, not current room authority.
 export async function readCurrentStay(base,headers,property,session,request){
- if(!session||session.property_id!==property||!PROPERTY.test(session.reservation_id||'')||session.currency!=='NGN'||
+ if(!session||session.property_id!==property||!PROPERTY.test(session.reservation_id||'')||!supportsRoomCurrency(session.currency)||
     !Number.isSafeInteger(session.amount_minor)||session.amount_minor<=0)return null;
  const stay=await readOne(base,headers,'reservations?property_id=eq.'+encodeURIComponent(property)+'&id=eq.'+encodeURIComponent(session.reservation_id)+'&select=id,property_id,status,currency,total_minor&limit=2',request);
- if(!stay||stay.id!==session.reservation_id||stay.property_id!==property||stay.currency!=='NGN'||stay.total_minor!==session.amount_minor||
+ if(!stay||stay.id!==session.reservation_id||stay.property_id!==property||stay.currency!==session.currency||stay.total_minor!==session.amount_minor||
     !['confirmed','checked_in','checked_out','cancelled','no_show'].includes(stay.status))return null;
  return stay;
 }
@@ -56,7 +57,7 @@ export async function roomPaymentEvidence(base,headers,property,charge,request){
  if(typeof property!=='string'||!PROPERTY.test(property))throw Error('Invalid property configuration');
  const row=await readOne(base,headers,'hotel_checkout_sessions?reference=eq.'+encodeURIComponent(charge.reference)+'&property_id=eq.'+encodeURIComponent(property)+'&select=reference,property_id,status,amount_minor,currency,reservation_id&limit=2',request);
  if(!row)return pending;
- if(row.reference!==charge.reference||row.property_id!==property||row.currency!=='NGN'||charge.currency!=='NGN'||row.amount_minor!==charge.amount_minor||!ROOM_STATES.has(row.status))return review;
+ if(row.reference!==charge.reference||row.property_id!==property||!supportsRoomCurrency(row.currency)||charge.currency!==row.currency||row.amount_minor!==charge.amount_minor||!ROOM_STATES.has(row.status))return review;
  const ledger=await readLedgerMatch(base,headers,charge,request);
  if(ledger==='conflict')return review;
  if(['expired','failed','manual_review'].includes(row.status))return review;
@@ -64,7 +65,7 @@ export async function roomPaymentEvidence(base,headers,property,charge,request){
  const stay=row.status==='verified'?await readCurrentStay(base,headers,property,row,request):null;
  if(row.status==='verified'&&!stay)return review;
  const confirmed=!!stay&&['confirmed','checked_in'].includes(stay.status);
- const receipt={reference:charge.reference,amountMinor:charge.amount_minor,currency:'NGN',paidAt:charge.paid_at,
+ const receipt={reference:charge.reference,amountMinor:charge.amount_minor,currency:row.currency,paidAt:charge.paid_at,
   ...(stay?{reservationId:stay.id}:{})};
  return {...pending,bookingConfirmed:confirmed,...(stay&&!confirmed?{bookingStatus:stay.status}:{}),receipt};
 }

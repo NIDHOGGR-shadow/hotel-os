@@ -63,7 +63,7 @@ export async function handleReceiptVerification(req,res,env=process.env,request=
  const assignedElsewhere=food&&row.assigned_to!=null&&row.assigned_to!==staff.userId&&staff.role==='restaurant';
  const foodReady=food&&foodVersion&&row.preparation_status==='ready'&&row.handoff_status==='in_progress'&&!assignedElsewhere;
  const projectReceipt=(verified,redeemedAt,attendedBy,extra={})=>({reference:ref,verified,redeemedAt,attended:!!redeemedAt,
-  canRedeem:canRedeem&&verified&&!redeemedAt&&(!food||foodReady),amountMinor:row.amount_minor,kind:food?'food':'room',
+  canRedeem:canRedeem&&verified&&!redeemedAt&&(!food||foodReady),amountMinor:row.amount_minor,kind:food?'food':'room',...(row.currency==='USD'&&!food?{currency:'USD'}:{}),
   ...(FINANCE_ROLES.has(staff.role)&&attendedBy?{attendedByStaffId:attendedBy}:{}),
   ...(food?{item:row.item_name,quantity:row.quantity,delivery:row.delivery_kind+' '+row.delivery_label,workflowVersion:foodVersion?row.handoff_version:null,serviceState:redeemedAt?'attended':assignedElsewhere?'assigned_elsewhere':!foodVersion?'review':row.preparation_status!=='ready'?'preparation_required':row.handoff_status==='exception'?'handoff_issue':foodReady?'ready_to_attend':'handoff_required'}:{reservationId:row.reservation_id}),...extra});
  const stripe=!food&&row.payment_provider==='stripe';
@@ -76,7 +76,7 @@ export async function handleReceiptVerification(req,res,env=process.env,request=
  let attendedBy=used?.staff_user_id||null;
  let verified=false;
  // A locally paid flag alone is never authority to deliver food or a room.
- if(charge?.environment==='live'&&charge.currency==='NGN'&&charge.amount_minor===row.amount_minor&&
+ if(charge?.environment==='live'&&charge.currency===(food?'NGN':row.currency)&&charge.amount_minor===row.amount_minor&&
     (food?!!row.paid_at:!!stay&&['confirmed','checked_in'].includes(stay.status))&&!isNonProduction(env)&&paymentMode(env.PAYSTACK_SECRET_KEY)==='live'){
   const response=await request('https://api.paystack.co/transaction/verify/'+encodeURIComponent(ref),{method:'GET',headers:{Authorization:'Bearer '+env.PAYSTACK_SECRET_KEY,Accept:'application/json'},signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error('Provider unavailable');

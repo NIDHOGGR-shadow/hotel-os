@@ -13,9 +13,9 @@ function clearPending(key,id){if(loadPending(key)?.id!==id)return;pendingReviews
 function setPaging(){const paging=report?.paging;$("financePrevious").disabled=!paging?.hasPrevious;$("financeNext").disabled=!paging?.hasNext;msg('financePage','Page '+(page+1));}
 
 const validMinor=n=>Number.isSafeInteger(n)&&n>=0;
-const amountFormat=new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2});
-const money=n=>{
- if(!validMinor(n))return 'Unavailable';
+const money=(n,currency='NGN')=>{
+ if(!validMinor(n)||!['NGN','USD'].includes(currency))return 'Unavailable';
+ const amountFormat=new Intl.NumberFormat('en-NG',{style:'currency',currency,minimumFractionDigits:2});
  const minor=BigInt(n);
  return amountFormat.formatToParts(minor/100n).map(part=>part.type==='fraction'?String(minor%100n).padStart(2,'0'):part.value).join('');
 };
@@ -25,7 +25,7 @@ const reconciliationLabels={reconciled:'Historical ledger match',amount_mismatch
  missing_charge_record:'Payment ledger missing',sandbox_only:'Sandbox · no real income',payment_environment_unknown:'Payment mode unknown',invalid_charge_identity:'Invalid charge identity',awaiting_payment:'Awaiting payment',failed:'Checkout failed',expired:'Checkout expired'};
 const localLabels={pending:'Pending',initialized:'Initialized',verified:'Locally verified',failed:'Failed',expired:'Expired',manual_review:'Manual review'};
 function reconciliationState(r){
- if(!['room','food'].includes(r.kind)||r.currency!=='NGN'||!Object.hasOwn(localLabels,r.status)||!Object.hasOwn(reconciliationLabels,r.reconciliation))return 'unknown';
+ if(!['room','food'].includes(r.kind)||!['NGN','USD'].includes(r.currency)||!Object.hasOwn(localLabels,r.status)||!Object.hasOwn(reconciliationLabels,r.reconciliation))return 'unknown';
  // The historical endpoint can classify a manual-review session without a charge as awaiting_payment.
  if(r.status==='manual_review'&&r.reconciliation==='awaiting_payment')return 'manual_review';
  return r.reconciliation;
@@ -52,19 +52,19 @@ function addCurrentAudit(cell,record){
    const response=await fetch('/api/admin-reconciliation?service=payment-audit&reference='+encodeURIComponent(record.reference),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
    const data=await response.json();
    if(report!==snapshot||!note.isConnected)return;
-   if(!response.ok||data.reference!==record.reference||data.currency!=='NGN')throw Error('Current audit could not be verified.');
+   if(!response.ok||data.reference!==record.reference||data.currency!==record.currency)throw Error('Current audit could not be verified.');
    const states={verified_current:'Currently verified; no recorded adjustments',pending:'Payment pending',failed:'Payment unsuccessful',reversed:'Payment reversed',refund_pending:'Refund in progress',refunded:'Refund recorded',disputed:'Dispute requires review',review:'Payment needs staff review',sandbox_only:'Test payment only',unavailable:'Current evidence unavailable'};
    const complete=data.adjustmentsComplete===true;
    const known=Object.hasOwn(states,data.state);
    const parts=[known?(data.state==='verified_current'&&!complete?'Current evidence incomplete; needs review':states[data.state]):'Unknown audit state; needs review'];
    if(record.status==='manual_review')parts.push('Local checkout requires review');
    if(complete){
-    parts.push('Processed refunds: '+money(data.refunds?.processedMinor));
-    parts.push('Pending refunds: '+money(data.refunds?.pendingMinor));
+    parts.push('Processed refunds: '+money(data.refunds?.processedMinor,data.currency));
+    parts.push('Pending refunds: '+money(data.refunds?.pendingMinor,data.currency));
     if(validMinor(data.disputes?.count)&&data.disputes.count>0)parts.push('Disputes: '+data.disputes.count);
    }else parts.push('Adjustment history not confirmed complete');
    const remaining=known&&complete&&['verified_current','refunded'].includes(data.state)?data.remainingAfterRefundsMinor:null;
-   parts.push('After refunds, before fees: '+money(remaining));
+   parts.push('After refunds, before fees: '+money(remaining,data.currency));
    note.textContent=parts.join(' · ');
   }catch(error){if(report===snapshot&&note.isConnected)note.textContent='Current audit unavailable. After refunds, before fees: Unavailable. Do not assume settlement.';}
   finally{button.disabled=false;}
@@ -142,7 +142,7 @@ function render(){
  for(const r of shown){
   const tr=document.createElement('tr');
   const ref=cell(r.reference,'reference');
-  const amount=cell(r.currency==='NGN'?money(r.amountMinor):'Unavailable');
+  const amount=cell(money(r.amountMinor,r.currency));
   const booking=cell((r.kind==='food'?'Food · ':r.kind==='room'?'Room · ':'Unknown type · ')+(Object.hasOwn(localLabels,r.status)?localLabels[r.status]:'Unknown local state'));
   const payment=cell(r.paidAt?'Timestamp recorded; not current proof':'No payment timestamp');
   const state=reconciliationState(r);
@@ -159,7 +159,7 @@ function render(){
  }
  const historical=report.summaryBasis==='historical_gross_ledger_match'&&report.currency==='NGN';
  $('reconciled').textContent=historical?count(report.summary.reconciledCount):'Unavailable';
- $('total').textContent=historical?money(report.summary.reconciledMinor):'Unavailable';
+ $('total').textContent=historical?money(report.summary.reconciledMinor)+(report.summary.reconciledUsdMinor?' · '+money(report.summary.reconciledUsdMinor,'USD'):''):'Unavailable';
  // Count visible report exceptions, including local manual review and unknown states.
  $('attention').textContent=rows.filter(isException).length;
  $('allTab').setAttribute('aria-selected',String(view==='all'));

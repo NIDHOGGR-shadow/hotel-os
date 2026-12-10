@@ -245,13 +245,13 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
     if(value?.code==='22023')return reply(422,{error:'Those dates cannot be quoted under the booking terms. Contact the hotel for help.'});
     return reply(503,{error:'Could not estimate the replacement room price. Please retry.'});
    }
-   if(!value||value.currency!=='NGN'||!Number.isSafeInteger(value.originalTotalMinor)||
+   if(!value||!['NGN','USD'].includes(value.currency)||!Number.isSafeInteger(value.originalTotalMinor)||
       !Number.isSafeInteger(value.replacementTotalMinor)||!Number.isSafeInteger(value.differenceMinor)||
       !Number.isSafeInteger(value.nightlyRateMinor)||!Number.isInteger(value.nights)||
       value.nights<1||value.nights>30||value.replacementTotalMinor!==value.nightlyRateMinor*value.nights||
       value.differenceMinor!==value.replacementTotalMinor-value.originalTotalMinor)
     return reply(503,{error:'Could not estimate the replacement room price. Please retry.'});
-   return reply(200,{currency:'NGN',originalTotalMinor:value.originalTotalMinor,replacementTotalMinor:value.replacementTotalMinor,
+   return reply(200,{currency:value.currency,originalTotalMinor:value.originalTotalMinor,replacementTotalMinor:value.replacementTotalMinor,
     differenceMinor:value.differenceMinor,nightlyRateMinor:value.nightlyRateMinor,nights:value.nights,
     checkIn:quote.checkIn,checkOut:quote.checkOut,availability:'subject_to_hotel_approval'});
   }
@@ -284,7 +284,7 @@ export async function handleGuestStay(req,res,env=process.env,request=fetch,now=
     entries:data.entries.map(({kind,amountMinor,postedAt})=>({kind,amountMinor,postedAt}))});
   }
   if(wantsFolio){
-   if(stay.currency!=='NGN')throw Error('Invalid folio currency');
+   if(!['NGN','USD'].includes(stay.currency))throw Error('Invalid folio currency');
    const folio=await one('folios',{reservation_id:'eq.'+stay.id,select:'id,property_id,reservation_id'});
    if(!folio)return reply(200,{currency:stay.currency,entries:[],hasMore:false});
    if(!UUID.test(folio.id||'')||folio.property_id!==property||folio.reservation_id!==stay.id)

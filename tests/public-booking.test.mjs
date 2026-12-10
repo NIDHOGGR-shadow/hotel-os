@@ -211,3 +211,32 @@ test('B04 ambiguous initialization with unavailable storage retains the existing
  assert.equal(out.get().body.reference,reference);
  assert.equal(out.get().body.authorizationUrl,undefined);
 });
+
+test('USD Paystack checkout charges the authoritative total in cents and rejects a stale currency',async()=>{
+ const usdEnv={...env,HOTEL_ROOM_CURRENCY:'USD'};
+ const body={...data,checkoutAttemptId:'00000000-0000-4000-8000-000000000005',quotedRateMinor:50000,quotedCurrency:'USD'};
+ const now=Date.parse('2030-11-12T12:00:00Z');
+ const checkout=response(),stale=response();
+ let initialized;
+ const upstream=async(url,options)=>{
+  if(url.endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
+  if(url.endsWith('/hotel_create_usd_quoted_checkout')){
+   const params=JSON.parse(options.body);
+   assert.equal(params.p_quoted_rate_minor,50000);
+   return Response.json([{reference:params.p_reference,amount_minor:100000,currency:'USD'}]);
+  }
+  if(url.startsWith('https://api.paystack.co/')){
+   initialized=JSON.parse(options.body);
+   return Response.json({status:true,data:{authorization_url:'https://checkout.paystack.com/secure123',reference:initialized.reference}});
+  }
+  if(url.includes('hotel_checkout_sessions?'))return Response.json(options.method==='PATCH'?[{reference:initialized.reference,status:'initialized'}]:[]);
+  throw Error('Unexpected upstream: '+url);
+ };
+ await handlePaystackCheckout({method:'POST',body:{...body,quotedCurrency:'NGN'}},stale,usdEnv,()=>assert.fail('Stale quote contacted upstream'),now);
+ assert.equal(stale.get().code,422);
+ await handlePaystackCheckout({method:'POST',body:{...body,amountMinor:1,currency:'NGN'}},checkout,usdEnv,upstream,now);
+ assert.equal(checkout.get().code,200);
+ assert.equal(initialized.currency,'USD');
+ assert.equal(initialized.amount,'100000');
+ assert.equal(checkout.get().body.amountMinor,100000);
+});

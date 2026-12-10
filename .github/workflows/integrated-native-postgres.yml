@@ -3,6 +3,9 @@ on:
   push:
     branches: ['release/integrated-candidate']
     paths: ['.github/workflows/integrated-native-postgres.yml', 'tests/sql/rpc-authorization-boundary.sql']
+  pull_request:
+    branches: [main]
+    paths: ['supabase/migrations/**', 'tests/sql/**']
 permissions:
   contents: read
 concurrency:
@@ -10,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   postgres:
-    if: github.ref == 'refs/heads/release/integrated-candidate' && github.event.repository.private == false
+    if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:

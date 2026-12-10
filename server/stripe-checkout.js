@@ -61,6 +61,10 @@ async function rpc(db,name,params,request){
 export async function handleStripeCheckout(req,res,env=process.env,request=fetch,now=Date.now()){
  if(req.method!=='GET'&&req.method!=='POST'){res.setHeader('Allow','GET, POST');return reply(res,405,{error:'Method not allowed'});}
  const db=config(env);
+ if(env.HOTEL_ROOM_CURRENCY==='USD'){
+  if(req.method==='GET')return reply(res,200,{checkoutAvailable:false});
+  return reply(res,503,{error:'This payment method is unavailable for this room quote.'});
+ }
  if(req.method==='GET')return reply(res,200,{checkoutAvailable:!!db,
   message:db?'International card checkout is available through Stripe. The hotel price remains in NGN.':'Stripe checkout is not enabled; Paystack remains the Nigerian NGN route.'});
  if(!db)return reply(res,503,{error:'Stripe checkout is not enabled for this property. No charge has been made.'});

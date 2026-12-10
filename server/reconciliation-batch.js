@@ -1,3 +1,4 @@
+import {supportsRoomCurrency} from './room-currency.js';
 import {paymentMode,isNonProduction,readProviderJson,verifiedCharge,transactionId} from './payment-integrity.js';
 import {auditPayment,validAuditReference} from './payment-audit.js';
 
@@ -39,13 +40,16 @@ async function auditKnown(ctx,reference){
  }catch{return {reference,state:'unavailable',issues:['audit_request_failed'],unadjustedPaymentMinor:null};}
 }
 function summarize(records){
- const counts={};let unadjusted=0;
+ const counts={};let unadjusted=0,unadjustedUsd=0;
  for(const row of records){
   counts[row.state]=(counts[row.state]||0)+1;
-  if(row.state==='verified_current'&&safePositive(row.unadjustedPaymentMinor))unadjusted+=row.unadjustedPaymentMinor;
+  if(row.state==='verified_current'&&safePositive(row.unadjustedPaymentMinor)){
+   if(row.currency==='USD')unadjustedUsd+=row.unadjustedPaymentMinor;
+   else unadjusted+=row.unadjustedPaymentMinor;
+  }
  }
- if(!Number.isSafeInteger(unadjusted))throw Error('Reconciliation subtotal exceeds integer range');
- return {counts,unadjustedSubtotalMinor:unadjusted,attentionCount:records.filter(r=>!['verified_current','pending','failed','sandbox_only','other_property','non_hotel'].includes(r.state)).length};
+ if(!Number.isSafeInteger(unadjusted)||!Number.isSafeInteger(unadjustedUsd))throw Error('Reconciliation subtotal exceeds integer range');
+ return {counts,unadjustedSubtotalMinor:unadjusted,...(unadjustedUsd?{unadjustedSubtotalUsdMinor:unadjustedUsd}:{}),attentionCount:records.filter(r=>!['verified_current','pending','failed','sandbox_only','other_property','non_hotel'].includes(r.state)).length};
 }
 
 // Cursor-based property scan includes failed, expired and missing-gateway
@@ -97,16 +101,16 @@ export async function scanMerchantPage(options){
   if(!eligibleState.has(tx.status))return {state:'non_success'};
   const reference=tx.reference,kind=reference.startsWith('food-')?'food':'room';
   const identity=verifiedCharge({...tx,status:'success'},reference,ctx.env.PAYSTACK_SECRET_KEY);
-  if(!identity||identity.currency!=='NGN')return {state:'review',issues:['invalid_merchant_payment_identity']};
+  if(!identity||(kind==='food'?identity.currency!=='NGN':!supportsRoomCurrency(identity.currency)))return {state:'review',issues:['invalid_merchant_payment_identity']};
   try{
    // This service-role lookup is intentionally not a public/staff endpoint.
-   const rows=await readRows(ctx,tableFor(kind)+'?reference=eq.'+encodeURIComponent(reference)+'&select=reference,property_id,amount_minor&limit=2',2);
+   const rows=await readRows(ctx,tableFor(kind)+'?reference=eq.'+encodeURIComponent(reference)+'&select=reference,property_id,amount_minor'+(kind==='room'?',currency':'')+'&limit=2',2);
    if(rows.length>1)throw Error('Ambiguous merchant attribution');
    if(!rows.length)return {reference,kind,state:'unattributed',issues:['no_local_payment_reference'],amountMinor:identity.amount_minor,currency:identity.currency,providerTransactionId:identity.paystack_transaction_id};
    const row=rows[0];
    if(row.reference!==reference||!UUID.test(row.property_id||'')||!safePositive(row.amount_minor))throw Error('Invalid merchant attribution');
    if(row.property_id!==property)return {state:'other_property'};
-   if(row.amount_minor!==identity.amount_minor)return {reference,kind,state:'review',issues:['merchant_amount_mismatch'],unadjustedPaymentMinor:null};
+   if(row.amount_minor!==identity.amount_minor||(row.currency??'NGN')!==identity.currency)return {reference,kind,state:'review',issues:['merchant_amount_mismatch'],unadjustedPaymentMinor:null};
    return await auditKnown(ctx,reference);
   }catch{return {state:'unavailable',issues:['merchant_attribution_failed']};}
  });

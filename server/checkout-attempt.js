@@ -50,11 +50,11 @@ export function recoveryResponse(reference,state='unknown',provider=null){
 // The quoted RPC creates a new hold inside one database transaction. Its
 // unique reference is the durable arbiter even when two workers race.
 // Never initialize Paystack after a lookup/RPC response whose outcome is unknown.
-export async function allocateCheckoutAttempt(db,attempt,params,request,rpc){
+export async function allocateCheckoutAttempt(db,attempt,params,request,rpc,quoteFunction='hotel_create_quoted_checkout'){
  try{
   const existing=await findCheckoutAttempt(db,attempt.reference,request);
   if(existing)return {status:409,body:recoveryResponse(attempt.reference,existing.status,existing.payment_provider)};
-  const rows=await rpc(db,'hotel_create_quoted_checkout',{
+  const rows=await rpc(db,quoteFunction,{
    ...params,p_reference:attempt.reference,p_quoted_rate_minor:attempt.quotedRateMinor
   },request);
   return {status:200,rows};

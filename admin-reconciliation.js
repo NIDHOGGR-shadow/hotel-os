@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id);
 const KEY='hotel_os_finance_session_v1';
 let session=null,report=null,view='all';
-const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2}).format(n/100);
+const money=(n,currency='NGN')=>new Intl.NumberFormat('en-NG',{style:'currency',currency,minimumFractionDigits:2}).format(n/100);
 function msg(id,text){$(id).textContent=text}
 function safeSession(){
  try{
@@ -45,10 +45,10 @@ function addCurrentAudit(cell,record){
    if(!response.ok||data.reference!==record.reference)throw Error(data.error||'Audit could not be verified.');
    const states={verified_current:'Currently verified; no recorded adjustments',pending:'Payment pending',failed:'Payment unsuccessful',reversed:'Payment reversed',refund_pending:'Refund in progress',refunded:'Refund recorded',disputed:'Dispute requires review',review:'Payment needs staff review',sandbox_only:'Test payment only',unavailable:'Current evidence unavailable'};
    const parts=[states[data.state]||'Needs review'];
-   if(data.refunds&&Number.isSafeInteger(data.refunds.processedMinor))parts.push('Processed refunds: '+money(data.refunds.processedMinor));
-   if(data.refunds&&Number.isSafeInteger(data.refunds.pendingMinor)&&data.refunds.pendingMinor>0)parts.push('Pending refunds: '+money(data.refunds.pendingMinor));
+   if(data.refunds&&Number.isSafeInteger(data.refunds.processedMinor))parts.push('Processed refunds: '+money(data.refunds.processedMinor,data.currency));
+   if(data.refunds&&Number.isSafeInteger(data.refunds.pendingMinor)&&data.refunds.pendingMinor>0)parts.push('Pending refunds: '+money(data.refunds.pendingMinor,data.currency));
    if(data.disputes&&Number.isSafeInteger(data.disputes.count)&&data.disputes.count>0)parts.push('Disputes: '+data.disputes.count);
-   if(Number.isSafeInteger(data.remainingAfterRefundsMinor))parts.push('After refunds, before fees: '+money(data.remainingAfterRefundsMinor));
+   if(Number.isSafeInteger(data.remainingAfterRefundsMinor))parts.push('After refunds, before fees: '+money(data.remainingAfterRefundsMinor,data.currency));
    if(!data.adjustmentsComplete)parts.push('Adjustment history not confirmed complete');
    note.textContent=parts.join(' · ');
   }catch(error){if(report===snapshot&&note.isConnected)note.textContent=error.message||'Current audit unavailable. Do not assume settlement.';}
@@ -67,7 +67,7 @@ function render(){
  for(const r of shown){
   const tr=document.createElement('tr');
   const ref=cell(r.reference,'reference');
-  const amount=cell(money(r.amountMinor));
+  const amount=cell(money(r.amountMinor,r.currency));
   const booking=cell((r.kind==='food'?'Food · ':'Room · ')+r.status);
   const payment=cell(r.paidAt?'Recorded':'Not recorded');
   const recon=cell(statusName(r.reconciliation));
@@ -80,7 +80,7 @@ function render(){
   tr.append(ref,amount,booking,payment,recon,date);$('reportRows').append(tr);
  }
  $('reconciled').textContent=report.summary.reconciledCount;
- $('total').textContent=money(report.summary.reconciledMinor);
+ $('total').textContent=money(report.summary.reconciledMinor)+(report.summary.reconciledUsdMinor?' · '+money(report.summary.reconciledUsdMinor,'USD'):'');
  $('attention').textContent=report.summary.attentionCount;
  $('allTab').setAttribute('aria-selected',String(view==='all'));
  $('exceptionsTab').setAttribute('aria-selected',String(view==='exceptions'));

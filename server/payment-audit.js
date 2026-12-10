@@ -1,3 +1,4 @@
+import {supportsRoomCurrency} from './room-currency.js';
 import {paymentMode,isNonProduction,transactionId,verifiedCharge,sameCharge} from './payment-integrity.js';
 import {auditStripePayment} from './stripe-audit.js';
 
@@ -78,15 +79,16 @@ export async function auditPayment({base,headers,property,reference,env,request=
  const local=await readOne(base,headers,(kind==='room'?'hotel_checkout_sessions':'hotel_food_purchases')+'?'+scope+'&select='+fields+'&limit=2',request);
  if(!local)return null;
  if(local.reference!==reference||local.property_id!==property||!positive(local.amount_minor)||
-    (kind==='room'&&(local.currency!=='NGN'||!ROOM_STATES.has(local.status))))throw Error('Invalid scoped payment record');
+    (kind==='room'&&(!supportsRoomCurrency(local.currency)||!ROOM_STATES.has(local.status))))throw Error('Invalid scoped payment record');
  if(kind==='room'&&local.payment_provider==='stripe')return auditStripePayment({base,headers,property,reference,local,env,request});
  if(kind==='room'&&local.payment_provider!=null&&local.payment_provider!=='paystack')throw Error('Unsupported payment provider');
  const localPaid=kind==='room'?local.status==='verified':typeof local.paid_at==='string'&&Number.isFinite(Date.parse(local.paid_at));
- const result={reference,kind,currency:'NGN',amountMinor:local.amount_minor,localState:kind==='room'?local.status:localPaid?'paid':'unpaid',
+ const currency=kind==='room'?local.currency:'NGN';
+ const result={reference,kind,currency,amountMinor:local.amount_minor,localState:kind==='room'?local.status:localPaid?'paid':'unpaid',
   ledgerState:'missing',providerState:'unavailable',adjustmentsComplete:false,refunds:null,disputes:null,unadjustedPaymentMinor:null,remainingAfterRefundsMinor:null,issues:[]};
  const ledger=await readOne(base,headers,'paystack_verified_charges?reference=eq.'+encodeURIComponent(reference)+'&select=reference,paystack_transaction_id,amount_minor,currency,environment&limit=2',request);
  if(ledger){
-  result.ledgerState=ledger.reference!==reference||ledger.currency!=='NGN'||ledger.amount_minor!==local.amount_minor||!transactionId(ledger.paystack_transaction_id)||!['test','live'].includes(ledger.environment)?'conflict':ledger.environment==='test'?'sandbox':'historical_match';
+  result.ledgerState=ledger.reference!==reference||ledger.currency!==currency||ledger.amount_minor!==local.amount_minor||!transactionId(ledger.paystack_transaction_id)||!['test','live'].includes(ledger.environment)?'conflict':ledger.environment==='test'?'sandbox':'historical_match';
  }
  const finish=(state,...issues)=>({...result,state,issues:[...new Set([...result.issues,...issues])]});
  if(result.ledgerState==='sandbox')return finish('sandbox_only','test_payment');
@@ -110,7 +112,7 @@ export async function auditPayment({base,headers,property,reference,env,request=
   result.providerState=status;
   // Identity validation for reversals must not convert them into paid states.
   const charge=verifiedCharge({...tx,status:'success'},reference,key);
-  if(!charge||charge.currency!=='NGN'||charge.amount_minor!==local.amount_minor)return finish('review','provider_amount_or_identity_mismatch');
+  if(!charge||charge.currency!==currency||charge.amount_minor!==local.amount_minor)return finish('review','provider_amount_or_identity_mismatch');
   if(ledger&&!sameCharge(ledger,charge))return finish('review','ledger_provider_identity_conflict');
   result.providerTransactionId=charge.paystack_transaction_id;
   result.ledgerState=ledger?'matched':'missing';

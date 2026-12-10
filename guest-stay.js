@@ -45,10 +45,7 @@
  replacementCheckOut.addEventListener('input',clearQuote);
  quoteConsentCheck.addEventListener('change',syncSubmit);
  showDates();
- const formatMoney=minor=>{
-  const amount=BigInt(minor),whole=amount/100n,cents=(amount<0n?-amount:amount)%100n;
-  return new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(whole)+'.'+String(cents).padStart(2,'0');
- };
+ const formatMoney=(minor,currency)=>new Intl.NumberFormat('en-NG',{style:'currency',currency}).format(minor/100);
  quoteButton.addEventListener('click',async()=>{
   if(!attempt||quoteButton.disabled||changeInFlight)return;
   if(!replacementCheckIn.value||!replacementCheckOut.value){
@@ -63,7 +60,7 @@
    const response=await send({view:'quote',quote:{checkIn:replacementCheckIn.value,checkOut:replacementCheckOut.value}});
    const data=await response.json();
    if(epoch!==accessEpoch||sequence!==quoteSequence)return;
-   if(!response.ok||data.currency!=='NGN'||data.checkIn!==replacementCheckIn.value||data.checkOut!==replacementCheckOut.value||
+   if(!response.ok||!['NGN','USD'].includes(data.currency)||data.checkIn!==replacementCheckIn.value||data.checkOut!==replacementCheckOut.value||
       !Number.isSafeInteger(data.originalTotalMinor)||!Number.isSafeInteger(data.replacementTotalMinor)||
       !Number.isSafeInteger(data.differenceMinor)||!Number.isSafeInteger(data.nightlyRateMinor)||!Number.isInteger(data.nights)||
       data.nights<1||data.nights>30||data.replacementTotalMinor!==data.nightlyRateMinor*data.nights||
@@ -71,8 +68,8 @@
     throw Error(data.error||'Could not estimate the replacement room price. Please try again.');
    if(sequence!==quoteSequence)return;
    activeQuote=data;quoteConsent.hidden=false;
-   const delta=data.differenceMinor,comparison=delta>0?'increase of '+formatMoney(delta):delta<0?'decrease of '+formatMoney(-delta):'no price change';
-   quoteSummary.textContent='Current booked total: '+formatMoney(data.originalTotalMinor)+'. Estimated replacement room total: '+formatMoney(data.replacementTotalMinor)+' ('+comparison+'). The hotel must confirm availability and approve the request.';
+   const delta=data.differenceMinor,comparison=delta>0?'increase of '+formatMoney(delta,data.currency):delta<0?'decrease of '+formatMoney(-delta,data.currency):'no price change';
+   quoteSummary.textContent='Current booked total: '+formatMoney(data.originalTotalMinor,data.currency)+'. Estimated replacement room total: '+formatMoney(data.replacementTotalMinor,data.currency)+' ('+comparison+'). The hotel must confirm availability and approve the request.';
    quoteStatus.textContent='Estimate checked. Accept the amount to send the request.';
   }catch(error){if(epoch===accessEpoch&&sequence===quoteSequence)quoteStatus.textContent=error.message||'Could not estimate the replacement room price. Please try again.';}
   finally{if(epoch===accessEpoch){quoteButton.disabled=false;syncSubmit();}}
@@ -299,7 +296,7 @@
    if(!response.ok)throw Error('Folio unavailable');
    const data=await response.json();
    if(request!==folioRequest)return;
-   if(data.currency!=='NGN'||!Array.isArray(data.entries)||data.entries.length>50||typeof data.hasMore!=='boolean'||
+   if(!['NGN','USD'].includes(data.currency)||!Array.isArray(data.entries)||data.entries.length>50||typeof data.hasMore!=='boolean'||
     (data.hasMore&&data.entries.length!==50))throw Error('Invalid folio');
    const amount=new Intl.NumberFormat('en-NG',{style:'currency',currency:data.currency});
    const postedDate=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'Africa/Lagos'});

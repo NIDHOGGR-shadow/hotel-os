@@ -25,7 +25,7 @@ function render(){
  for(const r of all){
    const card=el('article','receipt-card');
    const head=el('div','receipt-head');
-   head.append(el('strong','',window.HotelReceipts.format(r.amountMinor)),el('span','',r.demoPurchase?'Test payment receipt':'Payment receipt'));
+   head.append(el('strong','',window.HotelReceipts.format(r.amountMinor,r.currency)),el('span','',r.demoPurchase?'Test payment receipt':'Payment receipt'));
    const meta=el('div','receipt-meta');
    meta.append(el('span','', 'Reference: '+r.reference),
      el('span','', 'Payment date: '+(r.paidAt||'Not provided')));

@@ -11,7 +11,7 @@ const token=async()=>{if(embedded)return withToken();try{return JSON.parse(sessi
 const reference=()=>input.value.trim();
 const validDate=value=>typeof value==='string'&&Number.isFinite(Date.parse(value));
 const status=(message)=>{result.textContent=message};
-const format=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(n/100);
+const format=(n,currency='NGN')=>new Intl.NumberFormat('en-NG',{style:'currency',currency}).format(n/100);
 function stop(){
  scanEpoch++;starting=false;if(scanTimer!==null)clearTimeout(scanTimer);scanTimer=null;
  stream?.getTracks().forEach(t=>t.stop());stream=null;
@@ -33,7 +33,7 @@ function validRecord(d,expected){
 }
 function showRecord(d,lookup){
  const used=Boolean(d.redeemedAt);
- payment.textContent=d.verified?'Verified • '+format(d.amountMinor):'Not currently verified • '+format(d.amountMinor);
+ payment.textContent=d.verified?'Verified • '+format(d.amountMinor,d.currency):'Not currently verified • '+format(d.amountMinor,d.currency);
  attendance.textContent=used?'Attended • '+new Date(d.redeemedAt).toLocaleString():'Not yet attended';
  if(used&&typeof d.attendedByStaffId==='string'&&/^[a-f0-9-]{36}$/i.test(d.attendedByStaffId))attendance.textContent+=' • Staff ID '+d.attendedByStaffId;
  const detail=d.kind==='food'?d.quantity+' × '+d.item+' • '+d.delivery:'Room reservation '+(d.reservationId||'');

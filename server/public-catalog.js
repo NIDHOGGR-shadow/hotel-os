@@ -1,3 +1,4 @@
+import {roomCurrency,supportsRoomCurrency} from './room-currency.js';
 import {projectPublicProfile} from './public-property-profile.js';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 // Public, read-only room catalog. Uses the same authoritative room_types rates as checkout.
@@ -18,7 +19,10 @@ export async function handlePublicCatalog(req,res,env=process.env,request=fetch)
     return reply(res,503,{error:'Hotel inventory has not been connected to a property. Rooms cannot be booked yet.'});
   const headers=supabaseAdminHeaders(admin);
   try{
-    const url=base+'/rest/v1/room_types?property_id=eq.'+encodeURIComponent(property)+'&active=eq.true&select=id,name,capacity,nightly_rate_minor,image_path,rooms(count)&rooms.active=eq.true&order=nightly_rate_minor.asc,name.asc&limit=100';
+    const onlineCurrency=roomCurrency(env);
+    if(!supportsRoomCurrency(onlineCurrency))return reply(res,503,{error:'Room pricing is temporarily unavailable.'});
+    const rateColumn=onlineCurrency==='USD'?'nightly_rate_usd_minor':'nightly_rate_minor';
+    const url=base+'/rest/v1/room_types?property_id=eq.'+encodeURIComponent(property)+'&active=eq.true&select=id,name,capacity,'+rateColumn+',image_path,rooms(count)&rooms.active=eq.true&order='+rateColumn+'.asc,name.asc&limit=100';
     const [response,propertyResult,menuResult,photoResult,profileResult,featureResult,reviewResult]=await Promise.all([
       request(url,{headers,signal:AbortSignal.timeout(10000)}),
       request(base+'/rest/v1/properties?id=eq.'+encodeURIComponent(property)+'&select=id,timezone,currency&limit=2',{headers,signal:AbortSignal.timeout(10000)}).then(async response=>response.ok?response.json():[]).catch(()=>[]),
@@ -54,6 +58,6 @@ export async function handlePublicCatalog(req,res,env=process.env,request=fetch)
     const menu=Array.isArray(menuResult)?menuResult.filter(item=>UUID.test(item.id||'')&&typeof item.name==='string'&&item.name.length<=140&&typeof item.category==='string'&&item.category.length<=60&&typeof item.description==='string'&&item.description.length<=360&&Number.isSafeInteger(item.price_minor)&&item.price_minor>0).map(item=>({id:item.id,name:item.name,category:item.category,description:item.description,priceMinor:item.price_minor,imageUrl:catalogImageUrl(base,property,'menu-items',item.id,item.image_path),gallery:galleryFor('menu-items',item.id)})):null;
     const reviews=Array.isArray(reviewResult)&&reviewResult.length<=20&&reviewResult.every(r=>r&&Number.isInteger(r.rating)&&r.rating>=1&&r.rating<=5&&typeof r.comment==='string'&&r.comment.length>=10&&r.comment.length<=1500&&/^\d{4}-\d{2}-\d{2}$/.test(r.publishedOn||''))?reviewResult.map(({rating,comment,publishedOn})=>({rating,comment,publishedOn})):null;
     const referenceMenuEnabled=env.HOTEL_REFERENCE_MEDIA_ENABLED==='true'&&Array.isArray(profileResult)&&profileResult.length===0&&Array.isArray(featureResult)&&featureResult.filter(f=>f?.feature==='restaurant'&&f.property_id===property).length===1&&featureResult.some(f=>f?.property_id===property&&f.feature==='restaurant'&&f.enabled===true)&&Array.isArray(menu)&&menu.length>0;
-    return reply(res,200,{propertyId:property,reviews,referenceMenuEnabled,publicProfile:projectPublicProfile(profileResult,base,property,featureResult),referenceMediaEnabled:env.HOTEL_REFERENCE_MEDIA_ENABLED==='true'&&Array.isArray(profileResult),currency,today,timeZone,menu,roomTypes:rooms.filter(r=>UUID.test(r.id||'')&&typeof r.name==='string'&&r.name.length<=140&&Number.isSafeInteger(r.nightly_rate_minor)&&r.nightly_rate_minor>0&&Number.isInteger(r.capacity)&&r.capacity>=1).map(r=>({id:r.id,name:r.name,capacity:r.capacity,nightlyRateMinor:r.nightly_rate_minor,roomCount:Number.isSafeInteger(r.rooms?.[0]?.count)?r.rooms[0].count:0,imageUrl:catalogImageUrl(base,property,'room-types',r.id,r.image_path),gallery:galleryFor('room-types',r.id)})).filter(r=>r.roomCount>0)});
+    return reply(res,200,{propertyId:property,reviews,referenceMenuEnabled,publicProfile:projectPublicProfile(profileResult,base,property,featureResult),referenceMediaEnabled:env.HOTEL_REFERENCE_MEDIA_ENABLED==='true'&&Array.isArray(profileResult),currency,...(onlineCurrency==='USD'?{roomCurrency:onlineCurrency}:{}),today,timeZone,menu,roomTypes:rooms.filter(r=>UUID.test(r.id||'')&&typeof r.name==='string'&&r.name.length<=140&&Number.isSafeInteger(r[rateColumn])&&r[rateColumn]>0&&Number.isInteger(r.capacity)&&r.capacity>=1).map(r=>({id:r.id,name:r.name,capacity:r.capacity,nightlyRateMinor:r[rateColumn],roomCount:Number.isSafeInteger(r.rooms?.[0]?.count)?r.rooms[0].count:0,imageUrl:catalogImageUrl(base,property,'room-types',r.id,r.image_path),gallery:galleryFor('room-types',r.id)})).filter(r=>r.roomCount>0)});
   }catch{return reply(res,503,{error:'Could not reach the hotel database.'});}
 }

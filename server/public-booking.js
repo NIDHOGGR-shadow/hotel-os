@@ -3,6 +3,7 @@ import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {consumePublicRoomRateLimit} from './public-rate-limits.js';
 import {checkoutAttempt,allocateCheckoutAttempt,findCheckoutAttempt,recoveryResponse} from './checkout-attempt.js';
 import {isNonProduction} from './payment-integrity.js';
+import {roomCurrency,supportsRoomCurrency} from './room-currency.js';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -102,10 +103,13 @@ export async function handlePublicAvailability(req,res,env=process.env,request=f
   const quota=await consumePublicRoomRateLimit(db,req,'availability',env,request);
   if(quota.limited){res.setHeader('Retry-After',String(quota.retryAfter));return reply(res,429,{error:'Too many availability requests. Please try again later.'});}
   if(!quota.allowed)return reply(res,503,{error:'Unable to check live room availability at the moment.'});
-  const rows=await rpc(db,'hotel_public_availability',{p_property:db.property,p_check_in:span.checkIn,p_check_out:span.checkOut,p_guests:span.guests},request);
+  const currency=roomCurrency(env);
+  if(!supportsRoomCurrency(currency))return reply(res,503,{error:'Room pricing is temporarily unavailable.'});
+  const availability=currency==='USD'?'hotel_public_usd_availability':'hotel_public_availability';
+  const rows=await rpc(db,availability,{p_property:db.property,p_check_in:span.checkIn,p_check_out:span.checkOut,p_guests:span.guests},request);
   const rooms=validatedPublicRooms(rows);
   if(!rooms)return reply(res,503,{error:'Hotel inventory unavailable.'});
-  return reply(res,200,{rooms});
+  return reply(res,200,{rooms,...(currency==='USD'?{currency}:{})});
  }catch(error){return reply(res,error?.code===422?422:503,{error:error?.code===422?error.message:'Unable to check live room availability at the moment.'});}
 }
 function validatedPublicRooms(rows){
@@ -154,9 +158,11 @@ function checkoutReadiness(env){
 }
 export async function handlePaystackCheckout(req,res,env=process.env,request=fetch,now=Date.now()){
  if(req.method!=='POST'&&req.method!=='GET'){res.setHeader('Allow','GET, POST');return reply(res,405,{error:'Method not allowed'});}
+ const currency=roomCurrency(env);
  const readiness=checkoutReadiness(env);
+ if(!supportsRoomCurrency(currency))return reply(res,503,{error:'Room pricing is temporarily unavailable.'});
  if(req.method==='GET')
-  return reply(res,200,{checkoutAvailable:readiness.ready,
+  return reply(res,200,{checkoutAvailable:readiness.ready,...(currency==='USD'?{currency}:{}),
    message:readiness.ready?
     'Secure checkout is configured for this property. Payment remains subject to Paystack verification.':
     'Room browsing is available. Online payment checkout is not enabled for this property yet.'});
@@ -173,10 +179,11 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
  const attribution=checkoutAttribution(body);
  if(!input)return reply(res,422,{error:'Please check your stay dates, room and contact details.'});
  const attempt=checkoutAttempt(body,db.property,(parsedDate(input.checkOut)-parsedDate(input.checkIn))/ISO_DAY);
- if(!attempt)return reply(res,422,{error:'Invalid checkout attempt or room quote.'});
+ if(!attempt||(currency==='USD'&&body.quotedCurrency!=='USD')||
+    (body.quotedCurrency!==undefined&&body.quotedCurrency!==currency))return reply(res,422,{error:'Invalid checkout attempt or room quote.'});
  // Real money must always use the durable, quoted attempt contract. Legacy
  // callers may not create a fresh financial reference on a blind retry.
- if(attempt.legacy&&key.startsWith('sk_live_'))return reply(res,422,{error:'Refresh the booking page and check availability again before paying.'});
+ if(attempt.legacy&&(currency==='USD'||key.startsWith('sk_live_')))return reply(res,422,{error:'Refresh the booking page and check availability again before paying.'});
  try{
   const quota=await consumePublicRoomRateLimit(db,req,'checkout',env,request);
   if(quota.limited){res.setHeader('Retry-After',String(quota.retryAfter));return reply(res,429,{error:'Too many checkout requests. Please try again later.'});}
@@ -193,17 +200,18 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
   let rows;
   if(attempt.legacy)rows=await rpc(db,'hotel_create_checkout',params,request);
   else{
-   const reservation=await allocateCheckoutAttempt(db,attempt,params,request,rpc);
+   const quoteFunction=currency==='USD'?'hotel_create_usd_quoted_checkout':undefined;
+   const reservation=await allocateCheckoutAttempt(db,attempt,params,request,rpc,quoteFunction);
    if(reservation.status!==200)return reply(res,reservation.status,reservation.body);
    rows=reservation.rows;
   }
   allocated=Array.isArray(rows)&&rows.length===1?rows[0]:null;
   const amount=checkoutAmount(allocated?.amount_minor);
-  if(!allocated||allocated.reference!==ref||amount===null||allocated.currency!=='NGN'||(!attempt.legacy&&amount!==attempt.amountMinor))
+  if(!allocated||allocated.reference!==ref||amount===null||allocated.currency!==currency||(!attempt.legacy&&amount!==attempt.amountMinor))
    throw new Error('Invalid authoritative room quote');
   const charge=await request('https://api.paystack.co/transaction/initialize',{
    method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},
-   body:JSON.stringify({email:input.guestEmail,amount:String(amount),currency:'NGN',reference:ref,callback_url:callback}),
+   body:JSON.stringify({email:input.guestEmail,amount:String(amount),currency,reference:ref,callback_url:callback}),
    signal:AbortSignal.timeout(12000)
   });
   if(!charge.ok)throw new Error('Paystack checkout unavailable');
@@ -231,7 +239,7 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
     });
    }catch{}
   }
-  return reply(res,200,{authorizationUrl:url,reference:ref});
+  return reply(res,200,{authorizationUrl:url,reference:ref,...(currency==='USD'?{currency,amountMinor:amount}:{})});
  }catch(error){
   // Holds expire automatically after 60 minutes. Never attempt to release a hold after an
   // ambiguous network failure: Paystack might still complete the payment.

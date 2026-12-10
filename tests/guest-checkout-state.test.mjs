@@ -134,7 +134,7 @@ test('B04 existing payment recovery presents a local status link without redirec
   assert.equal(h.rooms.children.length,0);assert.equal(h.rooms.attrs['aria-busy'],'false');
  });
 
-test('Stay summary is derived from the selected room quote and clears when dates change',async()=>{
+test('A selected room shows the total immediately and changed dates show an estimate',async()=>{
  const h=create();await h.ready();await h.search();
  assert.equal(h.ids.bookingQuote.hidden,true);
  await h.select();
@@ -145,8 +145,10 @@ test('Stay summary is derived from the selected room quote and clears when dates
  assert.equal(h.ids.summaryGuests.textContent,'2 guests');
  assert.equal(h.ids.summaryTotal.textContent,h.ids.amount.textContent);
  h.departure.value=h.date(7);await h.fire(h.form,'input');
- assert.equal(h.ids.bookingQuote.hidden,true);assert.equal(h.ids.summaryTotal.textContent,'');
- assert.equal(h.ids.summaryRoom.textContent,'');assert.equal(h.ids.summaryPrompt.hidden,false);
+ assert.equal(h.ids.bookingQuote.hidden,false);
+ assert.equal(h.ids.summaryTotal.textContent,new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(room.nightlyRateMinor*3/100));
+ assert.match(h.ids.summaryRecheck.textContent,/Estimate only/);
+ assert.equal(h.payForm.hidden,true);
 });
 
 for(const paystack of [false,true])for(const stripe of [false,true])test(`Provider visibility follows actual readiness: paystack=${paystack}, stripe=${stripe}`,async()=>{
@@ -205,7 +207,7 @@ test('Forwarded reversed dates are not silently repaired or searched',async()=>{
  assert.equal(h.departure.value,end);assert.equal(h.departure.min,h.date(9));assert.equal(h.automaticSearch,undefined);assert.equal(h.requests.filter(r=>r.url.startsWith('/api/public-availability?')).length,0);assert.equal(h.posts().length,0);
 });
 
-for(const metadata of [null,{propertyId:'00000000-0000-4000-8000-000000000009',currency:'USD',today:'2030-01-01',timeZone:'Africa/Lagos'}])test('Unverified or unsupported currency cannot create an online quote or checkout: '+(metadata?.currency||'missing'),async()=>{
+for(const metadata of [null,{propertyId:'00000000-0000-4000-8000-000000000009',currency:'GBP',today:'2030-01-01',timeZone:'Africa/Lagos'}])test('Unverified or unsupported currency cannot create an online quote or checkout: '+(metadata?.currency||'missing'),async()=>{
  const h=harness(globals=>vm.runInNewContext(source,globals),true,true,'',metadata);await h.ready();await h.fire(h.form,'submit');await h.fire(h.payForm,'submit');
  assert.equal(h.requests.filter(r=>r.url.startsWith('/api/public-availability?')).length,0);assert.equal(h.posts().length,0);assert.equal(h.rooms.children.length,0);assert.equal(h.payButton.disabled,true);assert.match(h.ids.availabilityStatus.children[0].textContent,/configuration|currency/);
 });
@@ -241,4 +243,25 @@ test('Room cards show only property-matched published photos and keep the quote 
   const book=card.querySelectorAll('button')[0];assert.equal(book.textContent,'Book now');assert.equal(book.disabled,false);
   await h.select();assert.equal(h.payForm.hidden,false);assert.equal(h.ids.summaryTotal.textContent,h.ids.amount.textContent);assert.equal(h.posts().length,0);
  }
+});
+
+test('USD booking shows the nightly calculation and blocks a mismatched checkout amount',async()=>{
+ const h=harness(globals=>vm.runInNewContext(source,globals),true,true,'',{
+  propertyId:'00000000-0000-4000-8000-000000000009',currency:'USD',
+  today:new Date().toISOString().slice(0,10),timeZone:'Africa/Lagos'
+ });
+ await h.ready();
+ const search=h.fire(h.form,'submit');
+ h.availability.resolve({ok:true,json:async()=>({currency:'USD',rooms:[{...room,nightlyRateMinor:50000}]})});
+ await search;
+ await h.select();
+ assert.equal(h.ids.summaryRate.textContent,'$500.00 × 2 nights');
+ assert.equal(h.ids.summaryTotal.textContent,'$1,000.00');
+ assert.equal(h.providerInputs[1].disabled,true);
+ const payment=h.fire(h.payForm,'submit');
+ const [post]=h.posts();
+ assert.equal(JSON.parse(post.opts.body).quotedCurrency,'USD');
+ h.checkout.resolve({ok:true,json:async()=>({authorizationUrl:'https://checkout.paystack.com/secure123',currency:'USD',amountMinor:50000})});
+ await payment;
+ assert.equal(h.location.redirect,null);
 });

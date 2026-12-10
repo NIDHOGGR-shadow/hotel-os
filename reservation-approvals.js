@@ -5,7 +5,7 @@ const canDecide=role=>role==='owner'||role==='manager';
 const mounts=new Map();
 const kindLabels={cancel:'Cancellation',reschedule:'Change dates',no_show:'No-show'};
 const stateLabels={pending:'Awaiting hotel decision',executed:'Approved and applied',declined:'Declined',expired:'Expired',review_required:'Additional review required',executing:'Processing'};
-const money=minor=>Number.isSafeInteger(minor)?new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(minor/100):'Not verified';
+const money=(minor,currency='NGN')=>Number.isSafeInteger(minor)?new Intl.NumberFormat('en-NG',{style:'currency',currency}).format(minor/100):'Not verified';
 const localDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
 const timeLabel=value=>{const date=new Date(value);return Number.isFinite(date.valueOf())?date.toLocaleString('en-NG',{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'})+' WAT':'Deadline unavailable'};
 function e(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
@@ -92,12 +92,12 @@ function requestRow(record,ctx,root){
  const card=e('article',undefined,'admin-record approval-row');
  card.append(e('h3',(kindLabels[record.kind]||'Reservation change')+' · '+String(record.id).slice(0,8)),
   e('p',stateLabels[record.status]||'Unknown state','reservation-meta'),
-  e('p','Reservation '+String(record.reservation_id).slice(0,8)+' · Original '+record.original_check_in+' → '+record.original_check_out+' · '+money(record.original_total_minor),'approval-details'),
+  e('p','Reservation '+String(record.reservation_id).slice(0,8)+' · Original '+record.original_check_in+' → '+record.original_check_out+' · '+money(record.original_total_minor,record.currency),'approval-details'),
   e('p','Original policy v'+record.policy_version+' · Decision deadline '+timeLabel(record.expires_at),'approval-details'),
   e('p',record.reason,'approval-details'));
  if(record.requested_by===null)card.append(e('p','Requested by guest from verified checkout','approval-details'));
  if(record.kind==='reschedule'){
-  card.append(e('p','Proposed '+record.replacement_check_in+' → '+record.replacement_check_out+' · Quoted total '+money(record.replacement_total_minor)+'. Price differences require separate financial review.','approval-details'));
+  card.append(e('p','Proposed '+record.replacement_check_in+' → '+record.replacement_check_out+' · Quoted total '+money(record.replacement_total_minor,record.currency)+'. Price differences require separate financial review.','approval-details'));
   if(record.requested_by===null){
    const consented=Number.isSafeInteger(record.guest_consented_replacement_total_minor)&&
     record.guest_consented_replacement_total_minor===record.replacement_total_minor&&
@@ -105,7 +105,7 @@ function requestRow(record,ctx,root){
    card.append(e('p',consented?'Guest accepted this exact quoted total on '+timeLabel(record.guest_price_consented_at)+'. Hotel approval and availability checks still apply.':'Guest price consent is missing or does not match this quote. This request cannot be applied.',consented?'approval-details':'helper'));
   }
  }
- if(record.kind==='cancel')card.append(e('p','Booked-price refund estimate '+money(record.refund_estimate_minor)+'; not a refund authorization.','approval-details'));
+ if(record.kind==='cancel')card.append(e('p','Booked-price refund estimate '+money(record.refund_estimate_minor,record.currency)+'; not a refund authorization.','approval-details'));
  if(record.financial_review_required)card.append(e('p','Financial review required. No money is moved by a reservation decision.','helper'));
  if(record.outcome_reason)card.append(e('p',record.outcome_reason,'approval-details'));
  if(record.decision_note)card.append(e('p','Hotel note: '+record.decision_note,'approval-details'));

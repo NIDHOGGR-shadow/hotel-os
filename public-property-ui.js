@@ -102,8 +102,8 @@
  function loadCatalog(){
   if(inFlight)return inFlight;
   inFlight=(async()=>{
-   try{const response=await fetch('/api/public-catalog',{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error('Catalog unavailable');const data=await response.json();const nextClock=clock(data);if(!nextClock||!validCurrency(data.currency)||!Array.isArray(data.roomTypes))throw Error('Invalid catalog configuration');
-    currentCatalog=data;hotelClock=nextClock;bookingMetadata=Object.freeze({propertyId:data.propertyId,currency:data.currency,timeZone:data.timeZone});render(profile(data));window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:data}));return data;
+   try{const response=await fetch('/api/public-catalog',{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error('Catalog unavailable');const data=await response.json();const nextClock=clock(data);if(!nextClock||!validCurrency(data.currency)||(data.roomCurrency!==undefined&&!validCurrency(data.roomCurrency))||!Array.isArray(data.roomTypes))throw Error('Invalid catalog configuration');
+    currentCatalog=data;hotelClock=nextClock;bookingMetadata=Object.freeze({propertyId:data.propertyId,currency:data.roomCurrency??data.currency,timeZone:data.timeZone});render(profile(data));window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:data}));return data;
    }catch(error){currentCatalog=null;hotelClock=null;bookingMetadata=null;render(null);window.dispatchEvent(new CustomEvent('hotel:property-unavailable'));throw error;}
    finally{inFlight=null;}
   })();return inFlight;
