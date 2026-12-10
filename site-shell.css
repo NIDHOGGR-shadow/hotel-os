@@ -350,7 +350,7 @@ html[data-hotel-theme=pearl] .hotel-bottom-nav a.hotel-book-action{background:#3
 #publishedHeroPhoto[hidden],#publishedDiningPhoto[hidden],#publicView #dining[hidden]{display:none!important}
 #publicView .split:has(#publishedDiningPhoto[hidden]){grid-template-columns:1fr;min-height:0}
 #publicView .split:has(#publishedDiningPhoto[hidden]) .split-copy{padding:clamp(28px,6vw,72px)}
-.home-explore-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.home-explore-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
 .home-explore-links a{display:flex;flex-direction:column;justify-content:space-between;gap:14px;padding:22px 0;border-top:1px solid var(--line);line-height:1.6}
 .home-explore-links strong{font-size:19px;font-family:Georgia,serif;font-weight:400}
 .home-explore-links span{font-size:13px;color:var(--muted)}
@@ -368,7 +368,7 @@ html[data-hotel-theme=pearl] .hotel-bottom-nav a.hotel-book-action{background:#3
 .feature:not(:has(>img)){grid-template-columns:1fr}
 /* Public profile capability gating. Existing booking and recovery routes remain visible. */
 [data-property-listing]:not([data-listed=true]),[data-property-required][hidden],[data-property-unavailable][hidden]{display:none!important}
-html:not([data-hotel-dining=true]) a[href^="/dining.html"],html:not([data-hotel-event=true]) a[href^="/events.html"],html:not([data-hotel-experiences=true]) a[href^="/experiences.html"]{display:none!important}
+html:not([data-hotel-dining=true]) a[href^="/dining.html"],html:not([data-hotel-event=true]) a[href^="/events.html"]{display:none!important}
 /* The general guest services page retains tracking even when no new services are listed. */
 .brand:has(.hotel-property-brand-name){display:inline-flex;align-items:center;gap:9px;min-width:0;max-width:min(42vw,280px)}
 .hotel-property-brand-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -604,14 +604,7 @@ img[data-hotel-photo="pending"],img[data-hotel-photo="loading"]{background:var(-
 #roomsGrid .card>img[data-hotel-photo]{aspect-ratio:4/3;object-fit:cover}
 @media(prefers-reduced-motion:no-preference){img[data-hotel-photo="loaded"]{animation:hotel-photo-in 180ms ease-out}@keyframes hotel-photo-in{from{opacity:.72}to{opacity:1}}}
 
-/* Keep the welcome action group uncluttered. The accessible icon still allows
-   visitors to stop autoplaying movement; full attribution remains in the footer. */
-#publicView .welcome-media-controls{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:8px;margin:0;font-size:11px;color:#fff}
-#publicView .welcome-media-controls small{background:#211b16db;color:#fff;border-radius:4px;padding:4px 7px;line-height:1.35}
-#publicView .welcome-media-controls button{display:grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:1px solid #d1bca4;background:#211b16d9;color:#fff}
-#publicView .welcome-media-controls button:hover{background:#4b382b}
-#publicView .welcome-media-controls button:focus-visible{outline:3px solid #f2d5af;outline-offset:3px}
-.welcome-media-controls [hidden],.hotel-media-credit-footer[hidden],.dining-reference-credit[hidden]{display:none!important}
+.hotel-media-credit-footer[hidden],.dining-reference-credit[hidden]{display:none!important}
 .hotel-media-credit-footer{text-decoration:underline;text-underline-offset:3px;font-size:12px}
 #publicView .room-img.room-img-empty{height:auto;min-height:0;aspect-ratio:auto}
 #publicView .room-img.room-img-empty>.room-detail-no-photo{min-height:72px;padding:16px}

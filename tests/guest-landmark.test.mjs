@@ -19,12 +19,18 @@ for(const route of routes)test('Guest landmark and keyboard bypass: '+route,()=>
  assert.ok(html.indexOf('</main>')>html.indexOf('</h1>'));
 });
 test('Unavailable service stays within the landmark and does not unhide the gated controls',()=>{
- for(const [route,service] of [['dining','dining'],['events','event'],['experiences','facility_appointment transport concierge']]){
+ for(const [route,service] of [['dining','dining'],['events','event']]){
   const html=source(route+'.html'),main=html.slice(html.indexOf('<main'),html.indexOf('</main>'));
   assert.match(main,/<section class="section" data-property-unavailable><div class="wrap"><h1>Service information<\/h1>/);
   assert.ok(main.includes('<div data-property-required="'+service+'" hidden>'));
   assert.match(main,/<p data-property-status role="status">/);
  }
+});
+test('Amenity enquiries stay in the Experiences landmark and published service actions stay gated',()=>{
+ const html=source('experiences.html'),main=html.slice(html.indexOf('<main'),html.indexOf('</main>'));
+ assert.match(main,/<h1>Hotel amenities<\/h1>/);
+ assert.match(main,/<section class="section" aria-labelledby="amenity-heading">/);
+ assert.match(main,/<div data-property-required="facility_appointment transport concierge" hidden>/);
 });
 test('Keyboard bypass is visually revealed on focus, including high contrast mode',()=>{
  const css=source('site-shell.css');

@@ -4,7 +4,7 @@ import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KINDS=new Set(['general','dining','event','service']);
-const SERVICE_TOPICS=new Set(['housekeeping','laundry','room_service','transport','concierge','facility_appointment','other']);
+const SERVICE_TOPICS=new Set(['housekeeping','laundry','room_service','transport','concierge','facility_appointment','gym','spa','cosmetics','recreation','retail','other']);
 const FIELDS=new Set(['requestKey','kind','topic','guestName','email','phone','preferredDate','preferredTime','partySize','detail','website']);
 class InputError extends Error{}
 const stringHeader=(req,key)=>typeof req.headers?.[key]==='string'?req.headers[key]:'';

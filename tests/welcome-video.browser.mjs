@@ -31,9 +31,9 @@ try{
  for(const width of [320,390,834,1440,1920]){
   const {context,requests}=await contextFor(width,'no-preference');
   const page=await context.newPage();await page.goto(host+'/',{waitUntil:'domcontentloaded'});
-  await page.locator('#welcomeMediaControls').waitFor();
+  await page.locator('#welcomeBackdrop').waitFor();
   await page.waitForFunction(()=>document.querySelector('#welcomeVideo').currentTime>.15&&!document.querySelector('#welcomeVideo').hidden,{},{timeout:15000});
-  assert.ok(requests()>0);assert.ok(await page.locator('#welcomeVideo').evaluate(v=>v.muted&&v.loop&&v.playsInline));
+  assert.ok(requests()>0);assert.ok(await page.locator('#welcomeVideo').evaluate(v=>v.muted&&!v.loop&&v.playsInline));
   assert.equal(await page.locator('.hero-content').evaluate(e=>e.contains(document.querySelector('#welcomeVideo'))),true);
   const layout=await page.evaluate(()=>{
    const bounds=selector=>document.querySelector(selector).getBoundingClientRect().toJSON();
@@ -51,34 +51,31 @@ try{
   assert.ok(layout.booking.top>=layout.hero.bottom&&layout.booking.top-layout.hero.bottom<=28);
   assert.equal(await page.locator('.hero-content .hero-book-now').getAttribute('href'),'/book.html');
   assert.equal(await page.locator('#experienceCTA').getAttribute('href'),'#experiences');
-  await page.locator('#welcomeVideoToggle').click();await page.waitForFunction(()=>document.querySelector('#welcomeVideo').paused);
-  assert.equal(await page.locator('#welcomeVideoToggle').getAttribute('aria-label'),'Play background video');
-  assert.equal((await page.locator('#welcomeVideoToggle').innerText()).trim(),'');
-  assert.equal(await page.locator('#welcomeMediaControls a').count(),0);
+  assert.equal(await page.locator('#welcomeVideoToggle, #welcomeReferenceLabel').count(),0);
   assert.equal(await page.locator('footer #welcomeMediaCredit').isVisible(),true);
-  assert.equal(await page.locator('#welcomeVideo').evaluate(v=>v.hidden),true);
-  await page.locator('#welcomeVideoToggle').click();await page.waitForFunction(()=>!document.querySelector('#welcomeVideo').paused);
+  await page.waitForFunction(()=>document.querySelector('#welcomeVideo').paused);
+  assert.ok(await page.locator('#welcomeVideo').evaluate(v=>v.currentTime>0&&v.currentTime<5&&!v.hidden));
   await page.locator('#roomGrid .reference-photo').first().waitFor();assert.equal(await page.locator('#roomGrid .reference-photo').count(),2);
   await page.screenshot({path:'welcome-video-evidence/hero-'+width+'.png'});
   await context.close();
  }
  const reduced=await contextFor(390,'reduce');const page=await reduced.context.newPage();
- await page.goto(host+'/',{waitUntil:'domcontentloaded'});await page.locator('#welcomeMediaControls').waitFor();
+ await page.goto(host+'/',{waitUntil:'domcontentloaded'});await page.locator('#welcomeBackdrop').waitFor();
  await page.locator('#welcomePoster').evaluate(img=>img.decode());assert.equal(reduced.requests(),0);
  assert.equal(await page.locator('#welcomeVideo').evaluate(v=>v.paused),true);
- await page.locator('#welcomeVideoToggle').click();await page.waitForFunction(()=>document.querySelector('#welcomeVideo').currentTime>.15&&!document.querySelector('#welcomeVideo').hidden,{},{timeout:15000});
- assert.ok(reduced.requests()>0);
+ assert.equal(await page.locator('#welcomeVideo').getAttribute('src'),null);
+ assert.equal(await page.locator('#welcomeVideoToggle, #welcomeReferenceLabel').count(),0);
  await page.goto(host+'/room-details.html?roomTypeId='+id,{waitUntil:'domcontentloaded'});
  await page.locator('#roomDetail .reference-photo').first().waitFor();assert.equal(await page.locator('#roomDetail .reference-photo').count(),2);
  await reduced.context.close();
- const isolated=await contextFor(390,'no-preference','https://other-hotel.example');const q=await isolated.context.newPage();await q.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await q.locator('#roomGrid .room-card').first().waitFor();assert.equal(await q.locator('#welcomeMediaControls').isVisible(),false);assert.equal(await q.locator('.reference-photo').count(),0);assert.equal(isolated.requests(),0);await isolated.context.close();
+ const isolated=await contextFor(390,'no-preference','https://other-hotel.example');const q=await isolated.context.newPage();await q.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await q.locator('#roomGrid .room-card').first().waitFor();assert.equal(await q.locator('#welcomeBackdrop').isVisible(),false);assert.equal(await q.locator('.reference-photo').count(),0);assert.equal(isolated.requests(),0);await isolated.context.close();
  const propertyVideo={...catalog,referenceMediaEnabled:false,publicProfile:{version:1,name:'Actual QA property',description:'',address:'',email:'',phone:'',logoUrl:null,heroUrl:null,heroVideoUrl:'https://example.supabase.co/storage/v1/object/public/hotel-promo-video/'+uuid+'/property-video/'+id+'.mp4',listedServices:[]}};
  const actual=await contextFor(834,'no-preference','https://other-hotel.example',propertyVideo);
- const actualPage=await actual.context.newPage();await actualPage.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await actualPage.locator('#welcomeMediaControls').waitFor();
+ const actualPage=await actual.context.newPage();await actualPage.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await actualPage.locator('#welcomeBackdrop').waitFor();
  await actualPage.waitForFunction(()=>document.querySelector('#welcomeVideo').currentTime>.15&&!document.querySelector('#welcomeVideo').hidden,{},{timeout:15000});
  assert.equal(await actualPage.locator('footer #welcomeMediaCredit').isVisible(),false);assert.ok(actual.requests()>0);
  await actualPage.evaluate(()=>window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:{...HotelPropertyUI.catalogData,publicProfile:{...HotelPropertyUI.catalogData.publicProfile,heroVideoUrl:null}}})));
- await actualPage.waitForFunction(()=>document.querySelector('#welcomeMediaControls').hidden&&!document.querySelector('#welcomeVideo').hasAttribute('src'));
+ await actualPage.waitForFunction(()=>document.querySelector('#welcomeBackdrop').hidden&&!document.querySelector('#welcomeVideo').hasAttribute('src'));
  await actual.context.close();
- console.log('Welcome background playback, pause, reduced-motion fallback, 5 viewports, room sets and host isolation PASS');
+ console.log('Welcome background brief playback without controls, reduced-motion fallback, 5 viewports, room sets and host isolation PASS');
 }finally{await browser.close();}
