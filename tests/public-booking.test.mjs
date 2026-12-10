@@ -240,3 +240,56 @@ test('USD Paystack checkout charges the authoritative total in cents and rejects
  assert.equal(initialized.amount,'100000');
  assert.equal(checkout.get().body.amountMinor,100000);
 });
+
+test('Country availability returns the selected market and uses Vercel IP country only on Vercel',async()=>{
+ const query={checkIn:data.checkIn,checkOut:data.checkOut,guests:'2',market:'GB'};
+ const now=Date.parse('2030-11-12T12:00:00Z');
+ for(const [trusted,expectedCountry] of [[true,'NG'],[false,null]]){
+  const res=response();
+  await handlePublicAvailability({method:'GET',query,headers:{'x-vercel-ip-country':'NG'}},res,
+   {...env,HOTEL_ROOM_MARKET_PRICING:'true',...(trusted?{VERCEL:'1'}:{})},async(url,options)=>{
+    if(url.endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
+    assert.ok(url.endsWith('/hotel_public_room_market_availability'));
+    const params=JSON.parse(options.body);
+    assert.equal(params.p_market,'GB');
+    assert.equal(params.p_country,expectedCountry);
+    return Response.json({market:'GB',currency:'USD',rooms:[{
+     id:roomId,name:'Standard',capacity:2,nightly_rate_minor:30000,available_rooms:2
+    }]});
+   },now);
+  assert.equal(res.get().code,200);
+  assert.equal(res.get().body.market,'GB');
+  assert.equal(res.get().body.currency,'USD');
+  assert.equal(res.get().body.rooms[0].nightlyRateMinor,30000);
+ }
+});
+
+test('Country checkout uses the configured dollar price and requires merchant USD availability',async()=>{
+ const now=Date.parse('2030-11-12T12:00:00Z');
+ const body={...data,checkoutAttemptId:'00000000-0000-4000-8000-000000000005',quotedRateMinor:30000,quotedCurrency:'USD',quotedMarket:'GB'};
+ const marketEnv={...env,HOTEL_ROOM_MARKET_PRICING:'true'};
+ const unavailable=response(),out=response();
+ await handlePaystackCheckout({method:'POST',body},unavailable,marketEnv,()=>assert.fail('USD disabled contacted a gateway'),now);
+ assert.equal(unavailable.get().code,503);
+ let sent;
+ await handlePaystackCheckout({method:'POST',body:{...body,currency:'NGN',amountMinor:1}},out,
+  {...marketEnv,HOTEL_PAYSTACK_USD_ENABLED:'true'},async(url,options)=>{
+   if(url.endsWith('/hotel_consume_public_room_rate_limit'))return Response.json(true);
+   if(url.endsWith('/hotel_create_market_quoted_checkout')){
+    const params=JSON.parse(options.body);
+    assert.equal(params.p_quoted_rate_minor,30000);
+    assert.equal(params.p_market,'GB');
+    assert.equal(params.p_quoted_currency,'USD');
+    return Response.json([{reference:params.p_reference,amount_minor:60000,currency:'USD'}]);
+   }
+   if(url.startsWith('https://api.paystack.co/')){
+    sent=JSON.parse(options.body);
+    return Response.json({status:true,data:{authorization_url:'https://checkout.paystack.com/secure123',reference:sent.reference}});
+   }
+   if(url.includes('hotel_checkout_sessions?'))return Response.json(options.method==='PATCH'?[{reference:sent.reference,status:'initialized'}]:[]);
+   throw Error('Unexpected upstream: '+url);
+  },now);
+ assert.equal(out.get().code,200);
+ assert.equal(out.get().body.market,'GB');
+ assert.deepEqual([sent.currency,sent.amount],['USD','60000']);
+});

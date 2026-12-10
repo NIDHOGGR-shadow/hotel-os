@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {consumePublicRoomRateLimit} from './public-rate-limits.js';
 import {checkoutAttempt,allocateCheckoutAttempt,recoveryResponse} from './checkout-attempt.js';
+import {marketPricingEnabled,marketQuoteParams} from './room-market.js';
 import {hotelPaymentCallback} from './public-booking.js';
 import {stripeMode,stripeRequest,stripeCheckoutForm,validStripeCheckoutResponse} from './stripe-payments.js';
 
@@ -54,21 +55,25 @@ function validate(body,now){
 function validAmount(value){if(typeof value!=='number'&&!(typeof value==='string'&&/^[1-9]\d*$/.test(value)))return null;const n=Number(value);return Number.isSafeInteger(n)&&n>0&&n<=MAX_AMOUNT?n:null;}
 async function rpc(db,name,params,request){
  const r=await request(db.url+'/rest/v1/rpc/'+name,{method:'POST',headers:dbHeaders(db),body:JSON.stringify(params),signal:AbortSignal.timeout(12000)});
- if(!r.ok){const error=await r.json().catch(()=>({}));const invalidDate=error?.code==='22023'&&error?.message==='Invalid hotel-local stay dates';throw Object.assign(Error(invalidDate?'Arrival is before today at the hotel. Choose new dates.':'Checkout allocation unavailable'),{code:invalidDate?422:error?.message==='No available room for these dates'?409:503});}
+ if(!r.ok){const error=await r.json().catch(()=>({}));const priceChanged=error?.message==='Room price changed';const invalidDate=error?.code==='22023'&&error?.message==='Invalid hotel-local stay dates';throw Object.assign(Error(invalidDate?'Arrival is before today at the hotel. Choose new dates.':priceChanged?'Room price changed. Check availability again.':'Checkout allocation unavailable'),{code:invalidDate?422:priceChanged||error?.message==='No available room for these dates'?409:503});}
  return r.json();
 }
 
 export async function handleStripeCheckout(req,res,env=process.env,request=fetch,now=Date.now()){
  if(req.method!=='GET'&&req.method!=='POST'){res.setHeader('Allow','GET, POST');return reply(res,405,{error:'Method not allowed'});}
  const db=config(env);
- if(env.HOTEL_ROOM_CURRENCY==='USD'){
+ const usesMarkets=marketPricingEnabled(env);
+ if(!usesMarkets&&env.HOTEL_ROOM_CURRENCY==='USD'){
   if(req.method==='GET')return reply(res,200,{checkoutAvailable:false});
   return reply(res,503,{error:'This payment method is unavailable for this room quote.'});
  }
- if(req.method==='GET')return reply(res,200,{checkoutAvailable:!!db,
+ if(req.method==='GET')return reply(res,200,{checkoutAvailable:!!db,...(usesMarkets?{currencies:db?['NGN']:[]}:{}),
   message:db?'International card checkout is available through Stripe. The hotel price remains in NGN.':'Stripe checkout is not enabled; Paystack remains the Nigerian NGN route.'});
  if(!db)return reply(res,503,{error:'Stripe checkout is not enabled for this property. No charge has been made.'});
  let body;try{body=await bodyOf(req);}catch{return reply(res,400,{error:'Invalid checkout request.'});}
+ const market=usesMarkets?marketQuoteParams(body):null;
+ if((usesMarkets&&market?.p_quoted_currency!=='NGN')||(!usesMarkets&&body.quotedMarket!==undefined))
+  return reply(res,422,{error:'This payment method is unavailable for this room quote.'});
  const input=validate(body,now);
  if(!input)return reply(res,422,{error:'Please check your stay dates, room and contact details.'});
  const attempt=checkoutAttempt(body,db.property,(day(input.checkOut)-day(input.checkIn))/DAY);
@@ -82,7 +87,7 @@ export async function handleStripeCheckout(req,res,env=process.env,request=fetch
  const params={p_property:db.property,p_room_type:input.roomTypeId,p_check_in:input.checkIn,p_check_out:input.checkOut,
   p_guests:input.guests,p_name:input.guestName,p_email:input.guestEmail,p_phone:input.guestPhone,p_reference:reference};
  try{
-  const allocated=await allocateCheckoutAttempt(db,attempt,params,request,rpc);
+  const allocated=await allocateCheckoutAttempt(db,attempt,{...params,...market},request,rpc,market?'hotel_create_market_quoted_checkout':undefined);
   if(allocated.status!==200)return reply(res,allocated.status,allocated.body);
   const rows=allocated.rows,quote=Array.isArray(rows)&&rows.length===1?rows[0]:null,amount=validAmount(quote?.amount_minor);
   if(!quote||quote.reference!==reference||quote.currency!=='NGN'||amount!==attempt.amountMinor)throw Error('Invalid hotel quote');
@@ -105,7 +110,7 @@ export async function handleStripeCheckout(req,res,env=process.env,request=fetch
   const persisted=saved.ok?await saved.json().catch(()=>null):null;
   if(!Array.isArray(persisted)||persisted.length!==1||persisted[0]?.reference!==reference||persisted[0]?.status!=='initialized'||persisted[0]?.provider_session_id!==session.id)
    throw Error('Stripe session not durably recorded');
-  return reply(res,200,{authorizationUrl:session.url,reference,provider:'stripe'});
+  return reply(res,200,{authorizationUrl:session.url,reference,provider:'stripe',...(market?{market:market.p_market,currency:quote.currency,amountMinor:amount}:{})});
  }catch{
   try{await request(db.url+'/rest/v1/hotel_checkout_sessions?reference=eq.'+encodeURIComponent(reference)+
    '&property_id=eq.'+encodeURIComponent(db.property)+'&payment_provider=eq.stripe&status=in.(pending,initialized)',{

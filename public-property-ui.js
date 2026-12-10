@@ -43,9 +43,17 @@
   if(Object.hasOwn(p,'heroVideoUrl')&&p.heroVideoUrl!==null&&!heroVideoUrl)return null;
   return Object.freeze({version:p.version,name:p.name,description:p.description,address:p.address,email:p.email,phone:p.phone,logoUrl,heroUrl,...(Object.hasOwn(p,'heroVideoUrl')?{heroVideoUrl}:{}),listedServices:Object.freeze([...p.listedServices])});
  }
- let hotelClock=null,currentProfile=null,currentCatalog=null,bookingMetadata=null,inFlight=null;
+ let hotelClock=null,currentProfile=null,currentCatalog=null,bookingMetadata=null,inFlight=null,changingMarket=false;
+ const marketKey='hotel-room-market';
+ const validMarket=key=>typeof key==='string'&&(key==='INTL'||/^[A-Z]{2}$/.test(key));
+ function savedMarket(){
+  try{const key=window.sessionStorage.getItem(marketKey);return validMarket(key)?key:null;}catch{return null;}
+ }
+ function rememberMarket(key){
+  try{if(validMarket(key))window.sessionStorage.setItem(marketKey,key);else window.sessionStorage.removeItem(marketKey);}catch{}
+ }
  const validCurrency=value=>typeof value==='string'&&Intl.supportedValuesOf('currency').includes(value);
- const bookingContext=()=>bookingMetadata&&hotelClock?Object.freeze({...bookingMetadata,today:day(hotelClock)}):null;
+ const bookingContext=()=>!changingMarket&&bookingMetadata&&hotelClock?Object.freeze({...bookingMetadata,today:day(hotelClock)}):null;
  const today=()=>day(hotelClock)||shift(new Date().toISOString().slice(0,10),-1); // earliest possible date, server decides when unconfigured
  const all=selector=>Array.from(document.querySelectorAll(selector));
  const originals=new WeakMap();
@@ -99,11 +107,59 @@
   // A valid published property profile may replace generic title text, not the room name.
   const meta=document.querySelector('meta[name="description"]');if(meta){if(!originals.has(meta))originals.set(meta,meta.getAttribute('content')||'');meta.setAttribute('content',p?.description?p.description.slice(0,300):originals.get(meta));}const baseTitle=document.querySelector('title');if(baseTitle){const old=retain(baseTitle);document.title=p?old.replace(/\| Hotel$/, '| '+p.name):old;}
  }
- function loadCatalog(){
+ function marketOptions(data){
+  if(!data.roomMarket)return null;
+  const market=data.roomMarket,seen=new Set();
+  if(!validMarket(market.key)||!Array.isArray(market.options)||market.options.length>678)return null;
+  for(const option of market.options){
+   if(!option||!validMarket(option.market)||!['NGN','USD'].includes(option.currency)||seen.has(option.market))return null;
+   seen.add(option.market);
+  }
+  return market.options.find(option=>option.market===market.key&&option.currency===data.roomCurrency)?market.options:null;
+ }
+ function renderMarketControl(data,options){
+  const root=document.querySelector('#roomCatalogStatus,#availabilityForm h2');
+  if(!root||typeof root.before!=='function')return;
+  let control=document.getElementById('room-market-control');
+  if(!options||options.length<2){if(control)control.hidden=true;return;}
+  if(!control){
+   control=document.createElement('div');control.id='room-market-control';control.className='field room-market-control';
+   const label=document.createElement('label');label.htmlFor='room-market-country';label.textContent='Room pricing country or region';
+   const select=document.createElement('select');select.id='room-market-country';
+   const status=document.createElement('span');status.setAttribute('role','status');status.className='muted';
+   control.append(label,select,status);root.before(control);
+   select.addEventListener('change',async()=>{
+    if(changingMarket||select.disabled)return;
+    changingMarket=true;select.disabled=true;status.textContent='Updating room prices…';
+    window.dispatchEvent(new CustomEvent('hotel:market-changing'));
+    try{await loadCatalog(select.value);status.textContent='Room prices updated.';}
+    catch{status.textContent='Room prices could not be updated. Choose a market to try again.';select.selectedIndex=-1;}
+    finally{changingMarket=false;select.disabled=false;}
+   });
+  }
+  const select=control.querySelector('select');
+  const regionNames=new Intl.DisplayNames(['en'],{type:'region'});
+  select.replaceChildren(...options.map(option=>{
+   const element=document.createElement('option');element.value=option.market;
+   const label=option.market==='INTL'?'International':regionNames.of(option.market);
+   element.textContent=label+' ('+option.currency+')';return element;
+  }));
+  select.value=data.roomMarket.key;control.hidden=false;
+ }
+ function loadCatalog(requestedMarket=savedMarket()){
   if(inFlight)return inFlight;
   inFlight=(async()=>{
-   try{const response=await fetch('/api/public-catalog',{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error('Catalog unavailable');const data=await response.json();const nextClock=clock(data);if(!nextClock||!validCurrency(data.currency)||(data.roomCurrency!==undefined&&!validCurrency(data.roomCurrency))||!Array.isArray(data.roomTypes))throw Error('Invalid catalog configuration');
-    currentCatalog=data;hotelClock=nextClock;bookingMetadata=Object.freeze({propertyId:data.propertyId,currency:data.roomCurrency??data.currency,timeZone:data.timeZone});render(profile(data));window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:data}));return data;
+   try{
+    const url='/api/public-catalog'+(validMarket(requestedMarket)?'?'+new URLSearchParams({market:requestedMarket}):'');
+    const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error('Catalog unavailable');const data=await response.json();const nextClock=clock(data);if(!nextClock||!validCurrency(data.currency)||(data.roomCurrency!==undefined&&!validCurrency(data.roomCurrency))||!Array.isArray(data.roomTypes))throw Error('Invalid catalog configuration');
+    const options=marketOptions(data);
+    if(data.roomMarket&&!options)throw Error('Invalid country pricing');
+    if(requestedMarket)rememberMarket(data.roomMarket?.key);
+    currentCatalog=data;hotelClock=nextClock;bookingMetadata=Object.freeze({
+     propertyId:data.propertyId,currency:data.roomCurrency??data.currency,timeZone:data.timeZone,
+     ...(data.roomMarket?{market:data.roomMarket.key}:{})
+    });
+    changingMarket=false;render(profile(data));renderMarketControl(data,options);window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:data}));return data;
    }catch(error){currentCatalog=null;hotelClock=null;bookingMetadata=null;render(null);window.dispatchEvent(new CustomEvent('hotel:property-unavailable'));throw error;}
    finally{inFlight=null;}
   })();return inFlight;

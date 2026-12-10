@@ -3,6 +3,7 @@ import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {consumePublicRoomRateLimit} from './public-rate-limits.js';
 import {checkoutAttempt,allocateCheckoutAttempt,findCheckoutAttempt,recoveryResponse} from './checkout-attempt.js';
 import {isNonProduction} from './payment-integrity.js';
+import {detectedRoomCountry,marketPricingEnabled,marketQuoteParams,validRoomMarket} from './room-market.js';
 import {roomCurrency,supportsRoomCurrency} from './room-currency.js';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
@@ -103,14 +104,26 @@ export async function handlePublicAvailability(req,res,env=process.env,request=f
   const quota=await consumePublicRoomRateLimit(db,req,'availability',env,request);
   if(quota.limited){res.setHeader('Retry-After',String(quota.retryAfter));return reply(res,429,{error:'Too many availability requests. Please try again later.'});}
   if(!quota.allowed)return reply(res,503,{error:'Unable to check live room availability at the moment.'});
+  const dateParams={p_property:db.property,p_check_in:span.checkIn,p_check_out:span.checkOut,p_guests:span.guests};
+  if(marketPricingEnabled(env)){
+   const market=req.query?.market;
+   if(market!==undefined&&!validRoomMarket(market))return reply(res,422,{error:'Choose an available country or region.'});
+   const quote=await rpc(db,'hotel_public_room_market_availability',{
+    ...dateParams,p_market:market??null,p_country:detectedRoomCountry(req,env)
+   },request);
+   const rooms=validatedPublicRooms(quote?.rooms);
+   if(!rooms||!validRoomMarket(quote?.market)||!supportsRoomCurrency(quote?.currency)||(market!==undefined&&quote.market!==market))
+    return reply(res,503,{error:'Hotel inventory unavailable.'});
+   return reply(res,200,{rooms,currency:quote.currency,market:quote.market});
+  }
   const currency=roomCurrency(env);
   if(!supportsRoomCurrency(currency))return reply(res,503,{error:'Room pricing is temporarily unavailable.'});
   const availability=currency==='USD'?'hotel_public_usd_availability':'hotel_public_availability';
-  const rows=await rpc(db,availability,{p_property:db.property,p_check_in:span.checkIn,p_check_out:span.checkOut,p_guests:span.guests},request);
+  const rows=await rpc(db,availability,dateParams,request);
   const rooms=validatedPublicRooms(rows);
   if(!rooms)return reply(res,503,{error:'Hotel inventory unavailable.'});
   return reply(res,200,{rooms,...(currency==='USD'?{currency}:{})});
- }catch(error){return reply(res,error?.code===422?422:503,{error:error?.code===422?error.message:'Unable to check live room availability at the moment.'});}
+ }catch(error){return reply(res,[409,422].includes(error?.code)?error.code:503,{error:[409,422].includes(error?.code)?error.message:'Unable to check live room availability at the moment.'});}
 }
 function validatedPublicRooms(rows){
  if(!Array.isArray(rows)||rows.length>100)return null;
@@ -158,11 +171,13 @@ function checkoutReadiness(env){
 }
 export async function handlePaystackCheckout(req,res,env=process.env,request=fetch,now=Date.now()){
  if(req.method!=='POST'&&req.method!=='GET'){res.setHeader('Allow','GET, POST');return reply(res,405,{error:'Method not allowed'});}
- const currency=roomCurrency(env);
+ const usesMarkets=marketPricingEnabled(env);
+ const defaultCurrency=roomCurrency(env);
+ const marketCurrencies=env.HOTEL_PAYSTACK_USD_ENABLED==='true'?['NGN','USD']:['NGN'];
  const readiness=checkoutReadiness(env);
- if(!supportsRoomCurrency(currency))return reply(res,503,{error:'Room pricing is temporarily unavailable.'});
+ if(!usesMarkets&&!supportsRoomCurrency(defaultCurrency))return reply(res,503,{error:'Room pricing is temporarily unavailable.'});
  if(req.method==='GET')
-  return reply(res,200,{checkoutAvailable:readiness.ready,...(currency==='USD'?{currency}:{}),
+  return reply(res,200,{checkoutAvailable:readiness.ready,...(usesMarkets?{currencies:readiness.ready?marketCurrencies:[]}:defaultCurrency==='USD'?{currency:defaultCurrency}:{}),
    message:readiness.ready?
     'Secure checkout is configured for this property. Payment remains subject to Paystack verification.':
     'Room browsing is available. Online payment checkout is not enabled for this property yet.'});
@@ -175,6 +190,11 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
  const {db,key,callback}=readiness;
  let body;
  try{body=await bodyOf(req);}catch{return reply(res,400,{error:'Invalid checkout request.'});}
+ const market=usesMarkets?marketQuoteParams(body):null;
+ if((usesMarkets&&!market)||(!usesMarkets&&body.quotedMarket!==undefined))
+  return reply(res,422,{error:'Check room availability again before paying.'});
+ const currency=market?.p_quoted_currency??defaultCurrency;
+ if(usesMarkets&&!marketCurrencies.includes(currency))return reply(res,503,{error:'Online payment is unavailable in this currency.'});
  const input=checkoutData(body,now);
  const attribution=checkoutAttribution(body);
  if(!input)return reply(res,422,{error:'Please check your stay dates, room and contact details.'});
@@ -183,7 +203,7 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
     (body.quotedCurrency!==undefined&&body.quotedCurrency!==currency))return reply(res,422,{error:'Invalid checkout attempt or room quote.'});
  // Real money must always use the durable, quoted attempt contract. Legacy
  // callers may not create a fresh financial reference on a blind retry.
- if(attempt.legacy&&(currency==='USD'||key.startsWith('sk_live_')))return reply(res,422,{error:'Refresh the booking page and check availability again before paying.'});
+ if(attempt.legacy&&(usesMarkets||currency==='USD'||key.startsWith('sk_live_')))return reply(res,422,{error:'Refresh the booking page and check availability again before paying.'});
  try{
   const quota=await consumePublicRoomRateLimit(db,req,'checkout',env,request);
   if(quota.limited){res.setHeader('Retry-After',String(quota.retryAfter));return reply(res,429,{error:'Too many checkout requests. Please try again later.'});}
@@ -200,8 +220,8 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
   let rows;
   if(attempt.legacy)rows=await rpc(db,'hotel_create_checkout',params,request);
   else{
-   const quoteFunction=currency==='USD'?'hotel_create_usd_quoted_checkout':undefined;
-   const reservation=await allocateCheckoutAttempt(db,attempt,params,request,rpc,quoteFunction);
+   const quoteFunction=market?'hotel_create_market_quoted_checkout':currency==='USD'?'hotel_create_usd_quoted_checkout':undefined;
+   const reservation=await allocateCheckoutAttempt(db,attempt,{...params,...market},request,rpc,quoteFunction);
    if(reservation.status!==200)return reply(res,reservation.status,reservation.body);
    rows=reservation.rows;
   }
@@ -239,7 +259,7 @@ export async function handlePaystackCheckout(req,res,env=process.env,request=fet
     });
    }catch{}
   }
-  return reply(res,200,{authorizationUrl:url,reference:ref,...(currency==='USD'?{currency,amountMinor:amount}:{})});
+  return reply(res,200,{authorizationUrl:url,reference:ref,...(currency==='USD'||market?{currency,amountMinor:amount}:{}),...(market?{market:market.p_market}:{})});
  }catch(error){
   // Holds expire automatically after 60 minutes. Never attempt to release a hold after an
   // ambiguous network failure: Paystack might still complete the payment.

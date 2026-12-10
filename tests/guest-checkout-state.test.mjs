@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 const source=readFileSync(new URL('../booking.js',import.meta.url),'utf8');
 const room={id:'00000000-0000-4000-8000-000000000001',name:'King room',capacity:2,availableRooms:1,nightlyRateMinor:100000};
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
-function harness(execute,stripeEnabled=false,paystackEnabled=true,query="",metadataOverride=undefined,catalogFixture=null){
+function harness(execute,stripeEnabled=false,paystackEnabled=true,query="",metadataOverride=undefined,catalogFixture=null,providerCurrencyFixture=null){
  const ids={};
  let focused;
  const make=(tag='div')=>({
@@ -35,8 +35,8 @@ function harness(execute,stripeEnabled=false,paystackEnabled=true,query="",metad
  const requests=[],availability=deferred(),checkout=deferred();
  const fetch=async(url,opts={})=>{
   requests.push({url,opts});
-  if(url==='/api/paystack-checkout'&&opts.method==='GET')return {ok:true,json:async()=>({checkoutAvailable:paystackEnabled})};
-  if(url==='/api/stripe?action=checkout'&&opts.method==='GET')return {ok:true,json:async()=>({checkoutAvailable:stripeEnabled})};
+  if(url==='/api/paystack-checkout'&&opts.method==='GET')return {ok:true,json:async()=>({checkoutAvailable:paystackEnabled,...(providerCurrencyFixture?{currencies:providerCurrencyFixture.paystack}:{})})};
+  if(url==='/api/stripe?action=checkout'&&opts.method==='GET')return {ok:true,json:async()=>({checkoutAvailable:stripeEnabled,...(providerCurrencyFixture?{currencies:providerCurrencyFixture.stripe}:{})})};
   if(url.startsWith('/api/public-availability?'))return availability.promise;
   if((url==='/api/paystack-checkout'||url==='/api/stripe?action=checkout')&&opts.method==='POST')return checkout.promise;
   throw Error('Unexpected request: '+url);
@@ -264,4 +264,24 @@ test('USD booking shows the nightly calculation and blocks a mismatched checkout
  h.checkout.resolve({ok:true,json:async()=>({authorizationUrl:'https://checkout.paystack.com/secure123',currency:'USD',amountMinor:50000})});
  await payment;
  assert.equal(h.location.redirect,null);
+});
+
+test('Changing country within the same currency invalidates the quote and refreshes the displayed total',async()=>{
+ const context={propertyId:'00000000-0000-4000-8000-000000000009',currency:'USD',market:'GB',
+  today:new Date().toISOString().slice(0,10),timeZone:'Africa/Lagos'};
+ const h=harness(globals=>vm.runInNewContext(source,globals),true,true,'',context,null,{paystack:['NGN','USD'],stripe:['NGN']});
+ await h.ready();
+ const search=h.fire(h.form,'submit');
+ assert.match(h.requests.find(r=>r.url.startsWith('/api/public-availability?')).url,/market=GB/);
+ h.availability.resolve({ok:true,json:async()=>({market:'GB',currency:'USD',rooms:[{...room,nightlyRateMinor:30000}]})});
+ await search;
+ await h.select();
+ assert.equal(h.ids.summaryTotal.textContent,'$600.00');
+ assert.equal(h.providerInputs[1].disabled,true);
+ h.setMetadata({...context,market:'US'});
+ h.windowEvents['hotel:property-updated']();
+ assert.equal(h.payForm.hidden,true);
+ assert.equal(h.rooms.children.length,0);
+ await h.fire(h.payForm,'submit');
+ assert.equal(h.posts().length,0);
 });

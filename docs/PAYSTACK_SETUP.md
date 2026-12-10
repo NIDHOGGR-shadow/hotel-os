@@ -83,3 +83,11 @@ returning room.id, room.name, room.nightly_rate_usd_minor;
 Set `HOTEL_ROOM_CURRENCY=USD` on the web deployment only after verifying the intended Paystack merchant can accept USD and all bookable categories have an intentional dollar rate. USD room checkout uses Paystack. For a Nigerian merchant, [Paystack documents](https://support.paystack.com/en/articles/2130690) its USD confirmation and Zenith Bank USD account requirements. Restaurant payments and staff-created naira reservations use their existing currency. A restaurant order in naira is paid separately from a USD room folio.
 
 Verify the guest quote, hosted payment amount, receipt, cancellation approval, and finance records in the relevant environment before rollout. Selecting `HOTEL_ROOM_CURRENCY=NGN` switches new room quotes back to naira while existing attempts and receipts retain the stored currency.
+
+## Country room rates
+
+Apply the country pricing migration and enable `HOTEL_ROOM_MARKET_PRICING` on the web deployment to use country pricing. In the staff dashboard's room rates list, **Price per night (₦)** edits the Nigeria base price. Expand **Dollar and country rates** to set the International USD default or a specific country's price and currency. The USD values are entered independently in dollars. In a configured country, rooms without an override use the base rate in that country's currency. The International default is used for other visitors when it has published rates.
+
+Vercel supplies a coarse country hint. Guests can select another available pricing market on the room and booking screens. Checkout stores the selected market with the room reservation and validates the accepted price and currency before making a payment. No IP address is stored by this pricing feature.
+
+With market pricing enabled, leave `HOTEL_PAYSTACK_USD_ENABLED=false` until the property confirms that its Paystack merchant can accept USD. Nigeria checkout remains eligible for NGN with the existing provider settings. Enable the USD flag only after merchant confirmation and validate the payment with the property owner before release.
