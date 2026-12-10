@@ -59,8 +59,12 @@ test('guest service form submits only listed topics and preserves availability e
     body: { ...body, topic }
   }, out, env, adapter);
 
-  for (const topic of ['housekeeping', 'room_service', 'transport']) {
-    assert.ok(services.includes(`href="/services.html?topic=${topic}#request-service"`));
+  const experiences = readFileSync(new URL('../experiences.html', import.meta.url), 'utf8');
+  const amenities = ['gym', 'spa', 'cosmetics', 'recreation', 'retail'];
+  for (const topic of amenities) {
+    assert.ok(experiences.includes(`href="/services.html?topic=${topic}#request-service"`));
+  }
+  for (const topic of ['housekeeping', 'room_service', 'transport', ...amenities]) {
     assert.ok(services.includes(`<option value="${topic}">`));
     const out = res();
     await submit(out, topic, async (_url, options) => {
@@ -87,10 +91,9 @@ test('guest service form submits only listed topics and preserves availability e
 test('service tracking returns only status and requires the property-bound receipt token', async () => {
   const services = readFileSync(new URL('../services.html', import.meta.url), 'utf8');
   const guestScript = readFileSync(new URL('../guest-enquiries.js', import.meta.url), 'utf8');
-  assert.match(services, /data-service-tracking-form/);
-  assert.match(services, /name="reference"[^>]+pattern="HREQ-\[A-F0-9\]\{16\}"/);
-  assert.match(services, /name="token"[^>]+pattern="\[a-f0-9\]\{64\}"/);
-  assert.match(guestScript, /Copy tracking details/);
+  assert.match(services, /method="post" action="\/api\/guest-enquiries" novalidate data-service-tracking-form/);
+  assert.match(services, /name="token" type="password" required/);
+  assert.match(guestScript, /Copy private code/);
   assert.match(guestScript, /private code cannot be recovered/i);
   const key = '00000000-0000-4000-8000-000000000004';
   const reference = 'HREQ-0000000000000004';

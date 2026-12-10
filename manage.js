@@ -487,7 +487,7 @@ async function loadAuditReview(){
 const ENQUIRY_ROLES=new Set(['owner','manager','front_desk','events','concierge','facilities','restaurant','housekeeping']);
 const ENQUIRY_STATUS={open:'New request',in_progress:'In progress',resolved:'Resolved',cancelled:'Cancelled'};
 const ENQUIRY_KINDS={general:'Contact',dining:'Dining',event:'Event',service:'Service'};
-const ENQUIRY_TOPICS={private_feedback:'Private feedback',complaint_follow_up:'Complaint follow-up',facility_appointment:'Facility appointment'};
+const ENQUIRY_TOPICS={private_feedback:'Private feedback',complaint_follow_up:'Complaint follow-up',facility_appointment:'Facility appointment',gym:'Gym & fitness',spa:'Spa & wellness',cosmetics:'Cosmetics & beauty',recreation:'Recreation',retail:'Hotel shop'};
 const SERVICE_RESOURCES={events:'Event venue',facilities:'Facility',concierge:'Concierge',transport:'Vehicle'};
 const exclusiveServiceSlots=new Set(['events','transport']);
 const enquiryLoads=new WeakMap();

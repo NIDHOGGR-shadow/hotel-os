@@ -55,7 +55,7 @@ try{
   const s=await session(width,{holdHero:true});const page=await s.context.newPage();
   try{
    await page.goto(host+'/',{waitUntil:'domcontentloaded'});
-   await page.locator('#welcomeMediaControls').waitFor();
+   await page.locator('#welcomeBackdrop').waitFor();
    await page.waitForFunction(()=>document.querySelector('#publishedHeroPhoto').hasAttribute('src'));
    assert.ok(s.requests.includes(hero)||await page.locator('#publishedHeroPhoto').getAttribute('src')===hero);
    assert.equal(s.requests.includes(video),false,'video must not compete with the initial image');
@@ -72,11 +72,11 @@ try{
   }finally{s.release();await s.context.close();}
  }
  const s=await session(390,{saveData:true});const page=await s.context.newPage();
- await page.goto(host+'/',{waitUntil:'load'});await page.locator('#welcomeMediaControls').waitFor();
+ await page.goto(host+'/',{waitUntil:'load'});await page.locator('#welcomeBackdrop').waitFor();
  assert.equal(s.requests.includes(video),false);assert.equal(await page.locator('#welcomeVideo').getAttribute('src'),null);
- await page.locator('#welcomeVideoToggle').click();
- await page.waitForFunction(()=>document.querySelector('#welcomeVideo').currentTime>.1);
- assert.ok(s.requests.includes(video));await s.context.close();
+ assert.equal(await page.locator('#welcomeVideoToggle').count(),0);
+ assert.equal(await page.locator('#welcomePoster').isVisible(),true);
+ await s.context.close();
  for(const [route,selector,url] of [['/rooms.html','#roomsGrid .card img',rooms.at(-1).imageUrl],['/dining.html','.priced-menu-item img',dishes.at(-1).imageUrl],['/gallery.html','#propertyGallery .catalog-photo-preview img',dishes.at(-1).imageUrl]]){
   const a=await session(390),q=await a.context.newPage();
   try{
