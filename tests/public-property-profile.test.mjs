@@ -59,3 +59,36 @@ test('Published video reference is optional, property-scoped and never an arbitr
   assert.equal(projectPublicProfile([{...row,content:{...content,heroVideoPath:x}}],base,property,[]),null);
  }
 });
+
+test('amenity facts accept distinct room conditions and project only public room types',()=>{
+ const terms=[{roomTypeId:property,terms:'Complimentary for two guests'},{roomTypeId:other,terms:'Ask about visitor pricing'}];
+ const spa={hours:'10 am to 6 pm',price:'Price varies by room',accessibility:'Step-free entrance',rules:'Appointment required',roomTerms:terms};
+ const configured={...row,amenity_details:{spa}};
+ const request={...params,p_amenities:{spa}};
+ assert.equal(validateAction('save_public_profile_amenities',request).fn,'hotel_save_public_profile_amenities');
+ for(const bad of [{pool:spa},{spa:{...spa,roomTerms:[terms[0],terms[0]]}},{spa:{...spa,roomTerms:[{roomTypeId:property,terms:''}]}},{spa:{...spa,privateNotes:'private'}},{spa:{...spa,price:'a'.repeat(161)}}]){
+  assert.throws(()=>validateAction('save_public_profile_amenities',{...request,p_amenities:bad}));
+  assert.equal(projectPublicProfile([{...row,amenity_details:bad}],base,property,[]).amenityDetails,undefined);
+ }
+ assert.equal(projectPublicProfile([{...configured,published:false}],base,property,[],new Set([property])),null);
+ const projected=projectPublicProfile([configured],base,property,[],new Set([property]));
+ assert.deepEqual(projected.amenityDetails,{spa:{...spa,roomTerms:[terms[0]]}});
+});
+
+test('catalog keeps an existing published profile during amenity schema rollout',async()=>{
+ const out=output();
+ const env={SUPABASE_URL:base,SUPABASE_SECRET_KEY:'sb_secret_fixture123456789012345678',HOTEL_PROPERTY_ID:property};
+ let profileReads=0;
+ await handlePublicCatalog({method:'GET'},out,env,async url=>{
+  if(url.includes('/properties?'))return Response.json([{id:property,currency:'NGN',timezone:'Africa/Lagos'}]);
+  if(url.includes('/hotel_public_profiles?')){
+   profileReads++;
+   if(url.includes('amenity_details'))return Response.json({code:'42703'},{status:400});
+   return Response.json([row]);
+  }
+  return Response.json([]);
+ });
+ assert.equal(profileReads,2);
+ assert.equal(out.result().body.publicProfile.name,'Hotel');
+ assert.equal(out.result().body.publicProfile.amenityDetails,undefined);
+});

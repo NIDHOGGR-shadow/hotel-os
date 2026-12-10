@@ -439,3 +439,9 @@ html[data-staff-theme] .admin-body :is(.admin-tabs button,.button):active:not(:d
 .media-source-row button{min-height:44px}
 .media-source-options [hidden],.property-video-preview[hidden]{display:none!important}
 .property-video-preview{display:block;width:min(100%,480px);aspect-ratio:16/9;object-fit:contain;background:#251d19;border-radius:8px;margin:8px 0}
+
+.public-amenity-editor details{border-top:1px solid var(--line);padding:12px 0}
+.public-amenity-editor summary{font-weight:650;cursor:pointer}
+.public-amenity-editor .catalog-form{margin-top:12px}
+.public-amenity-editor .amenity-policy-row{align-items:end}
+.public-amenity-editor button{margin-top:8px}

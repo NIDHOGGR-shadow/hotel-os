@@ -28,8 +28,8 @@ test('Unavailable service stays within the landmark and does not unhide the gate
 });
 test('Amenity enquiries stay in the Experiences landmark and published service actions stay gated',()=>{
  const html=source('experiences.html'),main=html.slice(html.indexOf('<main'),html.indexOf('</main>'));
- assert.match(main,/<h1>Hotel amenities<\/h1>/);
- assert.match(main,/<section class="section" aria-labelledby="amenity-heading">/);
+ assert.match(main,/<h1 id="amenity-heading">Hotel amenities<\/h1>/);
+ assert.match(main,/id="amenity-directory" aria-labelledby="amenity-heading"/);
  assert.match(main,/<div data-property-required="facility_appointment transport concierge" hidden>/);
 });
 test('Keyboard bypass is visually revealed on focus, including high contrast mode',()=>{
