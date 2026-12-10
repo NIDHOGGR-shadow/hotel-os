@@ -53,7 +53,8 @@ function renderForWidth(width,withDesktopNav=true,savedTheme=null){
  const drawer=host.children.find(c=>c.className==='hotel-mobile-drawer');
  assert.ok(bar,'The actual script must create the phone bottom navigation');
  assert.ok(drawer,'The actual script must create the More/tablet drawer');
- assert.equal(bar.children.length,5,'Phone has 5 bottom tabs');
+ assert.equal(bar.children.length,6,'Phone retains its quick links and adds Amenities');
+ assert.ok(bar.children.some(link=>link.href==='/experiences.html'&&link.children[0].textContent==='Amenities'));
  assert.equal(bar.children.at(-1).className,'hotel-bottom-link hotel-more');
  assert.equal(bar.children.at(-1).children[1].textContent,'More');
  assert.equal(bar.children.at(-1).children[0].textContent,'⋯','Phone More is not a hamburger');
@@ -80,7 +81,7 @@ test('CSS maps phone to bottom tabs, tablet to hamburger, desktop to full links'
  assert.match(css,/\.site-header \.mobile-toggle,\.masthead \.menu-button\{display:inline-flex!important/);
  assert.match(css,/\.site-header \.nav-links,\.masthead \.navlinks\{display:flex!important\}/);
  assert.match(css,/@media\(min-width:601px\) and \(max-width:1100px\) and \(max-height:500px\) and \(orientation:landscape\) and \(pointer:coarse\)/);
- assert.match(css,/\.hotel-bottom-nav\{display:grid!important;grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.hotel-bottom-nav\{display:grid!important;grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
  assert.match(css,/\.site-header \.mobile-toggle,\.masthead \.menu-button\{display:none!important\}/);
 });
 

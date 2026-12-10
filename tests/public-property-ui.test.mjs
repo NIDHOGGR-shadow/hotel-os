@@ -24,6 +24,8 @@ test('Public routes load the property contract, and amenity enquiries and tracki
 });
 test('Manager editor submits only the existing versioned profile action, never service role credentials',()=>{
  const code=readFileSync(new URL('../public-profile-admin.js',import.meta.url),'utf8'),html=readFileSync(new URL('../manage.html',import.meta.url),'utf8');
- assert.match(code,/operations\('save_public_profile',\{p_property:scope\.property,p_expected_version:state\.version,p_content:content,p_published:published\}\)/);
+ assert.match(code,/const params=\{p_property:scope\.property,p_expected_version:state\.version,p_content:content,p_published:published\}/);
+ assert.match(code,/operations\('save_public_profile',params\)/);
+ assert.match(code,/operations\('save_public_profile_amenities',\{\.\.\.params,p_amenities:amenities\}\)/);
  assert.match(code,/operations\('hotel_public_profiles'\)/);assert.match(code,/staffCurrent\(scope\)&&\['owner','manager'\]/);assert.doesNotMatch(code,/service_role|SUPABASE_SECRET_KEY/);assert.match(html,/id="publicProfileFields"[^>]*disabled/);assert.match(code,/snapshot=null;status\.textContent=/);
 });

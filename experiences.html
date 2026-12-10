@@ -1,14 +1,33 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#201b1a"><meta name="description" content="Hotel — premium accommodation, dining and experiences."><title>Experiences | Hotel</title><link rel="stylesheet" href="/hotel.css"><script src="/appearance-init.js"></script><link rel="stylesheet" href="/site-shell.css"><script src="/site-shell.js" defer></script><script src="/public-property-ui.js" defer></script></head><body data-guest-layout="experiences"><a class="hotel-skip-link" href="#main-content">Skip to main content</a><header class="masthead "><div class="wrap nav"><a href="/" class="brand" aria-label="Hotel home">Hotel<span>.</span></a><nav class="navlinks" aria-label="Main navigation"><a href="/rooms.html" >Rooms & Suites</a><a href="/dining.html" >Dining</a><a href="/experiences.html" aria-current="page">Experiences</a><a href="/events.html" >Events</a><a href="/services.html" >Services</a><a href="/gallery.html" >Gallery</a><a href="/contact.html" >Contact</a></nav><a class="nav-cta" href="/book.html">Book Now</a><button class="menu-button" type="button" data-menu aria-expanded="false" aria-controls="siteMenu" aria-label="Open navigation">☰</button></div><nav class="subnav" id="siteMenu" hidden aria-label="Mobile navigation"><a href="/rooms.html" >Rooms & Suites</a><a href="/dining.html" >Dining</a><a href="/experiences.html" aria-current="page">Experiences</a><a href="/events.html" >Events</a><a href="/services.html" >Services</a><a href="/gallery.html" >Gallery</a><a href="/contact.html" >Contact</a><a href="/book.html">Book Now</a></nav></header><main id="main-content" tabindex="-1"><section class="hero small"><div class="wrap"><div class="breadcrumbs"><a href="/">Home</a> / Experiences</div><h1>Hotel amenities</h1></div></section>
-<section class="section" aria-labelledby="amenity-heading">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#201b1a"><meta name="description" content="Hotel — premium accommodation, dining and experiences."><title>Hotel amenities | Hotel</title><link rel="stylesheet" href="/hotel.css"><script src="/appearance-init.js"></script><link rel="stylesheet" href="/site-shell.css"><script src="/site-shell.js" defer></script><script src="/public-property-ui.js" defer></script><script type="module" src="/public-amenities.js"></script></head><body data-guest-layout="experiences"><a class="hotel-skip-link" href="#main-content">Skip to main content</a><header class="masthead "><div class="wrap nav"><a href="/" class="brand" aria-label="Hotel home">Hotel<span>.</span></a><nav class="navlinks" aria-label="Main navigation"><a href="/rooms.html" >Rooms & Suites</a><a href="/dining.html" >Dining</a><a href="/experiences.html" aria-current="page">Amenities</a><a href="/events.html" >Events</a><a href="/services.html" >Services</a><a href="/gallery.html" >Gallery</a><a href="/contact.html" >Contact</a></nav><a class="nav-cta" href="/book.html">Book Now</a><button class="menu-button" type="button" data-menu aria-expanded="false" aria-controls="siteMenu" aria-label="Open navigation">☰</button></div><nav class="subnav" id="siteMenu" hidden aria-label="Mobile navigation"><a href="/rooms.html" >Rooms & Suites</a><a href="/dining.html" >Dining</a><a href="/experiences.html" aria-current="page">Amenities</a><a href="/events.html" >Events</a><a href="/services.html" >Services</a><a href="/gallery.html" >Gallery</a><a href="/contact.html" >Contact</a><a href="/book.html">Book Now</a></nav></header><main id="main-content" tabindex="-1"><section class="section amenity-directory" id="amenity-directory" aria-labelledby="amenity-heading">
   <div class="wrap">
-    <div class="section-head"><div><h2 id="amenity-heading">Ask about amenities</h2><p>The hotel can confirm what’s available, along with hours and any charges.</p></div></div>
-    <ul class="published-service-links">
-      <li><a href="/services.html?topic=gym#request-service">Gym &amp; fitness</a></li>
-      <li><a href="/services.html?topic=spa#request-service">Spa &amp; wellness</a></li>
-      <li><a href="/services.html?topic=cosmetics#request-service">Cosmetics &amp; beauty</a></li>
-      <li><a href="/services.html?topic=recreation#request-service">Recreation</a></li>
-      <li><a href="/services.html?topic=retail#request-service">Hotel shop</a></li>
+    <div class="breadcrumbs"><a href="/">Home</a> / Amenities</div>
+    <h1 id="amenity-heading">Hotel amenities</h1>
+    <p class="amenity-intro">Ask the hotel about availability, hours and charges.</p>
+    <ul class="amenity-links" role="list">
+      <li><a data-amenity-icon="fitness" href="/experiences.html?amenity=gym">Gym &amp; fitness</a></li>
+      <li><a data-amenity-icon="spa" href="/experiences.html?amenity=spa">Spa &amp; wellness</a></li>
+      <li><a data-amenity-icon="beauty" href="/experiences.html?amenity=cosmetics">Cosmetics &amp; beauty</a></li>
+      <li><a data-amenity-icon="recreation" href="/experiences.html?amenity=recreation">Recreation</a></li>
+      <li><a data-amenity-icon="shopping" href="/experiences.html?amenity=retail">Hotel shop</a></li>
     </ul>
+  </div>
+</section>
+<section class="section amenity-directory" id="amenity-detail" aria-labelledby="amenity-detail-title" hidden>
+  <div class="wrap">
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/experiences.html">Amenities</a> / <span data-amenity-breadcrumb></span></nav>
+    <h1 id="amenity-detail-title"></h1>
+    <div class="amenity-detail-layout">
+      <figure class="amenity-photo"><img width="1120" height="720" decoding="async" fetchpriority="high" alt=""><figcaption>Illustrative image</figcaption></figure>
+      <div class="amenity-detail-copy">
+        <p data-amenity-unpublished hidden>Ask the hotel to confirm availability, hours, prices and accessibility for your stay.</p>
+        <dl class="amenity-facts" data-amenity-details hidden></dl>
+        <section data-amenity-room-section hidden>
+          <h2>By room type</h2>
+          <dl class="amenity-facts"></dl>
+        </section>
+        <a class="button" data-amenity-enquiry href="/services.html#request-service">Ask the hotel</a>
+      </div>
+    </div>
   </div>
 </section>
 <div data-property-required="facility_appointment transport concierge" hidden><section class="section"><div class="wrap">
@@ -18,4 +37,4 @@
   <article class="card" data-property-listing="transport"><div class="body"><h3>Transport</h3><p>Ask about transfers and getting around.</p><a class="text-link" href="/services.html?topic=transport#request-service">Request transport</a></div></article>
   <article class="card" data-property-listing="concierge"><div class="body"><h3>Concierge</h3><p>Get help planning your visit.</p><a class="text-link" href="/services.html?topic=concierge#request-service">Ask the concierge</a></div></article>
 </div>
-</div></section></div></main><footer class="foot"><div class="wrap"><div class="foot-grid"><div><a href="/" class="brand">Hotel<span>.</span></a></div><div><h4>Explore</h4><a href="/rooms.html">Rooms & Suites</a><a href="/dining.html">Dining</a><a href="/events.html">Meetings & Events</a><a href="/experiences.html">Experiences</a></div><div><h4>More</h4><a href="/services.html">Hotel services</a><a href="/gallery.html">Gallery</a><a href="/contact.html">Contact</a><a href="/book.html">Reservations</a></div></div><div class="bottom"><span>© 2026 Hotel. All rights reserved.</span></div></div></footer><script src="/hotel.js" defer></script></body></html>
+</div></section></div></main><footer class="foot"><div class="wrap"><div class="foot-grid"><div><a href="/" class="brand">Hotel<span>.</span></a></div><div><h4>Explore</h4><a href="/rooms.html">Rooms & Suites</a><a href="/dining.html">Dining</a><a href="/events.html">Meetings & Events</a><a href="/experiences.html">Amenities</a></div><div><h4>More</h4><a href="/services.html">Hotel services</a><a href="/gallery.html">Gallery</a><a href="/contact.html">Contact</a><a href="/book.html">Reservations</a></div></div><div class="bottom"><span>© 2026 Hotel. All rights reserved.</span></div></div></footer><script src="/hotel.js" defer></script></body></html>

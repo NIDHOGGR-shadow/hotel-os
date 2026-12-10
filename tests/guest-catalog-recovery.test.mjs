@@ -74,7 +74,7 @@ test('guest service form submits only listed topics and preserves availability e
   const experiences = readFileSync(new URL('../experiences.html', import.meta.url), 'utf8');
   const amenities = ['gym', 'spa', 'cosmetics', 'recreation', 'retail'];
   for (const topic of amenities) {
-    assert.ok(experiences.includes(`href="/services.html?topic=${topic}#request-service"`));
+    assert.ok(experiences.includes(`href="/experiences.html?amenity=${topic}"`));
   }
   for (const topic of ['housekeeping', 'room_service', 'transport', ...amenities]) {
     assert.ok(services.includes(`<option value="${topic}">`));

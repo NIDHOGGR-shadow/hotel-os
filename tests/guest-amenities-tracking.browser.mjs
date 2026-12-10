@@ -13,11 +13,16 @@ const propertyId='00000000-0000-4000-8000-000000000001';
 const enquiryId='00000000-0000-4000-8000-000000000002';
 const reference='HREQ-ABCD1234EF567890';
 const env={HOTEL_PUBLIC_URL:origin,HOTEL_PROPERTY_ID:propertyId,SUPABASE_URL:'https://qa-example.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'qa-isolated-service-key-unused'};
-const catalog={propertyId,currency:'NGN',timeZone:'Africa/Lagos',today:'2026-12-10',roomTypes:[],publicProfile:null};
-const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css'};
+const roomId='00000000-0000-4000-8000-000000000003';
+const room={id:roomId,name:'Garden Suite',capacity:2,nightlyRateMinor:85000,roomCount:1,imageUrl:null};
+const catalog={propertyId,currency:'NGN',timeZone:'Africa/Lagos',today:'2026-12-10',roomTypes:[room],publicProfile:{
+ version:1,name:'QA Hotel',description:'',address:'',phone:'',email:'',logoUrl:null,heroUrl:null,listedServices:[],
+ amenityDetails:{spa:{hours:'10 am to 6 pm',price:'Ask for the treatment price',accessibility:'Step-free entrance',rules:'An appointment is required',roomTerms:[{roomTypeId:roomId,terms:'One complimentary treatment per stay'}]}}
+}};
+const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.webp':'image/webp'};
 const browser=await chromium.launch({executablePath:process.env.HOTEL_QA_CHROME,headless:true,args:['--no-sandbox']});
 try{
- const context=await browser.newContext({viewport:{width:390,height:840}});
+ const context=await browser.newContext({viewport:{width:390,height:840},hasTouch:true});
  const requests=[];
  let saved=null,issuedCode=null;
  await context.route('**/*',async route=>{
@@ -62,11 +67,45 @@ try{
  });
  const page=await context.newPage();
  await page.goto(origin+'/');
- await page.locator('#experiences').getByRole('link',{name:'Hotel amenities'}).click();
+ const mobile=page.getByRole('navigation',{name:'Quick guest navigation'});
+ const tablet=page.locator('.hotel-tablet-amenities');
+ const desktop=page.getByRole('navigation',{name:'Main guest navigation'});
+ const shortcut=mobile.getByRole('link',{name:'Amenities'});
+ for(const [width,height,placement] of [[320,568,shortcut],[390,840,shortcut],[844,390,shortcut],[834,840,tablet],[1440,900,desktop.getByRole('link',{name:'Amenities',exact:true})]]){
+  await page.setViewportSize({width,height});
+  await placement.waitFor();
+  const bounds=await placement.boundingBox();
+  assert.ok(bounds.width>=44&&bounds.x+bounds.width<=width,'Amenities has a visible touch target at '+width);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'No horizontal overflow at '+width);
+ }
+ await page.setViewportSize({width:390,height:840});
+ await shortcut.click();
  for(const name of ['Gym & fitness','Spa & wellness','Cosmetics & beauty','Recreation','Hotel shop']){
-  assert.equal(await page.getByRole('link',{name,exact:true}).isVisible(),true);
+  const link=page.getByRole('link',{name,exact:true});
+  assert.equal(await link.isVisible(),true);
+  assert.equal(await link.locator('svg[aria-hidden="true"]').count(),1);
+ }
+ await page.getByRole('link',{name:'Gym & fitness',exact:true}).click();
+ await page.getByRole('heading',{name:'Gym & fitness'}).waitFor();
+ await page.locator('[data-amenity-unpublished]').waitFor();
+ await page.locator('.amenity-photo img').evaluate(img=>img.decode());
+ await page.goBack();
+ for(const [label,key] of [['Cosmetics & beauty','cosmetics'],['Recreation','recreation'],['Hotel shop','retail']]){
+  await page.getByRole('link',{name:label,exact:true}).click();
+  await page.getByRole('heading',{name:label,exact:true}).waitFor();
+  const image=page.locator('.amenity-photo img');
+  assert.equal(await image.getAttribute('src'),'/reference-media/amenities/'+key+'.webp');
+  await image.evaluate(img=>img.decode());
+  await page.goBack();
  }
  await page.getByRole('link',{name:'Spa & wellness',exact:true}).click();
+ await page.getByRole('heading',{name:'Spa & wellness'}).waitFor();
+ await page.locator('.amenity-photo img').evaluate(img=>img.decode());
+ await page.getByText('One complimentary treatment per stay').waitFor();
+ for(const value of ['10 am to 6 pm','Step-free entrance','Garden Suite','An appointment is required']){
+  assert.equal(await page.getByText(value,{exact:true}).isVisible(),true);
+ }
+ await page.getByRole('link',{name:'Ask the hotel',exact:true}).click();
  const service=page.getByLabel('Service',{exact:true});
  await page.waitForFunction(()=>document.querySelector('#service-topic')?.value==='spa');
  assert.equal(await service.locator('option[value="facility_appointment"]').isDisabled(),true);
@@ -124,6 +163,25 @@ try{
  assert.equal(await privateCode.inputValue(),'');
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('hotel-os-latest-service-request')),null);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);
+ await page.evaluate(async room=>{
+  const editor=document.createElement('div');
+  editor.id='test-amenity-editor';
+  document.getElementById('service-status').before(editor);
+  const {loadAmenityEditor}=await import('/public-amenity-admin.js');
+  window.testAmenityEditor=loadAmenityEditor(editor,[room],{});
+ },room);
+ const editor=page.locator('#test-amenity-editor details').filter({hasText:'Spa & wellness'});
+ await editor.locator('summary').click();
+ await editor.getByLabel('Price or complimentary access').fill('Included for Garden Suite guests');
+ await editor.getByRole('button',{name:'Add room condition'}).click();
+ await editor.getByLabel('Room type').selectOption(roomId);
+ await editor.getByLabel('Access or price for this room').fill('One complimentary treatment');
+ const details=await page.evaluate(()=>window.testAmenityEditor.read());
+ assert.deepEqual(details.spa.roomTerms,[{roomTypeId:roomId,terms:'One complimentary treatment'}]);
+ await editor.getByRole('button',{name:'Add room condition'}).click();
+ await editor.getByLabel('Room type').last().selectOption(roomId);
+ await editor.getByLabel('Access or price for this room').last().fill('Duplicate');
+ assert.equal(await page.evaluate(()=>window.testAmenityEditor.read()),null);
  await context.close();
- console.log('Mobile amenity discovery, receipt issuance, paste normalization, private tracking, and clearing PASS');
+ console.log('Responsive amenity navigation, five images, room terms, manager inputs and private tracking PASS');
 }finally{await browser.close();}
