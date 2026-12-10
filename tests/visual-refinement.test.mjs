@@ -6,7 +6,7 @@ test('room results use validated, property-matched published photos and retain t
  const js=read('booking.js'),html=read('book.html');
  assert.match(js,/catalog\?\.propertyId===query\.propertyId/);
  assert.match(js,/ui\.photoUrl\(catalog,'room-types',room\.id,entry\.imageUrl\)/);
- assert.match(js,/money\(room\.nightlyRateMinor\*query\.nights\)/);
+ assert.match(js,/money\(room\.nightlyRateMinor\*query\.nights,query\.currency\)/);
  assert.match(html,/id="payButton"/);assert.match(html,/id="amount"/);
  assert.match(html,/src="\/public-catalog-ui\.js(?:\?[^"\s]+)?"/);
 });

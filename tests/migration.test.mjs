@@ -13,10 +13,12 @@ test('Every allowed mutation is implemented as an explicit role-protected RPC',(
   assert.ok((allMigrations.includes('create function public.'+fn+'(')||allMigrations.includes('create or replace function public.'+fn+'(')),'Missing function '+fn);
   assert.ok(allMigrations.includes('grant execute on function public.'+fn+'('),'Missing grant '+fn);
  }
- assert.equal(Object.keys(actions).length,69);
+ assert.equal(Object.keys(actions).length,71);
  assert.equal(actions.manage_catalog_photo.fn,'hotel_manage_catalog_photo');
  assert.equal(actions.save_public_profile.fn,'hotel_save_public_profile');
  assert.equal(actions.save_public_profile_amenities.fn,'hotel_save_public_profile_amenities');
+ assert.equal(actions.list_room_market_rates.fn,'hotel_list_room_market_rates');
+ assert.equal(actions.set_room_market_rate.fn,'hotel_set_room_market_rate');
 });
 test('Public profile publication remains versioned, property scoped, audited and management only',()=>{
  const migration=readFileSync(resolve(root,'supabase/migrations/20261207091000_public_property_profile.sql'),'utf8').toLowerCase();

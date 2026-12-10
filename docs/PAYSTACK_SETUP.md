@@ -53,3 +53,41 @@ If a payment succeeds after the original room hold expires, it is recorded for m
 ### Per-hotel callback origin
 
 Set the **server-only** `HOTEL_PUBLIC_BASE_URL` to the approved HTTPS origin of this hotel's guest website (for example, `https://hotel.example`). Checkout sends Paystack to `<origin>/payment-callback.html`. The variable must contain an HTTPS origin only: no path, query, credentials or alternate port. An invalid value fails checkout closed **before** creating a booking hold or contacting Paystack. Never derive the callback destination from the incoming Host/Origin headers or guest-submitted data. When unset, the existing legacy `https://hotel-os-livid.vercel.app/payment-callback.html` fallback remains for compatibility; custom hotel installations must set their own origin. The callback only displays verification status and does not confirm a booking; that requires the verified webhook and database transaction.
+
+## USD room bookings
+
+For the Lagos Hotel OS catalog, the starting online room rates below use a one time conversion of the published NGN prices at ₦1,393.17 per US dollar (CBN central rate for December 9, 2026, as published by [Dataminal](https://dataminal.com/nigeria/exchange-rate)). Store the results as fixed room rates in USD cents. The pricing and payment code has no live foreign exchange dependency.
+
+| Room | Published NGN rate | Initial USD rate |
+| --- | ---: | ---: |
+| Standard Room | ₦400,000 | $287.11 |
+| Deluxe Room | ₦800,000 | $574.23 |
+| Special Room | ₦1,200,000 | $861.34 |
+| Presidential Room | ₦1,600,000 | $1,148.46 |
+
+After applying the USD room checkout migration, populate the USD rate on the intended property's room types. Bind the property's verified UUID as `$1` when executing the SQL from an operator session. The base price check prevents applying stale conversion values to a room whose price changed during rollout.
+
+```sql
+update public.room_types as room set nightly_rate_usd_minor = price.usd_cents
+from (values
+ ('Standard Room', 40000000, 28711),
+ ('Deluxe Room', 80000000, 57423),
+ ('Special Room', 120000000, 86134),
+ ('Presidential Room', 160000000, 114846)
+) as price(name, ngn_kobo, usd_cents)
+where room.property_id = $1 and room.active and room.name = price.name
+ and room.nightly_rate_minor = price.ngn_kobo and room.nightly_rate_usd_minor is null
+returning room.id, room.name, room.nightly_rate_usd_minor;
+```
+
+Set `HOTEL_ROOM_CURRENCY=USD` on the web deployment only after verifying the intended Paystack merchant can accept USD and all bookable categories have an intentional dollar rate. USD room checkout uses Paystack. For a Nigerian merchant, [Paystack documents](https://support.paystack.com/en/articles/2130690) its USD confirmation and Zenith Bank USD account requirements. Restaurant payments and staff-created naira reservations use their existing currency. A restaurant order in naira is paid separately from a USD room folio.
+
+Verify the guest quote, hosted payment amount, receipt, cancellation approval, and finance records in the relevant environment before rollout. Selecting `HOTEL_ROOM_CURRENCY=NGN` switches new room quotes back to naira while existing attempts and receipts retain the stored currency.
+
+## Country room rates
+
+Apply the country pricing migration and enable `HOTEL_ROOM_MARKET_PRICING` on the web deployment to use country pricing. In the staff dashboard's room rates list, **Price per night (₦)** edits the Nigeria base price. Expand **Dollar and country rates** to set the International USD default or a specific country's price and currency. The USD values are entered independently in dollars. In a configured country, rooms without an override use the base rate in that country's currency. The International default is used for other visitors when it has published rates.
+
+Vercel supplies a coarse country hint. Guests can select another available pricing market on the room and booking screens. Checkout stores the selected market with the room reservation and validates the accepted price and currency before making a payment. No IP address is stored by this pricing feature.
+
+With market pricing enabled, leave `HOTEL_PAYSTACK_USD_ENABLED=false` until the property confirms that its Paystack merchant can accept USD. Nigeria checkout remains eligible for NGN with the existing provider settings. Enable the USD flag only after merchant confirmation and validate the payment with the property owner before release.

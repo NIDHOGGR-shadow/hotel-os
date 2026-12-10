@@ -180,3 +180,23 @@ test('facility appointment intake requires a preferred slot and records a pendin
   assert.equal(out.get().body.status, 'received');
   assert.match(out.get().body.message, /Arrangements are not confirmed/);
 });
+
+test('Selected country prices rooms independently of the restaurant currency',async()=>{
+ const out=res(),id='00000000-0000-4000-8000-000000000002';
+ const headers={'x-vercel-ip-country':'NG'};
+ const countryEnv={...env,VERCEL:'1',HOTEL_ROOM_MARKET_PRICING:'true'};
+ await handlePublicCatalog({method:'GET',query:{market:'GB'},headers},out,countryEnv,async(url,options)=>{
+  if(url.endsWith('/hotel_public_room_market')){
+   assert.deepEqual(JSON.parse(options.body),{p_property:env.HOTEL_PROPERTY_ID,p_requested:'GB',p_country:'NG'});
+   return Response.json({market:'GB',currency:'USD',options:[{market:'NG',currency:'NGN'},{market:'GB',currency:'USD'}],rates:{[id]:30000}});
+  }
+  if(url.includes('/properties?'))return Response.json([{id:env.HOTEL_PROPERTY_ID,currency:'NGN',timezone:'Africa/Lagos'}]);
+  if(url.includes('/room_types?'))return Response.json([{id,name:'Standard Room',capacity:2,nightly_rate_minor:40000000,rooms:[{count:1}]}]);
+  if(url.includes('/menu_items?'))return Response.json([{id,name:'Sweets',category:'Confections',description:'',price_minor:30000}]);
+  return Response.json([]);
+ });
+ assert.equal(out.get().code,200);
+ const {roomMarket,roomCurrency,currency,roomTypes,menu}=out.get().body;
+ assert.deepEqual([roomMarket.key,roomCurrency,roomTypes[0].nightlyRateMinor],['GB','USD',30000]);
+ assert.deepEqual([currency,menu[0].priceMinor],['NGN',30000]);
+});

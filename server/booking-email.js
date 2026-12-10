@@ -1,3 +1,5 @@
+import {supportsRoomCurrency} from './room-currency.js';
+
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Admission check only: syntax does not establish provider acceptance or sender verification.
 export function emailDeliveryConfigured(env){
@@ -28,12 +30,12 @@ export async function deliverEmail({to,subject,html,text,idempotencyKey},env,req
  * booking reconciliation have succeeded. The provider key and verified sender
  * are server-only. A provider 2xx is acceptance, not proof of inbox delivery.
  */
-export async function sendBookingReceipt({reference,amountMinor,to,isDemo=false},env=process.env,request=fetch){
+export async function sendBookingReceipt({reference,amountMinor,to,isDemo=false,currency='NGN'},env=process.env,request=fetch){
   if(!/^(hotel-|hoteldemo-)[a-f0-9-]{36}$/.test(reference||'')||
-     !Number.isSafeInteger(amountMinor)||amountMinor<=0)return 'invalid_details';
-  if(isDemo && (!reference.startsWith('hoteldemo-')||![100000,200000,300000,400000].includes(amountMinor)))return 'invalid_details';
+     !supportsRoomCurrency(currency)||!Number.isSafeInteger(amountMinor)||amountMinor<=0)return 'invalid_details';
+  if(isDemo && (currency!=='NGN'||!reference.startsWith('hoteldemo-')||![100000,200000,300000,400000].includes(amountMinor)))return 'invalid_details';
   if(!isDemo && !reference.startsWith('hotel-'))return 'invalid_details';
-  const amount=new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(amountMinor/100);
+  const amount=new Intl.NumberFormat('en-NG',{style:'currency',currency}).format(amountMinor/100);
   const subject=isDemo?'Your Hotel OS test payment receipt':'Your hotel reservation is confirmed';
   const intro=isDemo?
     'Thank you for trying Hotel OS. Your simulated test payment was verified and recorded. No real money was collected, and no hotel room was reserved.':

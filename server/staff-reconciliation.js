@@ -1,3 +1,4 @@
+import {supportsRoomCurrency} from './room-currency.js';
 import {supabaseAdminConfig,supabaseAdminHeaders} from './supabase-admin.js';
 import {auditPayment,validAuditReference} from './payment-audit.js';
 import {readCurrentStay} from './payment-observation.js';
@@ -130,7 +131,7 @@ export async function handleAdminReconciliation(req,res,env=process.env,request=
      '&select=reference,property_id,amount_minor,paid_at,created_at&order=created_at.desc,reference.desc&limit=101'+offset,request):[];
    const valid=(row,kind)=>row&&validAuditReference(row.reference)&&row.reference.startsWith(kind==='room'?'hotel-':'food-')&&
       row.property_id===db.property&&(!lookup||row.reference===lookup)&&Number.isSafeInteger(row.amount_minor)&&row.amount_minor>0&&
-      (kind==='room'?row.currency==='NGN'&&ROOM_STATES.has(row.status)&&[null,undefined,'paystack','stripe'].includes(row.payment_provider):row.paid_at==null||!!validPaidAt(row.paid_at));
+      (kind==='room'?supportsRoomCurrency(row.currency)&&ROOM_STATES.has(row.status)&&[null,undefined,'paystack','stripe'].includes(row.payment_provider):row.paid_at==null||!!validPaidAt(row.paid_at));
    if(rooms.length>101||food.length>101||rooms.some(r=>!valid(r,'room'))||food.some(r=>!valid(r,'food')))throw Error('Invalid checkout records');
    const sessions=[...rooms.slice(0,100).map(r=>({...r,kind:'room'})),...food.slice(0,100).map(r=>({...r,kind:'food',currency:'NGN',status:r.paid_at?'verified':'pending'}))];
    const refs=sessions.map(s=>s.reference);
@@ -169,9 +170,13 @@ export async function handleAdminReconciliation(req,res,env=process.env,request=
    const summary={
      checkoutCount:records.length,
      reconciledCount:records.filter(r=>r.reconciliation==='reconciled').length,
-     reconciledMinor:records.filter(r=>r.reconciliation==='reconciled').reduce((a,r)=>a+r.amountMinor,0),
+     reconciledMinor:records.filter(r=>r.currency==='NGN'&&r.reconciliation==='reconciled').reduce((a,r)=>a+r.amountMinor,0),
      attentionCount:records.filter(r=>['missing_charge_record','amount_mismatch','paid_needs_review','payment_environment_unknown','invalid_charge_identity'].includes(r.reconciliation)).length
    };
+   const usdRecords=records.filter(r=>r.currency==='USD'&&r.reconciliation==='reconciled');
+   const usdMinor=usdRecords.reduce((sum,r)=>sum+r.amountMinor,0);
+   if(!Number.isSafeInteger(usdMinor))throw Error('USD payment total exceeds safe integer range');
+   if(usdRecords.length)summary.reconciledUsdMinor=usdMinor;
    if(!Number.isSafeInteger(summary.reconciledMinor))throw Error('Historical payment total exceeds safe integer range');
    return reply(res,200,{role:staff.role,currency:'NGN',generatedAt:new Date().toISOString(),summaryBasis:'historical_gross_ledger_match',
      coverage:{rooms:Math.min(100,rooms.length),food:Math.min(100,food.length),includeFood,truncated:rooms.length>100||food.length>100},
@@ -207,13 +212,13 @@ async function approvedCancellationRefund(req,db,staff,request){
  if(sessions.length!==1)return null;
  const session=sessions[0];
  if(session.reference!==input.reference||session.property_id!==db.property||session.status!=='verified'||
-    session.currency!=='NGN'||!Number.isSafeInteger(session.amount_minor)||session.amount_minor<input.amountMinor||
+    !supportsRoomCurrency(session.currency)||(session.currency==='USD'&&session.payment_provider==='stripe')||!Number.isSafeInteger(session.amount_minor)||session.amount_minor<input.amountMinor||
     !UUID.test(session.reservation_id||''))return null;
  const stay=await readCurrentStay(db.url,supabaseAdminHeaders(db),db.property,session,request);
  if(!stay||stay.status!=='cancelled')return null;
  const token=(req.headers?.authorization||req.headers?.Authorization).slice(7);
  const result=await request(db.url+'/rest/v1/reservation_change_requests?'+scope+'&id=eq.'+approvalId+
-  '&reservation_id=eq.'+session.reservation_id+'&select=id,property_id,reservation_id,kind,status,decision,decided_by,executed_at,refund_estimate_minor,original_total_minor,financial_review_required,policy_version&limit=2',{
+  '&reservation_id=eq.'+session.reservation_id+'&select=id,property_id,reservation_id,kind,status,decision,decided_by,executed_at,refund_estimate_minor,original_total_minor,financial_review_required,policy_version'+(session.currency==='USD'?',currency':'')+'&limit=2',{
   method:'GET',headers:{...publicHeaders(db),Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000),redirect:'error'
  });
  if(!result.ok)throw Error('Cancellation approval unavailable');
@@ -221,14 +226,14 @@ async function approvedCancellationRefund(req,db,staff,request){
  if(!Array.isArray(rows)||rows.length!==1)return null;
  const approval=rows[0];
  if(!approval||approval.id!==approvalId||approval.property_id!==db.property||approval.reservation_id!==stay.id||
-    approval.kind!=='cancel'||approval.status!=='executed'||approval.decision!=='approve'||!UUID.test(approval.decided_by||'')||
+    (approval.currency??'NGN')!==session.currency||approval.kind!=='cancel'||approval.status!=='executed'||approval.decision!=='approve'||!UUID.test(approval.decided_by||'')||
     !validPaidAt(approval.executed_at)||approval.original_total_minor!==session.amount_minor||
     approval.refund_estimate_minor!==input.amountMinor||approval.financial_review_required!==true||
     !Number.isInteger(approval.policy_version)||approval.policy_version<1)return null;
  // Re-read active membership after reviewing evidence. The terminal audit
  // claim itself records this owner and the approved cancellation ID.
  if(await roleFor(db,staff.userId,request,new Set(['owner']))!=='owner')return null;
- return {approvalId,provider:session.payment_provider??'paystack'};
+ return {approvalId,provider:session.payment_provider??'paystack',currency:session.currency};
 }
 
 export async function handlePaymentRefund(req,res,env=process.env,request=fetch){
@@ -248,7 +253,7 @@ export async function handlePaymentRefund(req,res,env=process.env,request=fetch)
   const approval=await approvedCancellationRefund(req,db,staff,request);
   if(!approval)return reply(res,409,{error:'An executed cancellation approval and exact policy refund amount are required. Other cases need manual financial review.'});
   if(!['paystack','stripe'].includes(approval.provider))return reply(res,409,{error:'Unsupported refund provider'});
-  const input={...req.body,approvalId:approval.approvalId};
+  const input={...req.body,approvalId:approval.approvalId,currency:approval.currency};
   const result=approval.provider==='stripe'?await executeStripeRefund(ctx,input,staff):await executeRefund(ctx,input,staff);
   return reply(res,result.status,result.body);
  }catch{return reply(res,503,{error:'Refund state is unavailable. Check the existing refund request before attempting any further action.'});}

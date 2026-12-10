@@ -1,3 +1,4 @@
+import {supportsRoomCurrency} from './room-currency.js';
 import {isNonProduction,paymentMode,readProviderJson,verifiedCharge,persistVerifiedCharge} from './payment-integrity.js';
 
 const PROPERTY=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -42,7 +43,7 @@ export async function settleRoomCharge(charge,env,base,headers,request){
  if(!Array.isArray(sessions)||sessions.length>1)return fail(503,'Ambiguous checkout records');
  if(!sessions.length)return {status:200,bookingStatus:'unknown'};
  const session=sessions[0];
- if(!session||session.reference!==charge.reference||session.amount_minor!==charge.amount_minor||session.currency!==charge.currency||charge.currency!=='NGN')return {status:200,bookingStatus:'manual_review'};
+ if(!session||session.reference!==charge.reference||session.amount_minor!==charge.amount_minor||session.currency!==charge.currency||!supportsRoomCurrency(charge.currency))return {status:200,bookingStatus:'manual_review'};
  const settled=await request(base+'/rest/v1/rpc/hotel_complete_checkout',{
   method:'POST',headers,body:JSON.stringify({p_reference:charge.reference,p_amount_minor:charge.amount_minor,p_currency:charge.currency}),signal:AbortSignal.timeout(12000)
  });

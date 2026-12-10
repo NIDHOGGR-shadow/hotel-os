@@ -57,7 +57,7 @@ begin
   commands:=array_append(commands,format('select * from public.%I(%s)',f.proname,arglist));
   returns_boolean:=array_append(returns_boolean,f.proname in ('has_staff_role','hotel_claim_initial_owner','hotel_claim_staff_invite'));
  end loop;
- if cardinality(names)<>73 then raise exception 'Expected 73 reviewed privileged RPCs, found %',cardinality(names);end if;
+ if cardinality(names)<>76 then raise exception 'Expected 76 reviewed privileged RPCs, found %',cardinality(names);end if;
  begin
   insert into public.properties(id,name) values(p,'Isolated authorization QA target'),(p2,'Isolated authorization QA foreign');
   insert into auth.users(id,email,email_confirmed_at) select u,'qa-'||u||'@example.invalid',now() from unnest(array[outsider,other_owner,inactive_owner,owner_id]) u;
@@ -116,6 +116,6 @@ begin
  end;
  if not completed or exists(select 1 from public.properties) or exists(select 1 from auth.users) or exists(select 1 from public.staff_memberships) or exists(select 1 from storage.objects) then raise exception 'Security fixture cleanup failed';end if;
  if cardinality(findings)>0 then raise exception 'RPC authorization probes: %/% denied; unresolved: %',blocked,cases,array_to_string(findings,'; ');end if;
- if cases<>219 or blocked<>219 then raise exception 'Unexpected probe counts %/%',blocked,cases;end if;
+ if cases<>228 or blocked<>228 then raise exception 'Unexpected probe counts %/%',blocked,cases;end if;
 end $qa$;
-select 'QA-RPC-BOUNDARIES-PASS: 73 RPCs x 3 unauthorized actors = 219 denied, all fixtures rolled back' as result;
+select 'QA-RPC-BOUNDARIES-PASS: 76 RPCs x 3 unauthorized actors = 228 denied, all fixtures rolled back' as result;

@@ -1,3 +1,4 @@
+import {supportsRoomCurrency} from './room-currency.js';
 import {transactionId,validPaidAt,sameCharge,verifiedCharge,isNonProduction} from './payment-integrity.js';
 
 const FOOD=/^food-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -44,8 +45,8 @@ export async function settleFoodCharge(base,headers,property,charge,request){
 export function fulfillmentVerified(row,ledger,reference,property,tx,env){
  if(isNonProduction(env)||!/^sk_live_[A-Za-z0-9]+$/.test(env.PAYSTACK_SECRET_KEY||'')||!row||!RECEIPT.test(reference)||row.reference!==reference||row.property_id!==property||!positive(row.amount_minor))return false;
  const charge=verifiedCharge(tx,reference,env.PAYSTACK_SECRET_KEY);
- if(!charge||charge.currency!=='NGN'||charge.amount_minor!==row.amount_minor||!sameCharge(ledger,charge))return false;
- return reference.startsWith('food-')?sameTime(row.paid_at,charge.paid_at):row.status==='verified'&&row.currency==='NGN';
+ if(!charge||charge.currency!==(reference.startsWith('food-')?'NGN':row.currency)||charge.amount_minor!==row.amount_minor||!sameCharge(ledger,charge))return false;
+ return reference.startsWith('food-')?sameTime(row.paid_at,charge.paid_at):row.status==='verified'&&supportsRoomCurrency(row.currency);
 }
 
 // The unique reference constraint is the fulfillment arbiter. A successful

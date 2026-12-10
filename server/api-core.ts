@@ -13,7 +13,7 @@ export interface Outgoing {
   json(body: unknown): void;
 }
 export type Fetcher = typeof fetch;
-type ParamType = 'amenity_details' | 'review_decision' | 'public_profile' | 'profile_version' | 'service_department' | 'party_limit' | 'slot_count' | 'service_booking_status' | 'service_booking_note' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'gallery_action' | 'photo_caption' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'privacy_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
+type ParamType = 'amenity_details' | 'room_market' | 'room_currency' | 'room_market_price' | 'review_decision' | 'public_profile' | 'profile_version' | 'service_department' | 'party_limit' | 'slot_count' | 'service_booking_status' | 'service_booking_note' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'gallery_action' | 'photo_caption' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines' | 'food_reference' | 'food_preparation' | 'food_handoff_status' | 'food_handoff_note' | 'turnover_status' | 'inspection_outcome' | 'maintenance_status' | 'privacy_status' | 'checklist' | 'inspection_note' | 'maintenance_note' | 'uuid' | 'date' | 'text' | 'name' | 'money' | 'count' | 'quantity' | 'stock_level' | 'stock_count' | 'delta' | 'role' | 'staff_role' | 'status' | 'reason' | 'boolean' | 'email' | 'phone' | 'timezone' | 'feature' | 'condition' | 'seats' | 'enquiry_status' | 'note' | 'version' | 'menu_category' | 'menu_description' | 'catalog_kind' | 'image_path' | 'close_status' | 'close_reason' | 'policy_version' | 'notice_minutes' | 'response_minutes' | 'refund_bps' | 'clock_time' | 'change_kind' | 'contact' | 'purchase_lines' | 'receipt_lines';
 type Field = [name: string, type: ParamType, optional?: boolean];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const nameRe = /^.{2,140}$/u;
@@ -70,6 +70,8 @@ export const actions: Record<string,{fn:string;fields:Field[]}> = {
   inspect_turnover:{fn:'hotel_inspect_turnover',fields:[['p_property','uuid'],['p_task','uuid'],['p_outcome','inspection_outcome'],['p_checklist','checklist'],['p_notes','inspection_note'],['p_version','version']]},
   assign_maintenance_issue:{fn:'hotel_assign_maintenance_issue',fields:[['p_property','uuid'],['p_issue','uuid'],['p_assignee','uuid',true],['p_version','version']]},
   update_maintenance_issue:{fn:'hotel_update_maintenance_issue',fields:[['p_property','uuid'],['p_issue','uuid'],['p_status','maintenance_status'],['p_note','maintenance_note'],['p_version','version']]},
+  list_room_market_rates:{fn:'hotel_list_room_market_rates',fields:[['p_property','uuid'],['p_room_type','uuid']]},
+  set_room_market_rate:{fn:'hotel_set_room_market_rate',fields:[['p_property','uuid'],['p_room_type','uuid'],['p_market','room_market'],['p_currency','room_currency'],['p_rate_minor','room_market_price']]},
   set_room_rate:{fn:'set_room_nightly_rate',fields:[['p_property','uuid'],['p_room_type','uuid'],['p_rate_minor','money']]},
   create_menu_item:{fn:'create_hotel_menu_item',fields:[['p_property','uuid'],['p_name','name'],['p_price_minor','money'],['p_tracks_ingredients','boolean']]},
   create_stock_item:{fn:'create_hotel_stock_item',fields:[['p_property','uuid'],['p_sku','text'],['p_name','name'],['p_unit','text'],['p_reorder_level','stock_level']]},
@@ -104,6 +106,18 @@ export class ApiError extends Error {
 }
 function onlyString(v: string | string[] | undefined): string | undefined {return Array.isArray(v)?undefined:v;}
 function check(type:ParamType,value:unknown):unknown {
+  if(type==='room_market'){
+    if(typeof value!=='string'||(value!=='INTL'&&!/^[A-Z]{2}$/.test(value))||value==='NG')throw new ApiError(422,'Invalid pricing country');
+    return value;
+  }
+  if(type==='room_currency'){
+    if(value!=='NGN'&&value!=='USD')throw new ApiError(422,'Invalid room currency');
+    return value;
+  }
+  if(type==='room_market_price'){
+    if(!Number.isSafeInteger(value)||Number(value)<0||Number(value)>3333333333)throw new ApiError(422,'Invalid country room rate');
+    return value;
+  }
   if(type==='photo_caption'){
     if(typeof value!=='string'||value.length>120||/[\u0000-\u001f\u007f]/u.test(value))throw new ApiError(422,'Invalid photo caption');
     return value.trim();
@@ -306,14 +320,14 @@ function safeDatabaseError(code:string|undefined,message:string|undefined,status
   if(code==='42501'||status===401||status===403)return new ApiError(403,'Not authorized for this operation');
   if(code==='40001')return new ApiError(409,'This record changed. Refresh before saving.');
   if(code==='23505'||code==='23P01')return new ApiError(409,'A conflicting record already exists');
-  const known=['Invalid public property profile','Property image upload not found','Invalid service resource','Invalid availability slot','Service resource unavailable','Availability overlaps an existing slot','An event venue can have only one booking per slot','Resource unavailable for this department','Selected availability does not match this request','This enquiry already has a confirmed arrangement','A confirmed arrangement needs manager review before the enquiry can be cancelled','Invalid arrangement update','Invalid arrangement transition','No available room for these dates','Guest not found','Room type not found',
+  const known=['Invalid country room rate','Country already has a different booking currency','Unsupported property currency','Invalid public property profile','Property image upload not found','Invalid service resource','Invalid availability slot','Service resource unavailable','Availability overlaps an existing slot','An event venue can have only one booking per slot','Resource unavailable for this department','Selected availability does not match this request','This enquiry already has a confirmed arrangement','A confirmed arrangement needs manager review before the enquiry can be cancelled','Invalid arrangement update','Invalid arrangement transition','No available room for these dates','Guest not found','Room type not found',
     'Room is not ready','Invalid status transition','Invalid stay dates','Room-service folio is not checked in',
     'Insufficient stock','Insufficient ingredient stock','Recipe missing for a stock-tracked item',
     'Order is not open','Restaurant disabled','Reservations disabled','Inventory disabled','Required stock item unavailable','Invalid day close review','Close the day after it ends in the hotel time zone',
     'Reservation not found','Menu item not found','Unknown feature','Cannot finalize this order','Order has no items','Invalid report date',
     'Cannot mark no-show before check-in date','Please record a reason (at least 10 characters)',
     'Invalid image reference','Image upload not found','Catalog item not found',
-    'Invalid reservation policy','Invalid reservation change request','Only a confirmed NGN reservation can be changed',
+    'Invalid reservation policy','Invalid reservation change request','Only a confirmed reservation in a supported currency can be changed',
     'No original policy snapshot; manual review required','Outside the original reservation change window',
     'Cannot request no-show before scheduled arrival','Invalid replacement stay','Replacement quote unavailable',
     'Invalid reservation decision','Reservation change request not found','Invalid property currency',

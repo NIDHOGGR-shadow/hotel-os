@@ -150,6 +150,88 @@ function labelInput(title,value,type='text'){
   const input=document.createElement('input');input.type=type;input.value=String(value);label.append(input);
   return {label,input};
 }
+let countryRateNames;
+function pricingCountries(){
+  if(countryRateNames)return countryRateNames;
+  const names=new Intl.DisplayNames(['en'],{type:'region',fallback:'none'});
+  countryRateNames=[];
+  for(let a=65;a<=90;a++)for(let b=65;b<=90;b++){
+    const code=String.fromCharCode(a,b),name=names.of(code);
+    if(name&&!['NG','ZZ','XA','XB','QO','EZ'].includes(code))countryRateNames.push({code,name});
+  }
+  return countryRateNames.sort((a,b)=>a.name.localeCompare(b.name));
+}
+function countryRateEditor(room){
+  const scope=staffScope();
+  const panel=node('details',undefined,'room-market-editor');
+  const summary=node('summary','Dollar and country rates');
+  const status=node('p','','helper');status.setAttribute('role','status');
+  const form=node('form',undefined,'stack');form.hidden=true;
+  const marketLabel=node('label','Country or region'),market=node('select');
+  const currencyLabel=node('label','Currency'),currency=node('select');
+  const {label:rateLabel,input:rate}=labelInput('Price per night','','number');
+  rate.step='0.01';rate.required=true;
+  const save=node('button','Save price','button');save.type='submit';
+  const remove=node('button','Remove price','button outline');remove.type='button';
+  const option=(code,name)=>{const item=node('option',name);item.value=code;return item;};
+  market.append(option('INTL','International default (USD)'));
+  currency.append(option('USD','US dollar (USD)'),option('NGN','Nigerian naira (NGN)'));
+  marketLabel.append(market);currencyLabel.append(currency);
+  form.append(marketLabel,currencyLabel,rateLabel,save,remove);panel.append(summary,form,status);
+
+  let pricing=null,busy=false;
+  const row=()=>pricing?.markets.find(item=>item.country===market.value);
+  const amount=()=>market.value==='INTL'?pricing?.internationalRateMinor:row()?.rateMinor;
+  function showRate(){
+    const configured=market.value==='INTL'?'USD':row()?.currency;
+    currency.disabled=busy||!!configured;
+    currency.value=configured??'USD';
+    const current=amount();
+    rate.min=currency.value==='USD'?'2':'50';
+    rate.value=Number.isSafeInteger(current)?(current/100).toFixed(2):'';
+    rate.placeholder=market.value==='INTL'?'Set an independent USD rate':'Leave unset to use the default in this currency';
+    remove.hidden=!Number.isSafeInteger(current);
+    remove.textContent=market.value==='INTL'?'Remove USD default rate':'Use default rate for this country';
+  }
+  async function readRates(){
+    const {data}=await operations('list_room_market_rates',{p_property:scope.property,p_room_type:room.id});
+    if(!staffCurrent(scope))return;
+    if(!data||!Array.isArray(data.markets))throw Error('Saved country prices are unavailable. Close and reopen to retry.');
+    pricing=data;form.hidden=false;showRate();
+  }
+  panel.addEventListener('toggle',async()=>{
+    if(!panel.open||busy||!staffCurrent(scope))return;
+    if(market.options.length===1)market.append(...pricingCountries().map(item=>option(item.code,item.name)));
+    busy=true;form.hidden=true;status.textContent='Loading room prices…';
+    try{await readRates();status.textContent='';}
+    catch(error){status.textContent=error.message;}
+    finally{busy=false;if(pricing)showRate();}
+  });
+  market.addEventListener('change',showRate);
+  currency.addEventListener('change',()=>{rate.min=currency.value==='USD'?'2':'50';});
+  async function writeRate(price){
+    if(busy||!pricing||!staffCurrent(scope))return;
+    busy=true;market.disabled=true;currency.disabled=true;rate.disabled=true;save.disabled=true;remove.disabled=true;
+    status.textContent='Saving room price…';
+    let saved=false;
+    try{
+      await operations('set_room_market_rate',{p_property:scope.property,p_room_type:room.id,
+        p_market:market.value,p_currency:currency.value,p_rate_minor:price});
+      if(!staffCurrent(scope))return;
+      saved=true;announceRateUpdate();
+      await readRates();status.textContent='Room price saved.';
+    }catch(error){status.textContent=saved?'Price saved. Reopen to refresh the displayed rates.':error.message;}
+    finally{busy=false;market.disabled=false;rate.disabled=false;save.disabled=false;remove.disabled=false;if(saved)showRate();else currency.disabled=market.value==='INTL'||!!row();}
+  }
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    const minor=validPrice(rate.value);
+    if(minor===null){status.textContent='Enter a positive price with up to two decimal places.';return;}
+    void writeRate(minor);
+  });
+  remove.addEventListener('click',()=>{void writeRate(0);});
+  return panel;
+}
 function renderRates(){
   const root=el('ratesList');root.replaceChildren();
   if(reservationReadState==='unavailable'){
@@ -173,10 +255,11 @@ function renderRates(){
         await operations('set_room_rate',{p_property:config.propertyId,p_room_type:item.id,p_rate_minor:minor});
         announceRateUpdate();
         await loadData();
-        msg('actionStatus',item.name+' is now '+money(minor)+' per night for new reservations. The booking API will charge this rate.',true);
+        msg('actionStatus',item.name+' now has a naira rate of '+money(minor)+' per night.',true);
       }catch(e){msg('actionStatus',e.message);}finally{save.disabled=false;}
     });
     controls.append(label,save);
+    if(['owner','manager'].includes(currentRole))controls.append(countryRateEditor(item));
     const photoBox=node('div',undefined,'catalog-photo-editor');
     const photoLabel=node('label','Room photo'),picker=node('input');
     picker.type='file';picker.accept='image/jpeg,image/png,image/webp';picker.setAttribute('aria-label','Choose photo for '+item.name);
