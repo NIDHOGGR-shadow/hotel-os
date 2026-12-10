@@ -1,0 +1,27 @@
+name: Responsive guest navigation QA
+on:
+  push:
+    branches: ['qa/compact-guest-navigation']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the website
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+      - name: Check guest navigation across screen sizes
+        run: |
+          npm install --prefix "$RUNNER_TEMP/media-browser" --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.57.0
+          export HOTEL_QA_PLAYWRIGHT="$RUNNER_TEMP/media-browser/node_modules/playwright-core"
+          export HOTEL_QA_CHROME="$(command -v google-chrome || command -v chromium)"
+          test -x "$HOTEL_QA_CHROME"
+          node tests/guest-amenities-tracking.browser.mjs
