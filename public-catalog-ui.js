@@ -22,11 +22,12 @@
   }catch{return null;}
  }
  function room(room){return !!room&&uuid.test(room.id||'')&&typeof room.name==='string'&&room.name.trim().length>0&&room.name.trim().length<=140&&Number.isSafeInteger(room.nightlyRateMinor)&&room.nightlyRateMinor>0&&Number.isSafeInteger(room.capacity)&&room.capacity>=1&&room.capacity<=30;}
- // The browser's native lazy-loading distance is implementation-dependent.
- // Delay assigning the URL itself until the image is within 300 CSS pixels
- // of the viewport (100px for data-saving connections). Critical covers stay eager.
+ // Use a small lookahead on fast connections and the visible viewport on
+ // constrained ones. Critical covers bypass the observer.
+ const connection=typeof navigator==='undefined'?null:navigator.connection;
+ const conserveData=()=>Boolean(connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType));
  const photoStates=new WeakMap(),waiting=new Set();
- let photoObserver=null,removalObserver=null;
+ let photoObserver=null,photoMargin;
  function photoSource(image){return photoStates.get(image)?.url||null;}
  function clearPhoto(image){
   const old=photoStates.get(image);
@@ -41,26 +42,35 @@
  }
  function observer(){
   if(typeof IntersectionObserver!=='function')return null;
-  if(!photoObserver){
-   const connection=typeof navigator==='undefined'?null:navigator.connection;
-   const margin=connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType)?100:300;
-   photoObserver=new IntersectionObserver(entries=>{
-    for(const entry of entries){
-     const image=entry.target,state=photoStates.get(image);
-     if(!image.isConnected||!state){clearPhoto(image);continue;}
-     if(entry.isIntersecting)photoStart(image,state);
-    }
-   },{rootMargin:margin+'px 0px',threshold:0});
-   if(typeof MutationObserver==='function'&&typeof document!=='undefined'&&document.documentElement){
-    removalObserver=new MutationObserver(records=>{
-     if(!waiting.size||!records.some(r=>r.removedNodes.length))return;
-     for(const image of waiting)if(!image.isConnected)clearPhoto(image);
-    });
-    removalObserver.observe(document.documentElement,{childList:true,subtree:true});
-   }
+  const margin=conserveData()?0:300;
+  if(photoObserver&&margin===photoMargin)return photoObserver;
+  if(photoObserver)photoObserver.disconnect();
+  else if(typeof MutationObserver==='function'&&typeof document!=='undefined'&&document.documentElement){
+   const removalObserver=new MutationObserver(records=>{
+    if(!waiting.size||!records.some(r=>r.removedNodes.length))return;
+    for(const image of waiting)if(!image.isConnected)clearPhoto(image);
+   });
+   removalObserver.observe(document.documentElement,{childList:true,subtree:true});
   }
+  photoMargin=margin;
+  // An edge touch has zero area. Observe the transition to a visible pixel.
+  photoObserver=new IntersectionObserver((entries,source)=>{
+   if(source!==photoObserver)return;
+   for(const entry of entries){
+    const image=entry.target,state=photoStates.get(image);
+    if(!image.isConnected||!state){clearPhoto(image);continue;}
+    if(!entry.isIntersecting||!waiting.has(image))continue;
+    const rect=entry.intersectionRect;
+    const visible=rect.height>0&&rect.bottom>0&&rect.top<window.innerHeight;
+    if(!visible&&margin===0)continue;
+    image.fetchPriority=visible?'auto':'low';
+    photoStart(image,state);
+   }
+  },{rootMargin:margin+'px 0px',threshold:Number.EPSILON});
+  for(const image of waiting)photoObserver.observe(image);
   return photoObserver;
  }
+ connection?.addEventListener?.('change',()=>{if(photoObserver)observer();});
  function loadPhoto(image,url,{priority=false}={}){
   if(!image||typeof url!=='string'||!url)return;
   if(photoSource(image)===url&&photoStates.get(image)?.status!=='failed')return;
@@ -73,7 +83,7 @@
   image.decoding='async';image.setAttribute('data-hotel-photo','pending');
   const io=priority?null:observer();
   image.loading=priority||io?'eager':'lazy';
-  image.fetchPriority=priority?'high':'auto';
+  image.fetchPriority=priority?'high':'low';
   if(io){waiting.add(image);io.observe(image);}
   else photoStart(image,state);
  }
@@ -106,7 +116,7 @@
    close.addEventListener('click',()=>dialog.close());
    const fullImage=document.createElement('img');
    fullImage.alt=caption;
-   fullImage.decoding='async';fullImage.loading='eager';fullImage.src=url;
+   fullImage.decoding='async';fullImage.loading='eager';fullImage.fetchPriority='high';fullImage.src=url;
    dialog.append(close,fullImage);
    dialog.addEventListener('close',()=>{dialog.remove();link.focus();},{once:true});
    document.body.append(dialog);
@@ -115,7 +125,7 @@
   });
   return link;
  }
- window.HotelCatalogUI=Object.freeze({currency,validCatalog,money,photoUrl,room,photoPreview,loadPhoto,clearPhoto,photoSource});
+ window.HotelCatalogUI=Object.freeze({currency,validCatalog,money,photoUrl,room,photoPreview,loadPhoto,clearPhoto,photoSource,conserveData});
 })();
 
 
