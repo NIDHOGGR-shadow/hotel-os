@@ -39,10 +39,10 @@ test('Missing or untrusted photos do not fall back to stock or unsafe URLs',asyn
 });
 test('Room detail page and Stay Signal styles ship with actual frontend scripts',()=>{
  const html=readFileSync(new URL('../room-details.html',import.meta.url),'utf8'),css=readFileSync(new URL('../site-shell.css',import.meta.url),'utf8');
- assert.match(html,/id="roomDetail"/);assert.match(html,/src="\/live-room-catalog\.js"/);assert.match(css,/stay-signal-pulse 900ms ease-in-out 180ms 2 forwards/);assert.match(css,/prefers-reduced-motion:reduce\)\{\.stay-signal::before\{animation:none/);
+ assert.match(html,/id="roomDetail"/);assert.match(html,/src="\/live-room-catalog\.js(?:\?[^"\s]+)?"/);assert.match(css,/stay-signal-pulse 900ms ease-in-out 180ms 2 forwards/);assert.match(css,/prefers-reduced-motion:reduce\)\{\.stay-signal::before\{animation:none/);
 });
 test('Homepage consumes the real catalog instead of rendering illustrative rooms',async()=>{
- const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');assert.match(html,/src="\/live-room-catalog\.js"/);assert.doesNotMatch(html,/function init\(\)\{renderRoomCards\(\)/);
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');assert.match(html,/src="\/live-room-catalog\.js(?:\?[^"\s]+)?"/);assert.doesNotMatch(html,/function init\(\)\{renderRoomCards\(\)/);
  const make=tag=>({tag,children:[],attrs:{},listeners:{},textContent:'',className:'',append(...c){this.children.push(...c)},replaceChildren(...c){this.children=c},setAttribute(k,v){this.attrs[k]=String(v)},addEventListener(k,fn){this.listeners[k]=fn}});
  const root=make('section'),status=make('div');let calls=0;
  const document={getElementById:k=>k==='roomCatalogStatus'?status:k==='roomGrid'?root:null,createElement:make};
