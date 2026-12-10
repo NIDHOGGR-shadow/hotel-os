@@ -15,9 +15,12 @@ const hero=storage+'/storage/v1/object/public/hotel-media/'+p+'/property-media/'
 const video=storage+'/storage/v1/object/public/hotel-promo-video/'+p+'/property-video/'+uid(998)+'.mp4';
 const catalog={propertyId:p,currency:'NGN',today:'2026-12-09',timeZone:'Africa/Lagos',referenceMediaEnabled:false,publicProfile:{version:1,name:'Isolated QA hotel',description:'Real media playback fixture',address:'',email:'',phone:'',logoUrl:null,heroUrl:hero,heroVideoUrl:video,listedServices:['dining']},roomTypes:rooms,menu:dishes,reviews:[]};
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript','.mp4':'video/mp4','.webp':'image/webp','.jpg':'image/jpeg','.json':'application/json'};
-async function session(width,{holdHero=false,saveData=false}={}){
+async function session(width,{holdHero=false,saveData=false,effectiveType='4g'}={}){
  const context=await browser.newContext({viewport:{width,height:740},reducedMotion:'no-preference'});
- if(saveData)await context.addInitScript(()=>{Object.defineProperty(navigator,'connection',{value:{saveData:true,effectiveType:'4g'}});});
+ await context.addInitScript(network=>{
+  const connection=Object.assign(new EventTarget(),network);
+  Object.defineProperty(navigator,'connection',{value:connection});
+ },{saveData,effectiveType});
  const requests=[];let release;
  const gate=holdHero?new Promise(r=>release=r):Promise.resolve();
  await context.route('**/*',async route=>{
@@ -71,12 +74,38 @@ try{
    console.log('Home '+width+'px: initial hero prioritized; video deferred; far room bytes deferred; video pauses offscreen PASS');
   }finally{s.release();await s.context.close();}
  }
- const s=await session(390,{saveData:true});const page=await s.context.newPage();
- await page.goto(host+'/',{waitUntil:'load'});await page.locator('#welcomeBackdrop').waitFor();
- assert.equal(s.requests.includes(video),false);assert.equal(await page.locator('#welcomeVideo').getAttribute('src'),null);
- assert.equal(await page.locator('#welcomeVideoToggle').count(),0);
- assert.equal(await page.locator('#welcomePoster').isVisible(),true);
- await s.context.close();
+ for(const settings of [{saveData:true},{effectiveType:'3g'}]){
+  const s=await session(390,settings),page=await s.context.newPage();
+  try{
+   await page.goto(host+'/',{waitUntil:'load'});
+   await page.locator('#welcomeBackdrop').waitFor();
+   const last=page.locator('#roomGrid .room-card img').last();
+   await last.evaluate(img=>{
+    window.scrollBy({top:img.getBoundingClientRect().top-innerHeight-50,behavior:'instant'});
+    return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   });
+   assert.ok(await last.evaluate(img=>img.getBoundingClientRect().top>innerHeight));
+   assert.equal(await last.getAttribute('src'),null,'a photo just below the viewport waits on a constrained connection');
+   await scrollLoad(page,last,rooms.at(-1).imageUrl,s.requests);
+   await page.locator('#welcomeBackdrop').scrollIntoViewIfNeeded();
+   assert.equal(s.requests.includes(video),false);
+   assert.equal(await page.locator('#welcomeVideo').getAttribute('src'),null);
+   assert.equal(await page.locator('#welcomeVideoToggle').count(),0);
+   assert.equal(await page.locator('#welcomePoster').isVisible(),true);
+  }finally{await s.context.close();}
+ }
+ const fast=await session(390),fastPage=await fast.context.newPage();
+ try{
+  await fastPage.goto(host+'/',{waitUntil:'load'});
+  await fastPage.waitForFunction(()=>document.querySelector('#welcomeVideo').currentTime>.1);
+  await fastPage.evaluate(()=>{
+   navigator.connection.effectiveType='3g';
+   navigator.connection.dispatchEvent(new Event('change'));
+  });
+  const welcome=fastPage.locator('#welcomeVideo');
+  assert.equal(await welcome.getAttribute('src'),null);
+  assert.equal(await welcome.evaluate(el=>el.paused&&el.hidden),true);
+ }finally{await fast.context.close();}
  for(const [route,selector,url] of [['/rooms.html','#roomsGrid .card img',rooms.at(-1).imageUrl],['/dining.html','.priced-menu-item img',dishes.at(-1).imageUrl],['/gallery.html','#propertyGallery .catalog-photo-preview img',dishes.at(-1).imageUrl]]){
   const a=await session(390),q=await a.context.newPage();
   try{
@@ -91,5 +120,5 @@ try{
    console.log(route+': offscreen photo not fetched until scroll, full-size gallery remains usable PASS');
   }finally{await a.context.close();}
  }
- console.log('Viewport media request gating and data-saving video acceptance PASS');
+ console.log('Viewport media request gating and welcome video on 3G, Data Saver and connection downgrade PASS');
 }finally{await browser.close();}

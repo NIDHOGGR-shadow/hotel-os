@@ -3,15 +3,21 @@
  const wrap=document.getElementById('welcomeBackdrop'),poster=document.getElementById('welcomePoster'),video=document.getElementById('welcomeVideo'),api=window.HotelReferenceMedia;
  if(!wrap||!poster||!video||!api)return;
  const credit=document.getElementById('welcomeMediaCredit'),hero=wrap.parentElement;
+ const {conserveData}=window.HotelCatalogUI;
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)'),connection=navigator.connection;
  let active=null,visible=false,initialReady=false,posterReady=false,started=false,version=0,stopTimer;
  function canPlay(){
-  return !!active&&visible&&!document.hidden&&!motion.matches&&!connection?.saveData&&!['slow-2g','2g'].includes(connection?.effectiveType);
+  return !!active&&visible&&!document.hidden&&!motion.matches&&!conserveData();
  }
  function stop(showPoster){
   clearTimeout(stopTimer);
   video.pause();
   if(showPoster)video.hidden=true;
+ }
+ function unloadVideo(){
+  stop(true);
+  if(!video.hasAttribute('src'))return;
+  video.removeAttribute('src');video.load();
  }
  async function reconcile(){
   if(!canPlay()){stop(true);return;}
@@ -30,8 +36,7 @@
   }catch{if(attempt===version)stop(true);}
  }
  function clear(){
-  version++;active=null;posterReady=false;started=false;stop(true);
-  video.removeAttribute('src');video.load();
+  version++;active=null;posterReady=false;started=false;unloadVideo();
   poster.hidden=true;poster.removeAttribute('src');wrap.hidden=true;
   if(credit)credit.hidden=true;
   delete hero.dataset.referenceHero;
@@ -55,7 +60,7 @@
   clear();active=next;hero.dataset.referenceHero='true';wrap.hidden=false;
   if(credit)credit.hidden=!next.illustrative;
   posterReady=!next.poster;
-  if(next.poster){poster.hidden=false;poster.src=next.poster;}
+  if(next.poster){poster.hidden=false;poster.fetchPriority='high';poster.src=next.poster;}
   void reconcile();
  }
  poster.addEventListener('load',()=>{if(active?.poster&&poster.getAttribute('src')===active.poster){posterReady=true;void reconcile();}});
@@ -81,7 +86,10 @@
   window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule,{passive:true});schedule();
  }
  document.addEventListener('visibilitychange',()=>{void reconcile();});
- const preference=()=>{void reconcile();};
+ const preference=()=>{
+  if(motion.matches||conserveData())unloadVideo();
+  else void reconcile();
+ };
  motion.addEventListener?.('change',preference);connection?.addEventListener?.('change',preference);
  window.addEventListener('hotel:property-updated',e=>render(e.detail));window.addEventListener('hotel:property-unavailable',()=>clear());
  window.addEventListener('hotel:catalog-updated',e=>render(e.detail));window.addEventListener('hotel:catalog-unavailable',()=>clear());
