@@ -3,7 +3,6 @@
   const hero = document.getElementById('publishedHeroPhoto');
   const dining = document.getElementById('dining');
   const diningPhoto = document.getElementById('publishedDiningPhoto');
-  const diningCredit = document.getElementById('diningMediaCredit');
   const gallery = document.getElementById('propertyGallery');
   const ui=window.HotelCatalogUI;
   if ((!hero && !gallery)||!ui) return;
@@ -52,7 +51,7 @@
     if(photo&&ui.photoSource(image)===photo.url)return;
     clearImage(image);
     if (!photo) return;
-    image.alt = photo.caption;
+    image.alt = photo.reference ? 'Reference photo: '+photo.caption : photo.caption;
     // Reserve the media panel before loading, rather than revealing it after decode.
     image.hidden=false;
     image.onerror = () => { if (ui.photoSource(image) === photo.url) clearImage(image); };
@@ -67,7 +66,6 @@
         uuid.test(item?.id || '') && typeof item.name === 'string' && item.name.trim() &&
         Number.isSafeInteger(item.priceMinor) && item.priceMinor > 0);
       const photo=dining.hidden?null:(photosFor(data,'menu-items',data.menu)[0]||photosFor(data,'menu-items',data.menu,true).find(x=>x.reference));
-      if(diningCredit){diningCredit.hidden=!photo?.reference;if(photo?.reference)diningCredit.href='/reference-media/credits.html#'+encodeURIComponent(photo.id);}
       setImage(diningPhoto,photo);
     }
   }
@@ -100,7 +98,7 @@
         return;
       }
       for (const photo of uniquePhotos) {
-        if(photo.reference){const example=window.HotelReferenceMedia.figure(photo,true);example.querySelector('figcaption')?.prepend(document.createTextNode(photo.itemName+' · '));gallery.append(example);continue;}
+        if(photo.reference){const example=window.HotelReferenceMedia.figure(photo,true);example.append(el('figcaption',photo.itemName));gallery.append(example);continue;}
         const figure = el('figure');
         figure.append(ui.photoPreview(photo.url,photo.caption),el('figcaption',photo.caption));
         gallery.append(figure);

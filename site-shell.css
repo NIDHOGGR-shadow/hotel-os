@@ -588,13 +588,9 @@ body[data-guest-layout="booking"] .room-option .button{text-transform:none;lette
 .reference-photo{position:relative;min-width:0;margin:0;overflow:hidden}
 .reference-photo img{display:block;width:100%;height:100%;aspect-ratio:4/3;object-fit:cover}
 .reference-photo figcaption{padding:6px 8px;font-size:12px;line-height:1.45;color:var(--ink)}
-.reference-photo-credit{font-size:12px;text-decoration:underline;text-underline-offset:2px}
 .room-img>.reference-photo{width:100%;height:100%}
-.room-img>.reference-photo figcaption{position:absolute;bottom:0;left:0;right:0;background:#231b16e8;color:#fff;padding:8px}
-.room-img>.reference-photo figcaption a{color:#fff}
 body[data-guest-layout="room-directory"] #roomsGrid .card>.reference-photo{align-self:stretch;min-height:170px;display:flex;flex-direction:column}
 body[data-guest-layout="room-directory"] #roomsGrid .card>.reference-photo img{flex:1;min-height:140px;height:auto}
-.room-detail-media .reference-photo figcaption{color:var(--muted)}
 
 /* Reserve cropped photo boxes before the browser receives their sources.
    Pending states are quiet, theme-aware and require no animated skeleton. */
@@ -604,10 +600,9 @@ img[data-hotel-photo="pending"],img[data-hotel-photo="loading"]{background:var(-
 #roomsGrid .card>img[data-hotel-photo]{aspect-ratio:4/3;object-fit:cover}
 @media(prefers-reduced-motion:no-preference){img[data-hotel-photo="loaded"]{animation:hotel-photo-in 180ms ease-out}@keyframes hotel-photo-in{from{opacity:.72}to{opacity:1}}}
 
-.hotel-media-credit-footer[hidden],.dining-reference-credit[hidden]{display:none!important}
+.hotel-media-credit-footer[hidden]{display:none!important}
 .hotel-media-credit-footer{text-decoration:underline;text-underline-offset:3px;font-size:12px}
 #publicView .room-img.room-img-empty{height:auto;min-height:0;aspect-ratio:auto}
 #publicView .room-img.room-img-empty>.room-detail-no-photo{min-height:72px;padding:16px}
-.room-option-media .reference-photo figcaption{font-size:12px;padding:6px 8px}
 
 [data-catalog-menu][hidden],[data-catalog-menu-action][hidden],[data-published-dining-action][hidden]{display:none!important}
