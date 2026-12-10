@@ -38,6 +38,7 @@
     }
     return result;
   }
+  const canShowDining=(data,profile)=>!Object.hasOwn(data||{},'publicProfile')||profile?.listedServices.includes('dining')===true||window.HotelPropertyUI?.menuVisible?.(data)===true;
   const clearImage = image => {
     if (!image) return;
     image.onload = null;
@@ -62,7 +63,7 @@
     setImage(hero, profile?.heroUrl?{url:profile.heroUrl,caption:profile.name}:photosFor(data, 'room-types', data?.roomTypes)[0],true);
     if (dining && diningPhoto) {
       // Published menu data proves a menu exists; it does not prove other amenities.
-      dining.hidden = (Object.hasOwn(data||{},'publicProfile')&&!profile?.listedServices.includes('dining')) || !uuid.test(data?.propertyId || '') || !Array.isArray(data?.menu) || !data.menu.some(item =>
+      dining.hidden = !canShowDining(data,profile) || !uuid.test(data?.propertyId || '') || !Array.isArray(data?.menu) || !data.menu.some(item =>
         uuid.test(item?.id || '') && typeof item.name === 'string' && item.name.trim() &&
         Number.isSafeInteger(item.priceMinor) && item.priceMinor > 0);
       const photo=dining.hidden?null:(photosFor(data,'menu-items',data.menu)[0]||photosFor(data,'menu-items',data.menu,true).find(x=>x.reference));
@@ -91,7 +92,7 @@
       if (version !== generation) return;
       if (!ui.validCatalog(data)) throw Error('Invalid catalog');
       const profile=window.HotelPropertyUI?.profile(data);
-      const photos = [...(profile?.heroUrl?[{url:profile.heroUrl,caption:profile.name}]:[]),...photosFor(data, 'room-types', data.roomTypes,true), ...((!Object.hasOwn(data,'publicProfile')||profile?.listedServices.includes('dining'))?photosFor(data, 'menu-items', data.menu,true):[])];
+      const photos = [...(profile?.heroUrl?[{url:profile.heroUrl,caption:profile.name}]:[]),...photosFor(data, 'room-types', data.roomTypes,true), ...(canShowDining(data,profile)?photosFor(data, 'menu-items', data.menu,true):[])];
       const uniquePhotos=[...new Map(photos.map(photo=>[photo.url,photo])).values()];
       gallery.replaceChildren();
       if (!uniquePhotos.length) {
@@ -99,7 +100,7 @@
         return;
       }
       for (const photo of uniquePhotos) {
-        if(photo.reference){const example=window.HotelReferenceMedia.figure(photo,true);example.append(el('figcaption',photo.itemName));gallery.append(example);continue;}
+        if(photo.reference){const example=window.HotelReferenceMedia.figure(photo,true);example.querySelector('figcaption')?.prepend(document.createTextNode(photo.itemName+' · '));gallery.append(example);continue;}
         const figure = el('figure');
         figure.append(ui.photoPreview(photo.url,photo.caption),el('figcaption',photo.caption));
         gallery.append(figure);

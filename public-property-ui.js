@@ -50,11 +50,19 @@
  const all=selector=>Array.from(document.querySelectorAll(selector));
  const originals=new WeakMap();
  const retain=element=>{if(!originals.has(element))originals.set(element,element.textContent);return originals.get(element);};
+ function menuVisible(data,hostname=window.location?.hostname){
+  const p=profile(data);
+  if(p)return p.listedServices.includes('dining');
+  return hostname==='hotel-os-livid.vercel.app'&&UUID.test(data?.propertyId||'')&&data.publicProfile===null&&data.referenceMediaEnabled===true&&data.referenceMenuEnabled===true&&Array.isArray(data.menu)&&data.menu.length>0;
+ }
  function render(p){
   currentProfile=p;
   const listed=new Set(p?.listedServices||[]);
-  const root=document.documentElement;
-  for(const s of Object.keys(services))root.setAttribute('data-hotel-'+s.replaceAll('_','-'),String(listed.has(s)));
+  const root=document.documentElement,menuAvailable=menuVisible(currentCatalog);
+  for(const s of Object.keys(services))root.setAttribute('data-hotel-'+s.replaceAll('_','-'),String(s==='dining'?menuAvailable:listed.has(s)));
+  for(const node of all('[data-catalog-menu]'))node.hidden=!menuAvailable;
+  for(const node of all('[data-published-dining-action]'))node.hidden=!listed.has('dining');
+  for(const node of all('[data-catalog-menu-action]'))node.hidden=!menuAvailable;
   const anyGuest=[...listed].some(s=>!['dining','event'].includes(s));
   root.setAttribute('data-hotel-services',String(anyGuest));
   root.setAttribute('data-hotel-experiences',String(listed.has('facility_appointment')||listed.has('transport')||listed.has('concierge')));
@@ -76,7 +84,7 @@
   }
   for(const node of all('[data-property-required]')){
    const keys=node.dataset.propertyRequired.split(' ');const visible=keys.some(s=>listed.has(s));node.hidden=!visible;
-   const status=document.querySelector('[data-property-unavailable]');if(status){status.hidden=visible;status.querySelector('[data-property-status]').textContent=visible?'':p?'Service not currently offered.':'Service information unavailable. Contact the hotel.';}
+   const status=document.querySelector('[data-property-unavailable]');if(status){const menuOnly=keys.includes('dining')&&menuAvailable&&!!document.querySelector('[data-catalog-menu]');status.hidden=visible||menuOnly;status.querySelector('[data-property-status]').textContent=visible||menuOnly?'':p?'Service not currently offered.':'Service information unavailable. Contact the hotel.';}
   }
   for(const node of all('[data-property-services-list]')){
    node.replaceChildren();for(const s of listed){const item=document.createElement('li');const a=document.createElement('a');a.textContent=services[s];a.href=s==='dining'?'/dining.html':s==='event'?'/events.html':'/services.html?topic='+encodeURIComponent(s)+'#request-service';item.append(a);node.append(item);}node.hidden=listed.size===0;
@@ -101,7 +109,7 @@
   })();return inFlight;
  }
 
- const api={profile,media,videoMedia,clock,day,localDate,date,shift,today,bookingContext,get current(){return currentProfile;},get catalogData(){return currentCatalog;}};
+ const api={profile,menuVisible,media,videoMedia,clock,day,localDate,date,shift,today,bookingContext,get current(){return currentProfile;},get catalogData(){return currentCatalog;}};
  window.HotelPropertyUI=Object.freeze(api);
  // Pure helpers are also exercised independently by regression tests.
  if(typeof document==='undefined'||!document.documentElement)return;

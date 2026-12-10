@@ -11,7 +11,7 @@ const dishes=['Nigerian pepper soup','Suya platter','Beef steak','Local soup and
 const actual=(id,n)=>storage+'/storage/v1/object/public/hotel-media/'+property+'/room-types/'+id+'/'+uid(n)+'.webp';
 const roomTypes=roomNames.map((name,i)=>({id:uid(10+i),name,capacity:2,nightlyRateMinor:2500000,roomCount:1,imageUrl:[0,2].includes(i)?actual(uid(10+i),100+i):null,gallery:[]}));
 const menu=dishes.map((name,i)=>({id:uid(50+i),name,category:'Menu',description:'',priceMinor:250000,imageUrl:null,gallery:[]}));
-const catalog={propertyId:property,currency:'NGN',today:'2026-12-10',timeZone:'Africa/Lagos',referenceMediaEnabled:true,publicProfile:{version:1,name:'Hotel',description:'',address:'',email:'',phone:'',logoUrl:null,heroUrl:null,listedServices:['dining']},roomTypes,menu,reviews:[]};
+const catalog={propertyId:property,currency:'NGN',today:'2026-12-10',timeZone:'Africa/Lagos',referenceMediaEnabled:true,referenceMenuEnabled:true,publicProfile:null,roomTypes,menu,reviews:[]};
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript','.mp4':'video/mp4','.webp':'image/webp','.jpg':'image/jpeg','.json':'application/json'};
 const image=await readFile('reference-media/bungalow-bedroom-1.webp');
 const browser=await chromium.launch({executablePath:process.env.HOTEL_QA_CHROME,headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
@@ -53,6 +53,7 @@ try{
    assert.equal((await page.locator('#welcomeVideoToggle').innerText()).trim(),'');
    assert.equal(await page.locator('#welcomeVideoToggle').getAttribute('aria-label'),'Play background video');
    assert.equal(await page.locator('#welcomeVideoToggle').evaluate(b=>b.getBoundingClientRect().width>=44),true);
+   await page.waitForFunction(()=>document.querySelector('#publishedHeroPhoto').naturalWidth>0);
    await page.screenshot({path:'catalog-media-coverage-evidence/home-'+width+'.png'});
    await decodeAll(page,'#roomGrid .room-card img',4);
    await page.locator('#publishedDiningPhoto').scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.querySelector('#publishedDiningPhoto').naturalWidth>0);
@@ -61,14 +62,21 @@ try{
    await page.goto(host+'/rooms.html',{waitUntil:'domcontentloaded'});await decodeAll(page,'#roomsGrid .card img',4);
    await page.goto(host+'/room-details.html?roomTypeId='+uid(11),{waitUntil:'domcontentloaded'});await decodeAll(page,'#roomDetail .reference-photo img',3);
    await page.goto(host+'/room-details.html?roomTypeId='+uid(13),{waitUntil:'domcontentloaded'});await decodeAll(page,'#roomDetail .reference-photo img',2);
-   await page.goto(host+'/dining.html',{waitUntil:'domcontentloaded'});await decodeAll(page,'.priced-menu-item img',13);
+   await page.goto(host+'/dining.html',{waitUntil:'domcontentloaded'});await page.locator('#menu').waitFor({state:'visible'});await decodeAll(page,'.priced-menu-item img',13);
+   assert.equal(await page.locator('#table').isVisible(),false);assert.equal(await page.locator('[data-property-unavailable]').isVisible(),false);
    assert.equal(await page.locator('.priced-menu-item.menu-no-photo').count(),0);
    await page.goto(host+'/gallery.html',{waitUntil:'domcontentloaded'});await decodeAll(page,'#propertyGallery img',20);
    assert.equal(await page.locator('#propertyGallery .reference-photo').count(),18);
+   await page.goto(host+'/book.html?checkIn=2026-12-12&checkOut=2026-12-14&guests=2',{waitUntil:'domcontentloaded'});
+   if(await page.locator('#availableRooms .room-option').count()===0)await page.locator('#availabilityForm button[type=submit]').click();
+   await decodeAll(page,'#availableRooms .room-option img',4);
+   assert.equal(await page.locator('#availableRooms .reference-photo').count(),2);
+   await page.getByRole('button',{name:'Select room: Deluxe Room'}).click();await page.locator('#payForm').waitFor({state:'visible'});
+   assert.equal(await page.locator('#amount').innerText(),new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2,maximumFractionDigits:2}).format(50000));
    console.log('Actual room/dish image decode and welcome control coverage '+width+'px PASS');
   }finally{await context.close();}
  }
- const c=await session(390,{...catalog,referenceMediaEnabled:false},'https://other-hotel.example'),q=await c.newPage();
- await q.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await q.locator('#roomGrid .room-card').first().waitFor();assert.equal(await q.locator('#roomGrid .reference-photo').count(),0);assert.equal(await q.locator('#roomGrid .room-img-empty').count(),2);assert.equal(await q.locator('#welcomeMediaControls').isVisible(),false);await c.close();
+ const c=await session(390,{...catalog,referenceMediaEnabled:false,referenceMenuEnabled:false},'https://other-hotel.example'),q=await c.newPage();
+ await q.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await q.locator('#roomGrid .room-card').first().waitFor();assert.equal(await q.locator('#roomGrid .reference-photo').count(),0);assert.equal(await q.locator('#roomGrid .room-img-empty').count(),2);assert.equal(await q.locator('#welcomeMediaControls').isVisible(),false);await q.goto('https://other-hotel.example/dining.html',{waitUntil:'domcontentloaded'});await q.locator('[data-property-status]').waitFor();assert.equal(await q.locator('#menu').isVisible(),false);await c.close();
  console.log('Property media priority and non-showcase isolation PASS');
 }finally{await browser.close();}

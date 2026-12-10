@@ -627,3 +627,5 @@ img[data-hotel-photo="pending"],img[data-hotel-photo="loading"]{background:var(-
 #publicView .room-img.room-img-empty{height:auto;min-height:0;aspect-ratio:auto}
 #publicView .room-img.room-img-empty>.room-detail-no-photo{min-height:72px;padding:16px}
 .room-option-media .reference-photo figcaption{font-size:12px;padding:6px 8px}
+
+[data-catalog-menu][hidden],[data-catalog-menu-action][hidden],[data-published-dining-action][hidden]{display:none!important}

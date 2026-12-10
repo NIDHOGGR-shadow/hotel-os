@@ -3,7 +3,8 @@ on:
   push:
     branches: ['refine/hotel-os-media-coverage-20261210']
 permissions:
-  contents: write
+  contents: read
+  actions: read
 jobs:
   verify:
     if: github.event.repository.private == false && github.ref == 'refs/heads/refine/hotel-os-media-coverage-20261210'
@@ -13,15 +14,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Retrieve and verify the selected source photographs
+      - name: Restore exact verified source media
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if test -f reference-media/deluxe-suite-bedroom.webp; then
-            echo "Existing asset set will be verified by regression"
+            echo "Existing media will be verified by regression"
           else
-            python3 -m venv "$RUNNER_TEMP/media"
-            "$RUNNER_TEMP/media/bin/pip" install --disable-pip-version-check Pillow==11.3.0
-            "$RUNNER_TEMP/media/bin/python" scripts/collect-catalog-coverage.py
-            "$RUNNER_TEMP/media/bin/python" scripts/import-catalog-coverage.py
+            curl --fail --silent --show-error --location --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/NIDHOGGR-shadow/hotel-os/actions/artifacts/16355234194/zip" -o "$RUNNER_TEMP/reference-evidence.zip"
+            python3 scripts/restore-catalog-coverage.py "$RUNNER_TEMP/reference-evidence.zip"
           fi
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -62,7 +63,31 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Commit exact tested reference media to feature branch
+
+  publish-assets:
+    needs: verify
+    if: github.event.repository.private == false && github.ref == 'refs/heads/refine/hotel-os-media-coverage-20261210'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: true
+      - name: Restore exact verified source media
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if test -f reference-media/deluxe-suite-bedroom.webp; then
+            echo "Existing media will be verified by regression"
+          else
+            curl --fail --silent --show-error --location --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/NIDHOGGR-shadow/hotel-os/actions/artifacts/16355234194/zip" -o "$RUNNER_TEMP/reference-evidence.zip"
+            python3 scripts/restore-catalog-coverage.py "$RUNNER_TEMP/reference-evidence.zip"
+          fi
+
+      - name: Commit only verified media on the feature branch
         run: |
           test "$GITHUB_REF" = "refs/heads/refine/hotel-os-media-coverage-20261210"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -70,5 +95,5 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- reference-media
           git diff --cached --quiet && exit 0
-          git commit -m "Include verified licensed room and food photographs with attributions"
+          git commit -m "Include exact reviewed room and food media with complete license records"
           git push origin HEAD:refs/heads/refine/hotel-os-media-coverage-20261210

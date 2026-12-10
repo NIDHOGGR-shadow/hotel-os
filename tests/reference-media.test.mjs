@@ -36,3 +36,14 @@ test('Every active dish observed in the HOTEL catalog has a matching licensed as
  for(const name of names){const photo=media.dish(data,name,host);assert.ok(photo,name);assert.ok(ids.has(photo.id),name);assert.equal(media.dish(data,name,'other-hotel.example'),null);}
  for(const name of ['Standard Room','Deluxe Room','Presidential Room'])for(const photo of media.roomSet(data,name,host))assert.ok(ids.has(photo.id));
 });
+
+test('Generic menu-only visibility is explicit, feature-gated and never overrides a published profile',()=>{
+ const w={};vm.runInNewContext(readFileSync(new URL('../public-property-ui.js',import.meta.url),'utf8'),{window:w,URL,Intl});
+ const api=w.HotelPropertyUI,fixture={...data,referenceMenuEnabled:true,menu:[{name:'Meal'}]};
+ assert.equal(api.menuVisible(fixture,host),true);
+ for(const x of [{...fixture,referenceMediaEnabled:false},{...fixture,referenceMenuEnabled:false},{...fixture,menu:[]},{...fixture,publicProfile:{}},{...fixture,propertyId:'invalid'}])assert.equal(api.menuVisible(x,host),false);
+ assert.equal(api.menuVisible(fixture,'other-hotel.example'),false);
+ const profile={version:1,name:'Hotel',description:'',address:'',email:'',phone:'',logoUrl:null,heroUrl:null,listedServices:[]};
+ assert.equal(api.menuVisible({...fixture,publicProfile:profile},host),false);
+ assert.equal(api.menuVisible({...fixture,publicProfile:{...profile,listedServices:['dining']}},'realhotel.example'),true);
+});
