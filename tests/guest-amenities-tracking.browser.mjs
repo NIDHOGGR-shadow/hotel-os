@@ -70,16 +70,34 @@ try{
  const mobile=page.getByRole('navigation',{name:'Quick guest navigation'});
  const tablet=page.locator('.hotel-tablet-amenities');
  const desktop=page.getByRole('navigation',{name:'Main guest navigation'});
- const shortcut=mobile.getByRole('link',{name:'Amenities'});
- for(const [width,height,placement] of [[320,568,shortcut],[390,840,shortcut],[844,390,shortcut],[834,840,tablet],[1440,900,desktop.getByRole('link',{name:'Amenities',exact:true})]]){
+ const shortcut=mobile.getByRole('link',{name:'Health & Wellness',exact:true});
+ const stay=mobile.getByRole('link',{name:'My Stay',exact:true});
+ for(const [width,height,placement] of [[320,533,shortcut],[380,800,shortcut],[381,800,shortcut],[390,840,shortcut],[844,390,shortcut],[601,840,tablet],[834,840,tablet],[1101,900,desktop.getByRole('link',{name:'Health & Wellness',exact:true})],[1440,900,desktop.getByRole('link',{name:'Health & Wellness',exact:true})]]){
   await page.setViewportSize({width,height});
   await placement.waitFor();
   const bounds=await placement.boundingBox();
-  assert.ok(bounds.width>=44&&bounds.x+bounds.width<=width,'Amenities has a visible touch target at '+width);
+  assert.ok(bounds.width>=44&&bounds.x+bounds.width<=width,'Health & Wellness has a visible touch target at '+width);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'No horizontal overflow at '+width);
+  if(placement===shortcut){
+   assert.equal(await stay.isVisible(),width>380);
+   assert.equal(await mobile.locator(':scope > :visible').count(),width<=380?5:6);
+  }
  }
+ await page.setViewportSize({width:320,height:533});
+ const more=mobile.getByRole('button',{name:'More',exact:true});
+ await more.click();
+ const drawer=page.getByRole('dialog',{name:'Guest menu'});
+ const drawerStay=drawer.getByRole('link',{name:'My Stay',exact:true});
+ assert.equal(await drawerStay.getAttribute('href'),'/stay.html');
+ await drawerStay.click();
+ await page.waitForURL(origin+'/stay.html');
+ assert.equal(await stay.isVisible(),false);
+ await more.click();
+ assert.equal(await drawerStay.getAttribute('aria-current'),'page');
+ await page.goto(origin+'/');
  await page.setViewportSize({width:390,height:840});
  await shortcut.click();
+ await page.getByRole('heading',{name:'Health & Wellness',exact:true}).waitFor();
  for(const name of ['Gym & fitness','Spa & wellness','Cosmetics & beauty','Recreation','Hotel shop']){
   const link=page.getByRole('link',{name,exact:true});
   assert.equal(await link.isVisible(),true);

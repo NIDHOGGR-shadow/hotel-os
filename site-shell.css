@@ -39,6 +39,8 @@ html[data-hotel-theme=pearl] .brand{letter-spacing:-.06em}
  body:has(.hotel-bottom-nav){padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
  .hotel-bottom-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:fixed;bottom:0;left:0;right:0;z-index:80;background:#fffdfb;color:#3b3540;border-top:1px solid #e7ddd6;box-shadow:0 -10px 30px #17141012;padding:9px max(12px,env(safe-area-inset-left,12px)) calc(8px + env(safe-area-inset-bottom,0px));min-height:70px}
  .hotel-bottom-link{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:transparent;border:0;min-width:0;border-radius:8px;padding:5px 2px;color:inherit;text-decoration:none;font:650 10px/1.2 system-ui,-apple-system,sans-serif;letter-spacing:0;cursor:pointer}
+ .hotel-bottom-link>span:last-child{text-align:center;text-wrap:balance}
+ .hotel-bottom-link.hotel-book-action{white-space:nowrap}
  .hotel-bottom-link:hover,.hotel-bottom-link[aria-current=page],.hotel-bottom-link[aria-expanded=true]{background:#f1eae3;color:#833c4b}
  .hotel-route-icon{font:600 23px/1.1 system-ui,sans-serif}
  .hotel-mobile-veil:not([hidden]){display:block;position:fixed;inset:0;background:#090a0cb5;z-index:95}
@@ -69,8 +71,8 @@ html[data-hotel-theme=pearl] .brand{letter-spacing:-.06em}
 
 /*
  * Three intentional guest-navigation modes:
- * - compact phones <=600px: fixed bottom tabs + More drawer; no top hamburger
- * - tablets/compact laptops 601–1100px: amenities link and guest menu; no bottom tabs
+ * - phones <=600px: bottom links and More, with My Stay in More at <=380px
+ * - tablets/compact laptops 601–1100px: Health & Wellness shortcut and guest menu
  * - wide screens >=1101px: full top navigation; no hamburger or bottom tabs
  * CSS viewport width, not user-agent detection, controls the experience.
  */
@@ -110,6 +112,11 @@ html[data-hotel-theme=pearl] .brand{letter-spacing:-.06em}
 }
 
 @media(max-width:480px){.hotel-theme-toggle{min-height:42px}.hotel-bottom-nav{padding-left:7px;padding-right:7px}.hotel-bottom-link{font-size:10px}}
+@media(max-width:380px){
+ .hotel-bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .hotel-bottom-nav>a[href="/stay.html"]{display:none}
+ .hotel-bottom-nav:has(>a[href="/stay.html"][aria-current=page])>.hotel-more{background:var(--hotel-selection-hover,#f1eae3);color:var(--hotel-selection-ink,#833c4b)}
+}
 @media(prefers-reduced-motion:reduce){.hotel-mobile-drawer,.hotel-theme-panel{animation:none!important}}
 
 
