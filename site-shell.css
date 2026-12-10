@@ -613,3 +613,17 @@ img[data-hotel-photo="pending"],img[data-hotel-photo="loading"]{background:var(-
 #publicView #publishedDiningPhoto[data-hotel-photo]{width:100%;aspect-ratio:4/3;object-fit:cover}
 #roomsGrid .card>img[data-hotel-photo]{aspect-ratio:4/3;object-fit:cover}
 @media(prefers-reduced-motion:no-preference){img[data-hotel-photo="loaded"]{animation:hotel-photo-in 180ms ease-out}@keyframes hotel-photo-in{from{opacity:.72}to{opacity:1}}}
+
+/* Keep the welcome action group uncluttered. The accessible icon still allows
+   visitors to stop autoplaying movement; full attribution remains in the footer. */
+#publicView .hero-content[data-reference-hero="true"]{padding-bottom:clamp(50px,5vw,64px)}
+#publicView .welcome-media-controls{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:8px;margin:0;font-size:11px;color:#fff}
+#publicView .welcome-media-controls small{background:#211b16db;color:#fff;border-radius:4px;padding:4px 7px;line-height:1.35}
+#publicView .welcome-media-controls button{display:grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:1px solid #d1bca4;background:#211b16d9;color:#fff}
+#publicView .welcome-media-controls button:hover{background:#4b382b}
+#publicView .welcome-media-controls button:focus-visible{outline:3px solid #f2d5af;outline-offset:3px}
+.welcome-media-controls [hidden],.hotel-media-credit-footer[hidden],.dining-reference-credit[hidden]{display:none!important}
+.hotel-media-credit-footer{text-decoration:underline;text-underline-offset:3px;font-size:12px}
+#publicView .room-img.room-img-empty{height:auto;min-height:0;aspect-ratio:auto}
+#publicView .room-img.room-img-empty>.room-detail-no-photo{min-height:72px;padding:16px}
+.room-option-media .reference-photo figcaption{font-size:12px;padding:6px 8px}

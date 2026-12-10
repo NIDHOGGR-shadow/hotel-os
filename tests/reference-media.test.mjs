@@ -15,6 +15,8 @@ test('Coordinated room sets and specific food matching do not change inventory',
  assert.equal(media.roomSet(data,'Standard Room',host).length,2);
  assert.equal(media.roomSet(data,'Bungalow',host).length,4);
  assert.equal(media.roomSet(data,'Executive Suite',host).length,2);
+ assert.equal(media.roomSet(data,'Deluxe Room',host).length,3);
+ assert.equal(media.roomSet(data,'Presidential Room',host).length,2);
  assert.equal(media.roomSet(data,'Unknown room',host).length,0);
  assert.equal(media.roomSet(data,'Standard Room','other-hotel.example').length,0);
  assert.equal(media.dish(data,'Jollof rice and chicken',host).id,'nigerian-jollof-chicken');
@@ -22,7 +24,15 @@ test('Coordinated room sets and specific food matching do not change inventory',
 });
 test('Every included media file has the recorded immutable hash and attribution',()=>{
  const d=JSON.parse(readFileSync(new URL('../reference-media/manifest.json',import.meta.url),'utf8'));
- assert.equal(d.items.length,19);
+ assert.equal(d.items.length,32);
  for(const row of d.items){assert.ok(row.author);assert.match(row.license_url,/^https:\/\/creativecommons\.org\//);assert.match(row.source,/^https:\/\/commons\.wikimedia\.org\//);assert.equal(createHash('sha256').update(readFileSync(new URL('../reference-media/'+row.localFile,import.meta.url))).digest('hex'),row.sha256)}
  assert.equal(createHash('sha256').update(readFileSync(new URL('../reference-media/lobby-welcome.jpg',import.meta.url))).digest('hex'),d.posterSha256);
+});
+
+test('Every active dish observed in the HOTEL catalog has a matching licensed asset',()=>{
+ const names=['Nigerian pepper soup','Suya platter','Beef steak','Local soup and swallow','Roast chicken with jollof','American breakfast','Tomato pasta','Cheesecake','French toast','Chocolate brownie','Nigerian breakfast','Grilled fish','Sweets & confections'];
+ const manifest=JSON.parse(readFileSync(new URL('../reference-media/manifest.json',import.meta.url),'utf8'));
+ const ids=new Set(manifest.items.map(row=>row.id));
+ for(const name of names){const photo=media.dish(data,name,host);assert.ok(photo,name);assert.ok(ids.has(photo.id),name);assert.equal(media.dish(data,name,'other-hotel.example'),null);}
+ for(const name of ['Standard Room','Deluxe Room','Presidential Room'])for(const photo of media.roomSet(data,name,host))assert.ok(ids.has(photo.id));
 });

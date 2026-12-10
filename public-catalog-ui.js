@@ -133,12 +133,13 @@
  const sets=Object.freeze({
   bungalow:Object.freeze([['bungalow-bedroom-1','Bedroom'],['bungalow-bedroom-2','Bedroom from another angle'],['bungalow-bathroom','Bathroom'],['bungalow-balcony','Balcony']]),
   standard:Object.freeze([['california-room-a-2','Bedroom'],['california-room-a-1','Seating and window']]),
-  suite:Object.freeze([['suite-living-room-2','Suite bedroom'],['suite-living-room-1','Suite lounge']])
+  deluxe:Object.freeze([['deluxe-suite-bedroom','Example bedroom'],['deluxe-suite-lounge-1','Example sitting room'],['deluxe-suite-lounge-2','Example sitting room, another view']]),
+  suite:Object.freeze([['suite-living-room-2','Bedroom and seating'],['suite-living-room-1','Suite lounge']])
  });
  function roomSet(data,name,hostname){
   if(!enabled(data,hostname)||typeof name!=='string')return [];
   const n=name.toLowerCase().trim();
-  const key=/\bbungalow\b/.test(n)?'bungalow':/\bsuite\b/.test(n)?'suite':/\bstandard\b/.test(n)?'standard':null;
+  const key=/\bbungalow\b/.test(n)?'bungalow':/\b(?:presidential|suite|executive|royal)\b/.test(n)?'suite':/\b(?:deluxe|superior|premium)\b/.test(n)?'deluxe':/\bstandard\b/.test(n)?'standard':null;
   return key?sets[key].map(([id,caption])=>Object.freeze({id,caption,url:base+id+'.webp'})):[];
  }
  function dish(data,name,hostname){
@@ -148,10 +149,20 @@
   else if(/\bfried rice\b/.test(n)&&/\bchicken\b/.test(n))id='fried-rice-and-chicken';
   else if(/\bgrilled fish\b/.test(n))id='grilled-fish';
   else if(/\bgrilled chicken\b/.test(n))id='grilled-chicken';
-  else if(/\b(?:english|continental) breakfast\b/.test(n))id='breakfast';
+  else if(/\b(?:english|continental|american) breakfast\b/.test(n))id='breakfast';
+  else if(/\b(?:nigerian|goat meat) pepper soup\b/.test(n))id='pepper-soup';
+  else if(/\bsuya\b/.test(n))id='suya-platter';
+  else if(/\bbeef steak\b/.test(n))id='beef-steak';
+  else if(/\b(?:local soup and swallow|egusi soup)\b/.test(n))id='egusi-swallow';
+  else if(/\btomato pasta\b/.test(n))id='tomato-pasta';
+  else if(/\bcheesecake\b/.test(n))id='cheesecake';
+  else if(/\bfrench toast\b/.test(n))id='french-toast';
+  else if(/\b(?:chocolate )?brownies?\b/.test(n))id='chocolate-brownie';
+  else if(/\bnigerian breakfast\b/.test(n))id='nigerian-breakfast';
+  else if(/\b(?:sweets|confections|confectionery)\b/.test(n))id='assorted-sweets';
   else if(/\bchocolate cake\b/.test(n))id='chocolate-cake';
   else if(/\borange juice\b/.test(n))id='orange-juice';
-  return id?Object.freeze({id,url:base+id+'.webp',caption:'Illustrative dish photograph'}):null;
+  return id?Object.freeze({id,url:base+id+'.webp',caption:'Illustrative photograph: '+name}):null;
  }
  function credit(id,label='Illustrative photo'){
   const a=document.createElement('a');a.href=base+'credits.html#'+encodeURIComponent(id);

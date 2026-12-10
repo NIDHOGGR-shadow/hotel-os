@@ -2,9 +2,9 @@
 (()=>{
  const wrap=document.getElementById('welcomeBackdrop'),poster=document.getElementById('welcomePoster'),video=document.getElementById('welcomeVideo'),controls=document.getElementById('welcomeMediaControls'),button=document.getElementById('welcomeVideoToggle'),api=window.HotelReferenceMedia;
  if(!wrap||!poster||!video||!controls||!button||!api)return;
- const credit=controls.querySelector('a'),hero=wrap.parentElement,motion=window.matchMedia('(prefers-reduced-motion: reduce)'),connection=navigator.connection;
+ const credit=document.getElementById('welcomeMediaCredit'),referenceLabel=document.getElementById('welcomeReferenceLabel'),playIcon=button.querySelector('[data-video-icon=play]'),pauseIcon=button.querySelector('[data-video-icon=pause]'),hero=wrap.parentElement,motion=window.matchMedia('(prefers-reduced-motion: reduce)'),connection=navigator.connection;
  let active=null,visible=false,initialReady=false,posterReady=false,userPaused=false,manual=false,failed=false,generation=0,playAttempt=0;
- function buttonState(){const playing=!!active&&!video.paused&&!video.ended&&!video.hidden;button.textContent=playing?'Pause video':failed?'Retry video':'Play video';button.setAttribute('aria-label',playing?'Pause background video':failed?'Retry background video':'Play background video');}
+ function buttonState(){const playing=!!active&&!video.paused&&!video.ended&&!video.hidden;const label=playing?'Pause background video':failed?'Retry background video':'Play background video';button.setAttribute('aria-label',label);button.title=label;playIcon?.toggleAttribute('hidden',playing);pauseIcon?.toggleAttribute('hidden',!playing);}
  function pause(){++playAttempt;video.pause();video.hidden=true;buttonState();}
  function allowed(){return !!active&&visible&&!document.hidden&&!userPaused&&(manual||(initialReady&&posterReady&&!motion.matches&&!connection?.saveData&&!['slow-2g','2g'].includes(connection?.effectiveType)));}
  async function reconcile(){
@@ -19,7 +19,7 @@
  }
  function clear(){
   generation++;active=null;posterReady=false;manual=false;userPaused=false;failed=false;pause();video.hidden=true;video.removeAttribute('src');video.removeAttribute('poster');video.load();
-  poster.hidden=true;poster.removeAttribute('src');controls.hidden=true;wrap.hidden=true;if(credit)credit.hidden=true;delete hero.dataset.referenceHero;
+  poster.hidden=true;poster.removeAttribute('src');controls.hidden=true;wrap.hidden=true;if(credit)credit.hidden=true;if(referenceLabel)referenceLabel.hidden=true;delete hero.dataset.referenceHero;
  }
  function source(data){
   const profile=window.HotelPropertyUI?.profile(data);
@@ -37,7 +37,7 @@
   const next=source(data);
   if(!next){if(active)clear();return;}
   if(active?.url===next.url&&active?.poster===next.poster)return;
-  clear();active=next;hero.dataset.referenceHero='true';wrap.hidden=false;controls.hidden=false;if(credit)credit.hidden=!next.illustrative;
+  clear();active=next;hero.dataset.referenceHero='true';wrap.hidden=false;controls.hidden=false;if(credit)credit.hidden=!next.illustrative;if(referenceLabel)referenceLabel.hidden=!next.illustrative;
   posterReady=!next.poster;
   if(next.poster){poster.hidden=false;poster.src=next.poster;}
   buttonState();void reconcile();

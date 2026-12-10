@@ -24,7 +24,7 @@
    const coverNode=()=>cover?image(cover,r.name):refs.length?window.HotelReferenceMedia.figure(refs[0]):el('p','No room photo published','room-detail-no-photo');
    if(home){
     card.className='room-card';body.className='room-body';actions.className='room-bottom home-room-actions';
-    const media=el('div',null,'room-img');media.append(coverNode());
+    const media=el('div',null,'room-img');if(!cover&&!refs.length)media.className+=' room-img-empty';media.append(coverNode());
     actions.append(href('Room details','/room-details.html?roomTypeId='+encodeURIComponent(r.id),'linkbtn'),href('Book now',booking(r),'btn'));
     body.append(el('h3',r.name),el('p','Up to '+r.capacity+' guests','meta'),el('p',ui.money(r.nightlyRateMinor,data.currency)+' / night','price'),actions);card.append(media,body);root.append(card);continue;
    }

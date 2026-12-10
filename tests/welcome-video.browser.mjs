@@ -38,7 +38,10 @@ try{
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);assert.equal(overflow,false);
   assert.ok(await page.locator('.hero-content .hero-book-now').isVisible());
   await page.locator('#welcomeVideoToggle').click();await page.waitForFunction(()=>document.querySelector('#welcomeVideo').paused);
-  assert.match(await page.locator('#welcomeVideoToggle').innerText(),/Play video/);
+  assert.equal(await page.locator('#welcomeVideoToggle').getAttribute('aria-label'),'Play background video');
+  assert.equal((await page.locator('#welcomeVideoToggle').innerText()).trim(),'');
+  assert.equal(await page.locator('#welcomeMediaControls a').count(),0);
+  assert.equal(await page.locator('footer #welcomeMediaCredit').isVisible(),true);
   assert.equal(await page.locator('#welcomeVideo').evaluate(v=>v.hidden),true);
   await page.locator('#welcomeVideoToggle').click();await page.waitForFunction(()=>!document.querySelector('#welcomeVideo').paused);
   await page.locator('#roomGrid .reference-photo').first().waitFor();assert.equal(await page.locator('#roomGrid .reference-photo').count(),2);
@@ -59,7 +62,7 @@ try{
  const actual=await contextFor(834,'no-preference','https://other-hotel.example',propertyVideo);
  const actualPage=await actual.context.newPage();await actualPage.goto('https://other-hotel.example/',{waitUntil:'domcontentloaded'});await actualPage.locator('#welcomeMediaControls').waitFor();
  await actualPage.waitForFunction(()=>document.querySelector('#welcomeVideo').currentTime>.15&&!document.querySelector('#welcomeVideo').hidden,{},{timeout:15000});
- assert.equal(await actualPage.locator('#welcomeMediaControls a').isVisible(),false);assert.ok(actual.requests()>0);
+ assert.equal(await actualPage.locator('footer #welcomeMediaCredit').isVisible(),false);assert.ok(actual.requests()>0);
  await actualPage.evaluate(()=>window.dispatchEvent(new CustomEvent('hotel:property-updated',{detail:{...HotelPropertyUI.catalogData,publicProfile:{...HotelPropertyUI.catalogData.publicProfile,heroVideoUrl:null}}})));
  await actualPage.waitForFunction(()=>document.querySelector('#welcomeMediaControls').hidden&&!document.querySelector('#welcomeVideo').hasAttribute('src'));
  await actual.context.close();

@@ -1,0 +1,74 @@
+name: Catalog media coverage and welcome controls
+on:
+  push:
+    branches: ['refine/hotel-os-media-coverage-20261210']
+permissions:
+  contents: write
+jobs:
+  verify:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/refine/hotel-os-media-coverage-20261210'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Retrieve and verify the selected source photographs
+        run: |
+          if test -f reference-media/deluxe-suite-bedroom.webp; then
+            echo "Existing asset set will be verified by regression"
+          else
+            python3 -m venv "$RUNNER_TEMP/media"
+            "$RUNNER_TEMP/media/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+            "$RUNNER_TEMP/media/bin/python" scripts/collect-catalog-coverage.py
+            "$RUNNER_TEMP/media/bin/python" scripts/import-catalog-coverage.py
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Exact source regression
+        run: |
+          tests=()
+          for file in tests/*.test.mjs; do
+            if [[ "$file" != "tests/live-production-smoke.test.mjs" ]]; then tests+=("$file"); fi
+          done
+          node --check server/public-property-profile.js
+          node --check media-source-picker.js
+          node --check property-video-admin.js
+          node --experimental-strip-types --test "${tests[@]}"
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Actual media playback and responsive acceptance
+        run: |
+          npm install --prefix "$RUNNER_TEMP/media-browser" --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.57.0
+          export HOTEL_QA_PLAYWRIGHT="$RUNNER_TEMP/media-browser/node_modules/playwright-core"
+          export HOTEL_QA_CHROME="$(command -v google-chrome || command -v chromium)"
+          test -x "$HOTEL_QA_CHROME"
+          node tests/welcome-video.browser.mjs
+          node tests/media-import.browser.mjs
+          node tests/media-lazy-loading.browser.mjs
+          node tests/catalog-media-coverage.browser.mjs
+      - name: Preserve screenshots and tested assets
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-welcome-media
+          path: |
+            welcome-video-evidence/
+            reference-media/
+            hotel-media-evidence/
+            catalog-media-coverage-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Commit exact tested reference media to feature branch
+        run: |
+          test "$GITHUB_REF" = "refs/heads/refine/hotel-os-media-coverage-20261210"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git config user.name 'Hotel OS media verification'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- reference-media
+          git diff --cached --quiet && exit 0
+          git commit -m "Include verified licensed room and food photographs with attributions"
+          git push origin HEAD:refs/heads/refine/hotel-os-media-coverage-20261210
