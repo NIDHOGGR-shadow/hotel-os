@@ -89,7 +89,7 @@
     <p class="helper" id="staffWorkspaceDescription">Only records permitted for your role are shown here.</p>
     <div class="staff-queue-filters" id="staffReservationFilters" hidden>
       <label>Find reservation<input type="search" id="staffReservationSearch" placeholder="Reference, room, guest or date" autocomplete="off"></label>
-      <label>Reservation status<select id="staffReservationStatusFilter"><option value="all">All statuses</option><option value="inquiry">Inquiry</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="checked_out">Checked out</option><option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
+      <label>Reservation status<select id="staffReservationStatusFilter"><option value="all">All statuses</option><option value="inquiry">Inquiry</option><option value="payment_pending">Awaiting payment</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="checked_out">Checked out</option><option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
     </div>
     <div class="staff-queue-filters" id="staffRoomCareFilters" hidden>
       <label>Find room or task<input type="search" id="staffRoomCareSearch" placeholder="Room number or reference" autocomplete="off"></label>
@@ -245,7 +245,7 @@
       <p class="helper">Requests need approval. They do not release rooms or issue refunds.</p>
       <div class="reservation-filters">
         <label for="reservationSearch">Search booking or guest<input id="reservationSearch" type="search" placeholder="Name, email, reference or dates" autocomplete="off"></label>
-        <label for="reservationStatusFilter">Status<select id="reservationStatusFilter"><option value="all">All bookings</option><option value="inquiry">Inquiry</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="checked_out">Checked out</option><option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
+        <label for="reservationStatusFilter">Status<select id="reservationStatusFilter"><option value="all">All bookings</option><option value="inquiry">Inquiry</option><option value="payment_pending">Awaiting payment</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="checked_out">Checked out</option><option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
       </div>
       <div id="reservationStats" class="reservation-stats" aria-label="Loaded booking counts"></div>
       <p id="reservationDirectoryStatus" class="helper" role="status" aria-live="polite" hidden></p>
