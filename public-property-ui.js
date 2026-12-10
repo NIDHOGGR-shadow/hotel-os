@@ -65,7 +65,6 @@
   for(const node of all('[data-catalog-menu-action]'))node.hidden=!menuAvailable;
   const anyGuest=[...listed].some(s=>!['dining','event'].includes(s));
   root.setAttribute('data-hotel-services',String(anyGuest));
-  root.setAttribute('data-hotel-experiences',String(listed.has('facility_appointment')||listed.has('transport')||listed.has('concierge')));
   for(const node of all('.brand')){
    const previous=retain(node);node.replaceChildren();
    if(p?.logoUrl){const img=document.createElement('img');img.className='hotel-property-logo';img.alt='';img.hidden=true;img.addEventListener('load',()=>{img.hidden=false;},{once:true});img.addEventListener('error',()=>img.remove(),{once:true});img.src=p.logoUrl;node.append(img);}
