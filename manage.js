@@ -152,6 +152,9 @@ function labelInput(title,value,type='text'){
 }
 function renderRates(){
   const root=el('ratesList');root.replaceChildren();
+  if(reservationReadState==='unavailable'){
+    root.append(node('p','Current room rates are unavailable. Refresh records to try again.','helper'));return;
+  }
   if(!roomTypes.length){root.append(node('p','No room categories yet. Create one below.','helper'));return;}
   for(const item of roomTypes){
     const card=node('div',undefined,'admin-record room-rate-record');
@@ -196,6 +199,10 @@ function renderInventory(){
   const root=el('physicalRooms'),search=(maybeEl('roomSearch')?.value||'').trim().toLowerCase();
   const statusFilter=maybeEl('roomConditionFilter')?.value||'all';
   root.replaceChildren();
+  if(reservationReadState==='unavailable'){
+    el('newRoomType').replaceChildren();
+    root.append(node('p','Current room records are unavailable. Refresh records to try again.','helper'));return;
+  }
   const byType=new Map(roomTypes.map(type=>[type.id,[]]));
   for(const room of rooms){
     if(!byType.has(room.room_type_id))byType.set(room.room_type_id,[]);
@@ -279,7 +286,7 @@ function renderInventory(){
   if(roomTypes.some(type=>type.id===previous))input.value=previous;
 }
 const RESERVATION_STATES=Object.freeze({
-  inquiry:'Inquiry',confirmed:'Confirmed',checked_in:'Checked in',checked_out:'Checked out',
+  inquiry:'Inquiry',payment_pending:'Awaiting payment',confirmed:'Confirmed',checked_in:'Checked in',checked_out:'Checked out',
   cancelled:'Cancelled',no_show:'No-show'
 });
 function approvalContext(refresh){
@@ -413,7 +420,10 @@ async function loadData(){
     if(!typeRows||!roomRows||!bookingRows)throw Error('Reservation or room data is unavailable or inconsistent. Refresh before continuing.');
   }catch(error){
     if(!staffCurrent(scope)||generation!==adminDataGeneration)return;
+    roomTypes=[];rooms=[];reservations=[];guests=[];
     reservationReadState='unavailable';reservationDirectoryNotice='Current reservation records could not be verified. Refresh records to recover.';renderReservations();
+    renderRates();renderInventory();
+    const guide=maybeEl('publishGuide');if(guide)guide.hidden=true;
     el('metrics').replaceChildren(node('p','Current room and reservation metrics are unavailable. Refresh records.','helper'));throw error;
   }
   roomTypes=typeRows.sort((a,b)=>a.name.localeCompare(b.name));
@@ -1711,8 +1721,6 @@ async function enterDashboard(){
   const scope=staffScope(),role=await validateStaff();
   requireSession(scope);
   if(role==='owner'||role==='manager'){
-    await loadData();
-    requireSession(scope);
     const staffTab=maybeEl('managementTab-staff')||maybeEl('staffAccessTab');
     if(staffTab)staffTab.hidden=role!=='owner';
     loggedIn('admin');
@@ -1721,6 +1729,9 @@ async function enterDashboard(){
     msg('actionStatus','',true);
     void loadEnquiries('enquiriesList');
     if(role==='owner'){void loadStaffMembers();void loadStaffInvites();}
+    void loadData().catch(()=>{
+      if(sessionCurrent(scope))msg('actionStatus','Room and reservation records could not be loaded. Use Refresh records to try again.');
+    });
   }else{
     loggedIn('staff');
     await loadStaffWorkspace();
